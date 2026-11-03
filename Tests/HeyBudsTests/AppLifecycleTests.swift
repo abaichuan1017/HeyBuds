@@ -53,7 +53,7 @@ import HeyBudsProtocol
     let retry=Latch()
     let devices=[DeviceCandidate(id:"fixture-a",name:"OPPO Enco Air5 Pro",audioConnected:true,classicAddress:nil,family:.oppo),
                  DeviceCandidate(id:"fixture-b",name:"OPPO Enco Air5 Pro",audioConnected:true,classicAddress:nil,family:.oppo)]
-    init(discover:((ModelCatalog) async -> [DeviceCandidate])?=nil, connectionError:Error?=nil, volume:SystemAudio.VolumeService?=nil,
+    init(discover:((ModelCatalog) async -> Discovery.Result)?=nil, connectionError:Error?=nil, volume:SystemAudio.VolumeService?=nil,
          configure:(inout AppServices) -> Void = { _ in }) throws {
         defaults=try #require(UserDefaults(suiteName:suite))
         defaults.set(false,forKey:"autoReconnect")
@@ -62,7 +62,7 @@ import HeyBudsProtocol
         services.monitor=nil
         services.observeOutputs=nil
         if let volume { services.volume=volume }
-        services.discover=discover ?? { [devices] _ in devices }
+        services.discover=discover ?? { [devices] _ in Discovery.Result(admitted:devices) }
         services.hasCompetitor={ false }
         services.openAudio={ _ in Issue.record("Unexpected real audio connection") }
         services.closeAudio={ _ in Issue.record("Unexpected real audio disconnect") }
@@ -175,9 +175,9 @@ import HeyBudsProtocol
     let f=try AppFixture(discover:{ _ in
         scans += 1
         switch scans {
-        case 1: await old.wait(); return [before]
-        case 2: await fresh.wait(); return [after]
-        default: Issue.record("Concurrent callers should share the wake scan"); return []
+        case 1: await old.wait(); return Discovery.Result(admitted:[before])
+        case 2: await fresh.wait(); return Discovery.Result(admitted:[after])
+        default: Issue.record("Concurrent callers should share the wake scan"); return Discovery.Result()
         }
     })
     defer { f.cleanup();old.release();fresh.release() }
@@ -201,7 +201,7 @@ import HeyBudsProtocol
 
 @Test @MainActor func sleepingAndStoppedAppSkipDiscovery() async throws {
     var scans=0
-    let f=try AppFixture(discover:{ _ in scans += 1;return [] })
+    let f=try AppFixture(discover:{ _ in scans += 1;return Discovery.Result() })
     defer { f.cleanup() }
     f.app.willSleep()
     await f.app.rescan()
@@ -214,7 +214,7 @@ import HeyBudsProtocol
 
 @Test @MainActor func idleLaunchPanelAndWakeRefreshWithoutAReconnectTimer() async throws {
     var scans=0
-    let f=try AppFixture(discover:{ _ in scans += 1; return [] })
+    let f=try AppFixture(discover:{ _ in scans += 1; return Discovery.Result() })
     defer { f.cleanup() }
     f.app.autoReconnect=true
     f.app.start()
@@ -236,7 +236,7 @@ import HeyBudsProtocol
     let headphones=DeviceCandidate(id:"test-audio",name:"Headphones",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
     var devices:[DeviceCandidate]=[], scans=0, connected:[String]=[], disconnected:[String]=[]
     var changed:(() -> Void)?
-    let f=try AppFixture(discover:{ _ in scans += 1; return devices },configure:{ services in
+    let f=try AppFixture(discover:{ _ in scans += 1; return Discovery.Result(admitted:devices) },configure:{ services in
         services.observeOutputs={ handler in changed=handler; return {} }
         services.delay={ duration in
             #expect(duration == .milliseconds(300))
@@ -271,7 +271,7 @@ import HeyBudsProtocol
         scans += 1
         let snapshot=devices
         if scans == 1 { await old.wait() }
-        return snapshot
+        return Discovery.Result(admitted:snapshot)
     },configure:{ services in
         services.observeOutputs={ handler in changed=handler; return {} }
         services.delay={ _ in await settle.wait() }
@@ -319,7 +319,7 @@ import HeyBudsProtocol
         DeviceCandidate(id:"audio-fixture",name:name,audioConnected:connected,classicAddress:nil,systemAudioOnly:true)
     }
     var devices=[device("My headphones",connected:true)], connected:[String]=[], disconnected:[String]=[]
-    let f=try AppFixture(discover:{ _ in devices }); defer { f.cleanup() }
+    let f=try AppFixture(discover:{ _ in Discovery.Result(admitted:devices) }); defer { f.cleanup() }
     f.app.onDeviceConnected={ connected.append($0.name) }; f.app.onDeviceDisconnected={ disconnected.append($0.name) }
     await f.app.rescan(); f.app.connect()
     #expect(f.app.title == "My headphones" && f.app.bluetoothConnected && f.app.connectionFamily == nil && f.app.error == nil)
@@ -335,7 +335,7 @@ import HeyBudsProtocol
 @Test @MainActor func discoveryPrefersConnectedControlsAndKeepsAnExplicitAudioSelection() async throws {
     let audio=DeviceCandidate(id:"audio",name:"My speaker",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
     let supported=DeviceCandidate(id:"buds",name:"Galaxy Buds4 Pro",audioConnected:true,classicAddress:nil,family:.samsung)
-    let f=try AppFixture(discover:{ _ in [audio,supported] }); defer { f.cleanup() }
+    let f=try AppFixture(discover:{ _ in Discovery.Result(admitted:[audio,supported]) }); defer { f.cleanup() }
     await f.app.rescan()
     #expect(f.app.selectedID == supported.id)
     f.app.select(audio.id); await f.app.rescan()
@@ -437,7 +437,7 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     var radioConnected = false, outputs:[SystemAudio.Output] = [], defaultOutput:UInt32? = nil
     let fixture = try AppFixture(discover:{ _ in
         let device = DeviceCandidate(id:address,name:"通勤耳机",audioConnected:radioConnected,classicAddress:address,systemAudioOnly:true)
-        return SystemAudio.merge(paired:[device],outputs:outputs,defaultOutput:defaultOutput)
+        return Discovery.Result(admitted:SystemAudio.merge(paired:[device],outputs:outputs,defaultOutput:defaultOutput))
     })
     defer { fixture.cleanup() }
     var connections:[String] = [], disconnections:[String] = []

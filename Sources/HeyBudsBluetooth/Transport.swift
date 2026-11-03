@@ -96,6 +96,32 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
         let bytes=withUnsafeBytes(of:&value) { Array($0) }
         return IOBluetoothSDPUUID(bytes:bytes,length:16)
     }
+    /// A2DP Sink and Hands-Free: the two profiles an earbud exposes as the audio
+    /// receiver. Phones expose the source/AG side instead, which is not evidence.
+    public nonisolated static let audioSinkServices=["0000110B-0000-1000-8000-00805F9B34FB",
+                                         "0000111E-0000-1000-8000-00805F9B34FB"]
+    /// Three-state identity decision for a paired device.
+    /// A known Audio/Video class is enough; a class that names a computer, phone
+    /// or peripheral never is. The cached class is often 0 for Bluetooth LE
+    /// peripherals, so an unknown class falls back to the audio sink records:
+    /// a mouse, keyboard or iPad has none, an earbud normally does. The result is
+    /// only a first pass — the app can add back or hide any device by hand.
+    public nonisolated static func admits(classOfDevice:UInt32,hasAudioSink:Bool) -> Bool {
+        switch (classOfDevice >> 8) & 0x1F {
+        case 0x04: return true
+        case 0x00, 0x1F: return hasAudioSink
+        default: return false
+        }
+    }
+    public struct Result: Sendable, Equatable {
+        public let admitted:[DeviceCandidate]
+        /// Devices that failed the identity check. They are the candidates a
+        /// manual override can add back, so a misjudged earbud is never lost.
+        public let rejected:[DeviceCandidate]
+        public init(admitted:[DeviceCandidate]=[],rejected:[DeviceCandidate]=[]) {
+            self.admitted=admitted; self.rejected=rejected
+        }
+    }
     nonisolated static func candidate(name:String,address:String,connected:Bool,catalog:ModelCatalog,
                                       advertised:[EarbudFamily:[String]],samsungID:SamsungProfile.AdvertisedIdentity,
                                       isAudio:Bool,includingSystemAudio:Bool,productIDs:Set<BluetoothProductID> = [],hasFastPairService:Bool=false) -> DeviceCandidate? {
@@ -134,14 +160,17 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                                protocolName:systemOnly ? name : protocolName,advertisedModelID:systemOnly ? nil : hardwareModelID,
                                systemAudioOnly:systemOnly,hasFastPairService:hasFastPairService)
     }
-    public static func paired(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> [DeviceCandidate] {
+    /// Paired devices split by the identity check. System-audio-only devices are
+    /// classified the same way, so a paired laptop or phone does not raise tips.
+    public static func pairedDevices(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> Result {
         // IOBluetooth may wait for its CoreBluetooth coordinator to initialize.
         // Keep that synchronous wait off the main actor so AppKit remains responsive.
         await Task.detached(priority:.utility) {
-            guard let catalog=catalog ?? (try? ModelCatalog()) else { return [] }
-            return (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).compactMap { device in
+            guard let catalog=catalog ?? (try? ModelCatalog()) else { return Result() }
+            var admitted:[DeviceCandidate]=[], rejected:[DeviceCandidate]=[]
+            for device in (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []) {
                 let name=device.name ?? "Earbuds"
-                guard let address=device.addressString else { return nil }
+                guard let address=device.addressString else { continue }
                 var advertised:[EarbudFamily:[String]]=[:]
                 for family in EarbudFamily.allCases where family != .huawei {
                     let matches=family.classicServiceUUIDs.filter { device.getServiceRecord(for:uuid($0)) != nil }
@@ -158,11 +187,21 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                 let audio = (includingSystemAudio || !productIDs.isEmpty) && (
                     (device.deviceClassMajor == kBluetoothDeviceClassMajorAudio && [1,2,5,6,7,8,10,15].contains(Int(device.deviceClassMinor))) ||
                     [UInt16(0x110B),0x1108,0x111E].contains { device.getServiceRecord(for:IOBluetoothSDPUUID(uuid16:$0)) != nil })
-                if device.deviceClassMajor == kBluetoothDeviceClassMajorPeripheral && !audio && advertised.isEmpty { return nil }
-                return candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,advertised:advertised,
-                                 samsungID:samsungID,isAudio:audio,includingSystemAudio:includingSystemAudio,productIDs:productIDs,
-                                 hasFastPairService:advertised[.nothing] != nil && device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil)
-            }.sorted { $0.audioConnected == $1.audioConnected ? $0.name < $1.name : $0.audioConnected }
+                if device.deviceClassMajor == kBluetoothDeviceClassMajorPeripheral && !audio && advertised.isEmpty { continue }
+                guard let candidate=candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,
+                                              advertised:advertised,samsungID:samsungID,isAudio:audio,
+                                              includingSystemAudio:includingSystemAudio,productIDs:productIDs,
+                                              hasFastPairService:advertised[.nothing] != nil && device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil) else { continue }
+                let sink=audioSinkServices.contains { device.getServiceRecord(for:uuid($0)) != nil }
+                if admits(classOfDevice:device.classOfDevice,hasAudioSink:sink) { admitted.append(candidate) }
+                else { rejected.append(candidate) }
+            }
+            return Result(admitted:admitted.sorted { $0.audioConnected == $1.audioConnected ? $0.name < $1.name : $0.audioConnected },
+                          rejected:rejected.sorted { $0.name < $1.name })
         }.value
+    }
+    /// Automatic candidates only. Manual overrides are applied by the app.
+    public static func paired(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> [DeviceCandidate] {
+        await pairedDevices(catalog:catalog,includingSystemAudio:includingSystemAudio).admitted
     }
 }
