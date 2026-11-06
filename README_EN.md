@@ -41,7 +41,7 @@ Both downloads are for Apple silicon. The classic edition targets Ventura and So
 | Supported headphones | Battery, noise control, EQ and other features depending on the model |
 | Other Bluetooth headphones and speakers | Connection and disconnection pop-ups show the system Bluetooth name. Where macOS allows it, adjust volume in the connection pop-up or main panel. |
 
-Supported models include select devices from OPPO / OnePlus / realme, vivo / iQOO, HUAWEI / HONOR, Xiaomi / Redmi, EDIFIER, Soundcore, Sennheiser, JBL, Samsung, Google, Bose, Nothing / CMF and Sony.
+Supported models include select devices from OPPO / OnePlus / realme, vivo / iQOO, HUAWEI / HONOR, Xiaomi / Redmi, EDIFIER, Soundcore, Sennheiser, JBL, Samsung, Google, Bose, Nothing / CMF and Sony. Xiaomi Buds 4 Pro is verified on macOS hardware; the other Xiaomi / Redmi models have initial protocol support, see [scope](docs/XIAOMI_SUPPORT.md).
 
 [Full model list](docs/SUPPORTED_DEVICES.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md)
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add Xiaomi Buds 4 Pro support after hardware verification on macOS: connection, battery/charging for both buds and the case, noise/transparency with light/medium/deep ANC levels, six EQ presets, dual-device, auto-answer, find, gestures, spatial audio and wear/in-case state, with fresh readback for every write. 新增 Xiaomi Buds 4 Pro 实机支持：连接、左右耳/盒电量与充电、降噪/通透与三档强度、6 个 EQ 预设、双设备、自动接听、查找、手势、空间音频、佩戴/入盒；每次写入都重新读取确认。
+- The Buds 4 Pro profile joins the existing Xiaomi MMA backend instead of extending the legacy family path: a model-table entry, a profile-bound session and the declared two-byte noise modes. Other Xiaomi/Redmi profiles are unchanged. Buds 4 Pro 采用既有小米 MMA 后端的型号配置与独立会话，不再扩展旧系列路径；其他 Xiaomi/Redmi 型号行为不变。
+- Detect a Xiaomi Buds 4 Pro control-channel timeout as a possibly occupied channel instead of a generic service error, and explain that the phone-side app may still hold it; the app never switches to the other SDP route, so it does not compete with the phone for the single control connection. 仅对 Xiaomi Buds 4 Pro 生效：控制通道超时时按“可能仍被手机端占用”提示，而不是笼统的服务错误；不会改试另一条 SDP 路由，避免和手机端争抢同一条控制连接。
+
 ## 1.0 — 2026-12-03
 
 - HeyBuds 1.0 使用 macOS 原生液态玻璃按钮、降噪控件和连接弹窗，支持运行 macOS Tahoe 26 及后续版本的 Apple Silicon Mac。

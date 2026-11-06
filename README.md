@@ -41,7 +41,7 @@
 | 已适配耳机 | 按型号提供电量、降噪、EQ 等功能 |
 | 未适配的蓝牙耳机和音箱 | 连接和断开提醒显示系统蓝牙名称。macOS 支持时，可在连接弹窗或主面板调节音量。 |
 
-已适配部分 OPPO / OnePlus / realme、vivo / iQOO、华为 / 荣耀、小米 / Redmi、漫步者、声阔、森海塞尔、JBL、三星、Google、Bose、Nothing / CMF 和 Sony 型号。
+已适配部分 OPPO / OnePlus / realme、vivo / iQOO、华为 / 荣耀、小米 / Redmi、漫步者、声阔、森海塞尔、JBL、三星、Google、Bose、Nothing / CMF 和 Sony 型号。小米 / Redmi 的 Buds 4 Pro 已通过 macOS 实机验证，其余型号为初步协议接入，详见[小米支持范围](docs/XIAOMI_SUPPORT.md)。
 
 [完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md) · [验证记录](docs/VALIDATION.md)
 
