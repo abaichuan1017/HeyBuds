@@ -78,44 +78,59 @@ struct PanelView: View {
         HStack(spacing:10) {
             Image(systemName:EarbudIcon.pair).font(.system(size:24)).foregroundStyle(.primary)
                 .frame(width:36,height:40)
-            HStack(spacing:6) {
-                Circle().fill(app.bluetoothConnected ? Color.green : Color.yellow)
-                    .frame(width:5,height:5).accessibilityHidden(true)
-                Menu {
-                    ForEach(app.candidates) { candidate in
-                        Button { app.select(candidate.id) } label: {
-                            if app.selectedID == candidate.id { Label(candidate.name,systemImage:"checkmark") }
-                            else { Text(candidate.name) }
-                        }
+            Menu {
+                ForEach(app.candidates) { candidate in
+                    Button { app.select(candidate.id) } label: {
+                        if app.selectedID == candidate.id { Label(candidate.name,systemImage:"checkmark") }
+                        else { Text(candidate.name) }
                     }
-                    Divider()
-                    Button(L("重新查找设备","Refresh devices")) { Task { await app.rescan() } }
-                    Button(L("蓝牙设置…","Bluetooth Settings…")) { app.bluetoothSettings() }
-                } label: {
-                    Text(app.candidate == nil ? L("未连接","Not connected") : app.title)
-                        .font(.system(size:14,weight:.semibold)).lineLimit(1).truncationMode(.tail)
                 }
-                .menuStyle(.borderlessButton).menuIndicator(.visible)
-                .accessibilityLabel(L("选择设备","Select device"))
-                .accessibilityValue((app.bluetoothConnected ? L("已连接 · ","Connected · ") : L("未连接 · ","Not connected · "))+app.title)
-                .help(L("选择已配对的耳机","Select paired earbuds"))
+                Divider()
+                Button(L("重新查找设备","Refresh devices")) { Task { await app.rescan() } }
+                Button(L("蓝牙设置…","Bluetooth Settings…")) { app.bluetoothSettings() }
+            } label: {
+                Text(app.candidate == nil ? L("未连接","Not connected") : app.title)
+                    .font(.system(size:14,weight:.semibold)).lineLimit(1).truncationMode(.tail)
             }
+            .menuStyle(.borderlessButton).menuIndicator(.visible)
+            .accessibilityLabel(L("选择设备","Select device"))
+            .accessibilityValue((app.bluetoothConnected ? L("已连接 · ","Connected · ") : L("未连接 · ","Not connected · "))+app.title)
+            .help(L("选择已配对的耳机","Select paired earbuds"))
             Spacer(minLength:0)
             ZStack {
                 if app.connecting || app.operationBusy { ProgressView().controlSize(.small) }
             }.frame(width:16,height:16)
-            if app.candidate?.systemAudioOnly == true {
-                Button { app.bluetoothSettings() } label: { Image(systemName:"gearshape").frame(width:28,height:28) }
-                    .compatibleButtonStyle().buttonBorderShape(.circle)
-                    .accessibilityLabel(L("蓝牙设置","Bluetooth settings")).help(L("蓝牙设置","Bluetooth settings"))
-            } else { Button {
-                if app.ready || app.connecting { app.disconnect() } else { app.connect() }
-            } label: { Image(systemName:"power").font(.system(size:14,weight:.medium)).frame(width:28,height:28) }
-            .compatibleButtonStyle().buttonBorderShape(.circle)
-            .help(app.ready ? L("断开耳机","Disconnect earbuds") : L("连接耳机","Connect earbuds"))
-            .accessibilityLabel(app.ready ? L("断开耳机","Disconnect earbuds") : L("连接耳机","Connect earbuds"))
-            }
+            bluetoothButton
         }
+    }
+    private var bluetoothButton:some View {
+        let connected = app.bluetoothConnected
+        let state = connected ? L("蓝牙已连接","Bluetooth connected") : L("蓝牙未连接","Bluetooth disconnected")
+        let action: () -> Void
+        let actionLabel: String
+        if app.candidate?.systemAudioOnly == true {
+            action = app.bluetoothSettings
+            actionLabel = L("打开系统蓝牙设置","Open Bluetooth Settings")
+        } else if app.ready || app.connecting {
+            action = { app.disconnect() }
+            actionLabel = app.connecting ? L("取消连接","Cancel connection") : L("断开耳机","Disconnect earbuds")
+        } else {
+            action = app.connect
+            actionLabel = connected ? L("连接耳机控制通道","Connect earbud controls") : L("连接耳机","Connect earbuds")
+        }
+        return Button(action:action) {
+            // Use the template as a mask so native button styles preserve the status color.
+            (connected ? Color.blue : Color.yellow)
+                .frame(width:20,height:24)
+                .mask {
+                    Image(nsImage:NSImage(named:NSImage.bluetoothTemplateName)!)
+                        .resizable().scaledToFit()
+                }
+                .frame(width:28,height:28)
+        }
+        .compatibleButtonStyle().buttonBorderShape(.circle)
+        .accessibilityLabel(actionLabel).accessibilityValue(state)
+        .help(state + " · " + actionLabel)
     }
     @ViewBuilder private var home:some View {
         if let device=app.candidate, app.usesSystemAudioControls(device), !app.ready {
@@ -647,7 +662,7 @@ struct PanelView: View {
                 Image(systemName:"gearshape").font(.system(size:12))
                     .frame(width:16,height:22).contentShape(Rectangle())
             }
-                .help(L("设置","Settings")).accessibilityLabel(L("设置","Settings"))
+                .help(L("HeyBuds 设置","HeyBuds Settings")).accessibilityLabel(L("HeyBuds 设置","HeyBuds Settings"))
             if app.ready {
                 Button { app.performRefresh() } label: {
                     Image(systemName:"arrow.clockwise").font(.system(size:11))

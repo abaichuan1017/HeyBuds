@@ -261,6 +261,56 @@ import HeyBudsProtocol
     #expect(f.app.selectedID == audio.id && f.radios.isEmpty)
 }
 
+@Test(arguments:[false,true]) @MainActor
+func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws {
+    let fixture = try AppFixture()
+    defer { fixture.cleanup() }
+    fixture.app.appearance = dark ? "dark" : "light"
+    func device(connected:Bool) -> DeviceCandidate {
+        DeviceCandidate(id:"fixture-a",name:"通勤耳机",audioConnected:connected,classicAddress:nil,systemAudioOnly:true)
+    }
+    fixture.app.candidates = [device(connected:false)]
+    let window = NSWindow(contentRect:NSRect(x:0,y:0,width:360,height:240),styleMask:.borderless,backing:.buffered,defer:false)
+    window.appearance = NSAppearance(named:dark ? .darkAqua : .aqua)
+    window.isReleasedWhenClosed = false
+    window.setFrameOrigin(NSPoint(x:-10000,y:-10000))
+    var measuredHeight:CGFloat = 0
+    let panel = PanelView(app:fixture.app,onHeightChange:{ measuredHeight = $0 })
+    let host = NSHostingView(rootView:panel.background(Color(nsColor:.windowBackgroundColor)))
+    window.contentView = host
+    window.orderBack(nil)
+    defer { window.orderOut(nil); window.contentView = nil }
+    var previousHeight:CGFloat = 0
+    for connected in [false,true,false] {
+        fixture.app.candidates = [device(connected:connected)]
+        // The connected panel adds the system volume row.
+        try await eventually { measuredHeight > 0 && measuredHeight != previousHeight }
+        previousHeight = measuredHeight
+        window.setContentSize(NSSize(width:360,height:measuredHeight))
+        host.layoutSubtreeIfNeeded()
+        let bitmap = try #require(host.bitmapImageRepForCachingDisplay(in:host.bounds))
+        host.cacheDisplay(in:host.bounds,to:bitmap)
+        // Only the Bluetooth button in the rightmost 60 points carries a status color.
+        var blue = 0, yellow = 0
+        for y in 0..<bitmap.pixelsHigh {
+            for x in (bitmap.pixelsWide*5/6)..<bitmap.pixelsWide {
+                guard let c = bitmap.colorAt(x:x,y:y)?.usingColorSpace(.deviceRGB), c.alphaComponent > 0.5 else { continue }
+                if c.blueComponent - c.redComponent > 0.3 && c.blueComponent - c.greenComponent > 0.15 { blue += 1 }
+                if c.redComponent - c.blueComponent > 0.35 && c.greenComponent - c.blueComponent > 0.25 { yellow += 1 }
+            }
+        }
+        let expectedInk = connected ? blue : yellow
+        let otherInk = connected ? yellow : blue
+        #expect(expectedInk > 12)
+        #expect(otherInk == 0)
+        if let output = ProcessInfo.processInfo.environment["HEYBUDS_QA_OUTPUT"] {
+            let data = try #require(bitmap.representation(using:.png,properties:[:]))
+            let file = "panel-\(dark ? "dark" : "light")-\(connected ? "connected" : "disconnected").png"
+            try data.write(to:URL(fileURLWithPath:output,isDirectory:true).appendingPathComponent(file))
+        }
+    }
+}
+
 @Test @MainActor func systemAudioPopupsRenderBothStatesAndObserveVolumeOnlyWhileConnected() async throws {
     let route=BluetoothAudioRoute(uid:"volume-fixture",objectID:12)
     let device=DeviceCandidate(id:"fixture-a",name:"通勤耳机",audioConnected:true,classicAddress:nil,systemAudioOnly:true,audioRoute:route)
