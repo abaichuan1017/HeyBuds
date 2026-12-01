@@ -47,7 +47,7 @@ import HeyBudsProtocol
     #expect(s.model?.id == "06C410")
     #expect(s.state.batteries[.left]?.percent == 70)
 }
-@Test @MainActor func unknownOPOProductCannotAdoptAnotherBrandsNickname() async throws {
+@Test(arguments:["FreeBuds Pro 3", "OPPO Enco Air5 Pro"]) @MainActor func unknownOPOProductCannotAdoptAKnownModelsNickname(_ nickname:String) async throws {
     let radio=MockTransport()
     radio.handler={ frame in
         switch frame.command {
@@ -57,7 +57,7 @@ import HeyBudsProtocol
         default: return nil
         }
     }
-    let session=DeviceSession(transport:radio,name:"FreeBuds Pro 3",catalog:try ModelCatalog(),family:.oppo)
+    let session=DeviceSession(transport:radio,name:nickname,catalog:try ModelCatalog(),family:.oppo)
     defer { session.close() }
     try await session.open()
     #expect(session.ready && session.state.batteries[.left]?.percent == 42)

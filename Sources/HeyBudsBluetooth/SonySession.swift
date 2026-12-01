@@ -35,6 +35,7 @@ private struct SonyInbound {
     private let channel:ControlChannel<SonyInbound>
     private let catalog:ModelCatalog
     private let advertisedProfile:SonyProfile?
+    private let advertisedModelID:String?
     private let serviceUUID:String?
     private var generation=UUID()
     private var active=false
@@ -47,8 +48,9 @@ private struct SonyInbound {
     private var lastBattery=Date.distantPast
     private var lastNoise=Date.distantPast
 
-    init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=3,serviceUUID:String?=nil) {
+    init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=3,serviceUUID:String?=nil,advertisedModelID:String?=nil) {
         self.catalog=catalog;self.serviceUUID=serviceUUID
+        self.advertisedModelID=advertisedModelID
         advertisedProfile=SonyProtocol.profile(name:name)
         let named=catalog.model(productID:nil,name:name)
         model=SonyProtocol.supportsModel(named) ? named : nil
@@ -83,6 +85,7 @@ private struct SonyInbound {
             let identity=try await read([4,1],reply:5,type:identityType)
             guard let name=SonyProtocol.deviceText(identity.payload,type:1),
                   let identifiedProfile=SonyProtocol.profile(name:name),identifiedProfile.generation == version,
+                  advertisedModelID == nil || advertisedModelID == identifiedProfile.modelID,
                   let identified=catalog.model(id:identifiedProfile.modelID),
                   SonyProtocol.profile(model:identified) == identifiedProfile else { throw ProtocolError.unsupported }
             // The returned identity and verified protocol always win over names/overrides.

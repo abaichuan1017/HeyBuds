@@ -6,6 +6,7 @@ import Testing
 @MainActor private final class DesktopRadio:EarbudTransport {
     var onEvent:((TransportEvent)->Void)?
     let label="Synthetic desktop protocol transport"
+    var serviceUUID:String?
     var active=false,opens=0,closed=0
     var sent:[Data]=[]
     var onOpen:(()->Void)?
@@ -125,6 +126,22 @@ import Testing
         f.ignore=true
         await #expect(throws:ProtocolError.readbackMismatch) { try await s.setNoise(.off) }
         #expect(!f.commands.contains { $0.command == 0x1403 })
+    }
+}
+
+@Test @MainActor func momentumUsesDeviceIdentityOnItsServiceAfterARename() async throws {
+    let catalog = try ModelCatalog()
+    for name in ["Commute", "MOMENTUM 5"] {
+        let f = MomentumFixture()
+        f.model = "M4AEBT"
+        f.radio.serviceUUID = SennheiserProfile.service
+        let device = try #require(Discovery.candidate(name:name, address:"fixture", connected:true, catalog:catalog,
+            advertised:[.sennheiser:[SennheiserProfile.service]], samsungID:.absent, isAudio:true, includingSystemAudio:true))
+        #expect(device.name == name && !device.systemAudioOnly)
+        let s = DeviceSession(transport:f.radio, name:device.protocolName, catalog:catalog, family:device.family)
+        defer { s.close() }
+        try await s.open()
+        #expect(s.ready && s.model?.id == SennheiserProfile.momentum4.modelID)
     }
 }
 

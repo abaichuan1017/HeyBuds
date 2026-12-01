@@ -45,12 +45,13 @@ import HeyBudsProtocol
             guard active,generation == token else { throw ProtocolError.disconnected }
         } catch { if generation == token { close() };throw error }
     }
-    func request(_ bytes:Data,timeout:Double?=nil,retireOnTimeout:Bool=true,matching:@escaping (Message) -> Bool) async throws -> Message {
-        guard let message=try await perform(bytes,matching:matching,timeout:timeout,retireOnTimeout:retireOnTimeout) else { throw ProtocolError.invalidPayload }
+    /// With no outgoing bytes, wait for a pending report without sending a duplicate request.
+    func request(_ bytes:Data?,timeout:Double?=nil,retireOnTimeout:Bool=true,beforeSend:(() -> Void)?=nil,matching:@escaping (Message) -> Bool) async throws -> Message {
+        guard let message=try await perform(bytes,matching:matching,timeout:timeout,retireOnTimeout:retireOnTimeout,beforeSend:beforeSend) else { throw ProtocolError.invalidPayload }
         return message
     }
-    func send(_ bytes:Data) async throws { _ = try await perform(bytes,matching:nil) }
-    private func perform(_ bytes:Data,matching:((Message) -> Bool)?,timeout:Double?=nil,retireOnTimeout:Bool=true) async throws -> Message? {
+    func send(_ bytes:Data,beforeSend:(() -> Void)?=nil) async throws { _ = try await perform(bytes,matching:nil,beforeSend:beforeSend) }
+    private func perform(_ bytes:Data?,matching:((Message) -> Bool)?,timeout:Double?=nil,retireOnTimeout:Bool=true,beforeSend:(() -> Void)?=nil) async throws -> Message? {
         let token=generation
         try await requests.acquire();defer { requests.release() }
         try Task.checkCancellation()
@@ -64,6 +65,7 @@ import HeyBudsProtocol
             },send:{ [weak self] in
                 guard let self else { throw ProtocolError.disconnected }
                 try await self.write(bytes,token:token,beforeSend:{
+                    beforeSend?()
                     self.started=true
                     if matching == nil { exchange.receive(.success(nil)) }
                 })
@@ -81,7 +83,8 @@ import HeyBudsProtocol
         try Task.checkCancellation()
         guard active,generation == token else { throw ProtocolError.disconnected }
         try await drainACKs(token)
-        if let bytes { beforeSend?();try await transport.send(bytes) }
+        beforeSend?()
+        if let bytes { try await transport.send(bytes) }
         try await drainACKs(token)
     }
     private func drainACKs(_ token:UUID) async throws {

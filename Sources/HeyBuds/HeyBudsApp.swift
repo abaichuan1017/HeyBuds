@@ -211,7 +211,7 @@ import HeyBudsBluetooth
         guard let button=statusItem.button else { return }
         guard !popover.isShown else { return }
         preparePanel()
-        Task { await model.rescan() }; model.interactive=true
+        Task { await model.panelOpened() }; model.interactive=true
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         popover.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
         popover.contentViewController?.view.window?.makeKey()

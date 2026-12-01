@@ -59,7 +59,8 @@ public static let cmfHeadphonePro = Self(.cmfHeadphonePro)
     public var notifyUUID: String? { nil }
     public var singleBattery: Bool { model == .headphone1 || model == .cmfHeadphonePro }
     public var supportsNoise: Bool { model != .earStick }
-    /// New profiles verify the read-only Fast Pair model ID before opening control.
+    public var hasNativeIdentityRead: Bool { [.earA, .headphone1, .cmfBuds2, .cmfBudsPro2].contains(self) }
+    /// Documented Fast Pair variants in the pinned ear-web product table.
     public var fastPairIDs: [String] {
         switch model {
         case .ear1: return ["31D53D", "624011"]
@@ -69,7 +70,10 @@ public static let cmfHeadphonePro = Self(.cmfHeadphonePro)
         case .cmfBuds: return ["D35E18", "ACCE54", "150A27"]
         case .cmfBudsPro: return ["5F8F82", "2EB1CA", "ADD2C4"]
         case .cmfHeadphonePro: return ["563DA5", "73C9EB", "1EFB39"]
-        default: return []
+        case .earA: return ["5E3FBC", "03464E", "8B6380", "C34F3B", "404D6D", "839E9A"]
+        case .headphone1: return ["C19ECD", "2D6FDA"]
+        case .cmfBuds2: return ["19EF24", "FF2AB0", "D9AB5D"]
+        case .cmfBudsPro2: return ["F29566", "CA36A6", "A7B220", "2B353E", "2F45F5", "E1BE45", "1253C0", "0F1A4F"]
         }
     }
     public static let identityService = "DF21FE2C-2515-4FDB-8886-F12C4D67927C"

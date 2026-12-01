@@ -197,7 +197,7 @@ public struct ModelCatalog: Sendable {
     }
     public func model(productID: String?, name: String, override: String? = nil) -> DeviceModel? {
         if let override, let model=byID[override] { return model }
-        if let productID, let model=byProductID[productID.lowercased()] { return model }
+        if let productID { return byProductID[productID.lowercased()] }
         // Match longest names first: FreeBuds Pro must not capture Pro 2/3/4/5.
         let normalized=EarbudFamily.normalize(name)
         if let exact=byName[normalized] { return exact }

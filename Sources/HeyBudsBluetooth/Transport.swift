@@ -1,6 +1,5 @@
 import Foundation
 import IOBluetooth
-import CoreBluetooth
 import HeyBudsProtocol
 
 public enum TransportEvent { case data(Data), closed(String?) }
@@ -25,6 +24,41 @@ public struct BluetoothAudioRoute: Equatable, Hashable, Sendable {
     public let objectID:UInt32
     public init(uid:String, objectID:UInt32) { self.uid=uid; self.objectID=objectID }
 }
+struct BluetoothProductID: Hashable {
+    let source: UInt16
+    let vendor: UInt16
+    let product: UInt16
+
+    var family: EarbudFamily? {
+        switch (source, vendor) {
+        case (1, 0x009E): return .bose  // Bluetooth SIG
+        case (2, 0x054C): return .sony  // USB-IF
+        default: return nil
+        }
+    }
+    var modelID: String? {
+        switch family {
+        case .sony: return SonyProfile.product(product)?.modelID
+        case .bose: return BoseProfile.allCases.first { $0.productID == product }?.modelID
+        default: return nil
+        }
+    }
+    static func primaryRecords(in records: [IOBluetoothSDPServiceRecord]) -> Set<Self> {
+        Set(records.compactMap { record in
+            guard let classes = record.getAttributeDataElement(1)?.getArrayValue() as? [IOBluetoothSDPDataElement],
+                  classes.contains(where:{ $0.getUUIDValue()?.isEqual(IOBluetoothSDPUUID(uuid16:0x1200)) == true }),
+                  let primary = record.getAttributeDataElement(0x0204), primary.getTypeDescriptor() == 5,
+                  primary.getNumberValue()?.boolValue == true else { return nil }
+            func uint16(_ attribute: UInt16) -> UInt16? {
+                guard let value = record.getAttributeDataElement(attribute),
+                      value.getTypeDescriptor() == 1, value.getSize() == 2 else { return nil }
+                return value.getNumberValue()?.uint16Value
+            }
+            guard let source = uint16(0x0205), let vendor = uint16(0x0201), let product = uint16(0x0202) else { return nil }
+            return Self(source:source, vendor:vendor, product:product)
+        })
+    }
+}
 public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
@@ -33,15 +67,20 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     public let family: EarbudFamily?
     public let controlServiceUUID:String?
     public let protocolName:String
+    public let advertisedModelID:String?
+    let hasFastPairService:Bool
     public var systemAudioOnly:Bool
     public var audioRoute:BluetoothAudioRoute?
     public init(id: String, name: String, audioConnected: Bool, classicAddress: String?, family:EarbudFamily?=nil,controlServiceUUID:String?=nil,
-                protocolName:String?=nil, systemAudioOnly:Bool=false, audioRoute:BluetoothAudioRoute?=nil) {
+                protocolName:String?=nil, advertisedModelID:String?=nil, systemAudioOnly:Bool=false, audioRoute:BluetoothAudioRoute?=nil, hasFastPairService:Bool=false) {
         self.id=id; self.name=name; self.audioConnected=audioConnected; self.classicAddress=classicAddress;self.family=family;self.controlServiceUUID=controlServiceUUID
-        self.protocolName=protocolName ?? name; self.systemAudioOnly=systemAudioOnly; self.audioRoute=audioRoute
+        self.protocolName=protocolName ?? name; self.advertisedModelID=advertisedModelID; self.systemAudioOnly=systemAudioOnly; self.audioRoute=audioRoute
+        self.hasFastPairService=hasFastPairService
     }
     public func model(in catalog:ModelCatalog, override:String?=nil) -> DeviceModel? {
         guard !systemAudioOnly else { return nil }
+        if let advertisedModelID { return catalog.model(id:advertisedModelID) }
+        if (family == .nothing && hasFastPairService) || (family == .sennheiser && controlServiceUUID == SennheiserProfile.service) { return nil }
         if family == .samsung {
             return SamsungProfile.named(protocolName,on:controlServiceUUID).flatMap { catalog.model(id:$0.modelID) }
         }
@@ -59,26 +98,41 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     }
     nonisolated static func candidate(name:String,address:String,connected:Bool,catalog:ModelCatalog,
                                       advertised:[EarbudFamily:[String]],samsungID:SamsungProfile.AdvertisedIdentity,
-                                      isAudio:Bool,includingSystemAudio:Bool) -> DeviceCandidate? {
+                                      isAudio:Bool,includingSystemAudio:Bool,productIDs:Set<BluetoothProductID> = [],hasFastPairService:Bool=false) -> DeviceCandidate? {
         let services=Set(advertised.keys)
         let hardwareSamsung = services.contains(.samsung) && samsungID != .absent
-        let family=hardwareSamsung ? .samsung : catalog.routingFamily(name:name,services:services)
-        var protocolName=name
-        if hardwareSamsung, case .model(let profile)=samsungID { protocolName=profile.rawValue }
+        let product=productIDs.first
+        let hardwareFamily=product?.family
+        var hardwareModelID=product?.modelID
+        if hardwareSamsung, case .model(let profile)=samsungID { hardwareModelID=profile.modelID }
+        let family=hardwareFamily ?? (hardwareSamsung ? .samsung : catalog.routingFamily(name:name,services:services))
+        let protocolName=hardwareModelID.flatMap { catalog.model(id:$0)?.name } ?? (hardwareFamily == .sony ? "" : name)
         let available=family.flatMap { advertised[$0] } ?? []
         let service=family?.serviceUUID(for:protocolName,among:available)
         var systemOnly = family == nil
-        if family == .samsung {
+        if productIDs.count > 1 || (hardwareFamily != nil && (hardwareSamsung || (!services.isEmpty && available.isEmpty))) {
+            systemOnly = true
+        } else if hardwareFamily == .bose {
+            systemOnly = hardwareModelID == nil
+        } else if hardwareFamily == .sony {
+            if let known = product.flatMap({ SonyProfile.product($0.product) }) {
+                systemOnly = !available.isEmpty && service != known.serviceUUID
+            } else { systemOnly = service == nil }
+        } else if family == .samsung {
             systemOnly = samsungID == .unknown || SamsungProfile.named(protocolName,on:service) == nil
-        } else if let family, [.google,.bose,.nothing,.jbl,.sennheiser,.soundcore].contains(family) {
+        } else if family == .nothing, service == NothingProfile.service, hasFastPairService {
+            systemOnly = false
+        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore].contains(family) {
             systemOnly = catalog.model(productID:nil,name:protocolName,matching:family) == nil
         } else if available.isEmpty, isAudio, catalog.model(productID:nil,name:protocolName,matching:family) == nil {
             systemOnly = true
         }
         guard !systemOnly || (includingSystemAudio && (isAudio || !services.isEmpty)) else { return nil }
+        guard hardwareFamily == nil || isAudio || !services.isEmpty else { return nil }
         return DeviceCandidate(id:address,name:name,audioConnected:connected,classicAddress:address,
                                family:systemOnly ? nil : family,controlServiceUUID:systemOnly ? nil : service,
-                               protocolName:protocolName,systemAudioOnly:systemOnly)
+                               protocolName:systemOnly ? name : protocolName,advertisedModelID:systemOnly ? nil : hardwareModelID,
+                               systemAudioOnly:systemOnly,hasFastPairService:hasFastPairService)
     }
     public static func paired(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> [DeviceCandidate] {
         // IOBluetooth may wait for its CoreBluetooth coordinator to initialize.
@@ -93,18 +147,21 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                     let matches=family.classicServiceUUIDs.filter { device.getServiceRecord(for:uuid($0)) != nil }
                     if !matches.isEmpty { advertised[family]=matches }
                 }
+                let records = device.services as? [IOBluetoothSDPServiceRecord] ?? []
+                let productIDs = BluetoothProductID.primaryRecords(in:records)
                 let samsungID = advertised[.samsung] == nil ? .absent : SamsungProfile.advertisedIdentity(serviceClasses:
-                    (device.services as? [IOBluetoothSDPServiceRecord] ?? []).flatMap { record in
+                    records.flatMap { record in
                         (record.getAttributeDataElement(1)?.getArrayValue() as? [IOBluetoothSDPDataElement] ?? []).compactMap {
                             $0.getUUIDValue()?.getWithLength(16).map { Data(referencing:$0) }
                         }
                     })
-                let audio = includingSystemAudio && (
+                let audio = (includingSystemAudio || !productIDs.isEmpty) && (
                     (device.deviceClassMajor == kBluetoothDeviceClassMajorAudio && [1,2,5,6,7,8,10,15].contains(Int(device.deviceClassMinor))) ||
                     [UInt16(0x110B),0x1108,0x111E].contains { device.getServiceRecord(for:IOBluetoothSDPUUID(uuid16:$0)) != nil })
                 if device.deviceClassMajor == kBluetoothDeviceClassMajorPeripheral && !audio && advertised.isEmpty { return nil }
                 return candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,advertised:advertised,
-                                 samsungID:samsungID,isAudio:audio,includingSystemAudio:includingSystemAudio)
+                                 samsungID:samsungID,isAudio:audio,includingSystemAudio:includingSystemAudio,productIDs:productIDs,
+                                 hasFastPairService:advertised[.nothing] != nil && device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil)
             }.sorted { $0.audioConnected == $1.audioConnected ? $0.name < $1.name : $0.audioConnected }
         }.value
     }

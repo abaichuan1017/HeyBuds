@@ -15,7 +15,7 @@ import HeyBudsProtocol
     var makeSession:(DeviceCandidate,EarbudFamily,String,String?,ModelCatalog) throws -> DeviceSession = { device,family,kind,override,catalog in
         let transport=try ControlTransportFactory.make(device:device,family:family,kind:kind)
         let local=IOBluetoothHostController.default()?.addressAsString().split(whereSeparator:{$0 == ":" || $0 == "-"}).compactMap { UInt8($0,radix:16) }
-        return DeviceSession(transport:transport,name:device.protocolName,catalog:catalog,overrideID:override,family:family,localHostAddress:local)
+        return DeviceSession(transport:transport,name:device.protocolName,catalog:catalog,overrideID:override,family:family,localHostAddress:local,advertisedModelID:device.advertisedModelID)
     }
     var openAudio:(String) async -> Void = { address in
         _ = await Task.detached { IOBluetoothDevice(addressString:address)?.openConnection() }.value

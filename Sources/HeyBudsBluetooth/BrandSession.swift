@@ -37,6 +37,7 @@ import HeyBudsProtocol
         if let match=catalog.model(productID:productID,name:name,override:override) {
             return match.family == family ? match : .readOnly(name:name,family:family)
         }
+        if productID != nil { return .readOnly(name:name,family:family) }
         return catalog.models.first { $0.family == family && $0.raw["familyOnly"].enabled }
             ?? .readOnly(name:name,family:family)
     }

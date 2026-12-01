@@ -11,10 +11,12 @@ import HeyBudsProtocol
     var interactive = false
     var onChange: (() -> Void)?
     var onClose: ((String?) -> Void)?
-    private let profile: NothingProfile?
+    private var profile: NothingProfile?
+    private let catalog: ModelCatalog
     private let identityTransport: (any NothingIdentityTransport)?
     private let channel: ControlChannel<NothingFrame>
     private let resetDecoder: () -> Void
+    private let selectDecoder: (NothingProfile) -> Void
     private let operations = RequestGate()
     private var generation = UUID()
     private var connected = false
@@ -26,13 +28,15 @@ import HeyBudsProtocol
 
     init(transport: EarbudTransport, name: String, catalog: ModelCatalog, timeout: Double = 3) {
         let selected = NothingProfile.named(name)
+        self.catalog = catalog
         profile = selected
         identityTransport = transport as? any NothingIdentityTransport
-        model = selected.flatMap { catalog.model(id:$0.modelID) }
-        var codec = NothingFrameCodec(profile: selected ?? .earA)
-        resetDecoder = { codec.reset() }
+        model = identityTransport == nil ? selected.flatMap { catalog.model(id:$0.modelID) } : nil
+        var codec = identityTransport == nil ? selected.map { NothingFrameCodec(profile:$0) } : nil
+        resetDecoder = { codec?.reset() }
+        selectDecoder = { codec = NothingFrameCodec(profile:$0) }
         channel = ControlChannel(transport: transport, timeout: timeout,
-                                 decode: { codec.feed($0) }, reset: { codec.reset() })
+                                 decode: { codec?.feed($0) ?? [] }, reset: { codec?.reset() })
         // Only correlated requests update setting state. Notifications and ACKs
         // cannot establish capabilities or satisfy a setting readback.
         channel.onClose = { [weak self] reason in
@@ -44,14 +48,28 @@ import HeyBudsProtocol
         let token = generation
         try await operations.acquire(); defer { operations.release() }
         try check(token)
-        guard let profile, model != nil, !connected else { throw ProtocolError.unsupported }
+        guard !connected, identityTransport != nil || (profile?.hasNativeIdentityRead == true && model != nil) else { throw ProtocolError.unsupported }
         connected = true
         do {
             try await channel.open()
             try check(token)
-            if profile.fastPairIDs.isEmpty {
+            if let identityTransport {
+                let transport = identityTransport as? NothingVerifiedTransport
+                let identified = identityTransport.verifiedModelCode.flatMap { code in NothingProfile.allCases.first { $0.modelCode == code } }
+                    ?? transport?.pendingNativeIdentity
+                guard let identified,
+                      let catalogModel = catalog.model(id:identified.modelID) else { throw ProtocolError.unsupported }
+                profile = identified; selectDecoder(identified)
+                if transport?.pendingNativeIdentity == nil { model = catalogModel }
+            }
+            guard let profile else { throw ProtocolError.unsupported }
+            if profile.hasNativeIdentityRead {
                 let identity = try await read(profile.identityRead)
                 guard profile.identityCode(identity.payload) == profile.modelCode else { throw ProtocolError.unsupported }
+                if let transport = identityTransport as? NothingVerifiedTransport, transport.pendingNativeIdentity != nil {
+                    try transport.acceptNativeIdentity(profile.modelCode)
+                    model = catalog.model(id:profile.modelID)
+                }
             } else {
                 guard identityTransport?.verifiedModelCode == profile.modelCode else { throw ProtocolError.unsupported }
                 // Some CMF firmware only starts responding after this read. Identity
@@ -283,6 +301,7 @@ import HeyBudsProtocol
     func close() {
         ready = false; connected = false; generation = UUID(); sequence = 0
         poll?.cancel(); poll = nil; channel.close(); state = DeviceState()
+        if identityTransport != nil { profile = nil; model = nil }
         advancedEQ = nil; noiseAvailable = false; eqAvailable = false; onChange?()
     }
 }

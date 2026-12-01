@@ -15,6 +15,7 @@ import Testing
     let name: String
     var active = false
     var opened = 0
+    var onOpen: (() -> Void)?
     var requests: [Request] = []
     var noise: UInt8 = 5
     var eq: UInt8 = 0
@@ -32,7 +33,7 @@ import Testing
     var serialOverride: String?
 
     init(_ name: String = "Nothing Ear (a)") { self.name = name }
-    func open() async throws { active = true; opened += 1 }
+    func open() async throws { active = true; opened += 1; onOpen?() }
     func close() { active = false }
     static func crc(_ bytes: [UInt8]) -> UInt16 {
         var value: UInt16 = 0xFFFF
@@ -92,6 +93,43 @@ import Testing
         case 0xC01F,0xC050: return [eq]
         case 0xC04C: return [advanced]
         default: return nil
+        }
+    }
+}
+
+@Test @MainActor func nothingFastPairSelectsDecoderAndModelIndependentlyOfNickname() async throws {
+    let catalog = try ModelCatalog()
+    let allIDs = NothingProfile.allCases.flatMap(\.fastPairIDs)
+    #expect(Set(allIDs).count == allIDs.count)
+    for nickname in ["Commute", "Nothing Ear (a)"] {
+        let candidate = try #require(Discovery.candidate(name:nickname, address:"fixture", connected:true, catalog:catalog,
+            advertised:[.nothing:[NothingProfile.service]], samsungID:.absent, isAudio:true, includingSystemAudio:true, hasFastPairService:true))
+        let identity = NothingRadio(), control = NothingRadio("CMF Buds Pro 2")
+        identity.onOpen = { [weak identity] in identity?.onEvent?(.data(Data([3,1,0,3,0xF2,0x95,0x66]))) }
+        let radio = NothingVerifiedTransport(identity:identity, control:control, timeout:0.1)
+        let session = DeviceSession(transport:radio, name:candidate.protocolName, catalog:catalog, family:candidate.family)
+        defer { session.close() }
+        try await session.open()
+        #expect(candidate.name == nickname && session.model?.id == NothingProfile.cmfBudsPro2.modelID)
+        #expect(identity.requests.isEmpty && !identity.active && control.active)
+        #expect(try await session.setNoise(.transparency) == .confirmed)
+    }
+}
+
+@Test @MainActor func nothingSilentFastPairPreservesNativeIdentityButAnUnknownIDCannotEnableControl() async throws {
+    for unknownID in [false, true] {
+        let identity = NothingRadio(), control = NothingRadio()
+        if unknownID { identity.onOpen = { [weak identity] in identity?.onEvent?(.data(Data([3,1,0,3,0,0,0]))) } }
+        let radio = NothingVerifiedTransport(identity:identity, control:control, nativeFallback:.earA, timeout:0.04)
+        let session = NothingSession(transport:radio, name:"Nothing Ear (a)", catalog:try ModelCatalog(), timeout:0.1)
+        defer { session.close() }
+        if unknownID {
+            await #expect(throws:ProtocolError.unsupported) { try await session.open() }
+            #expect(control.opened == 0)
+        } else {
+            try await session.open()
+            #expect(control.requests.first?.command == NothingProfile.earA.identityRead.command)
+            #expect(session.ready && radio.verifiedModelCode == NothingProfile.earA.modelCode)
         }
     }
 }

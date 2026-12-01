@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import IOBluetooth
 @testable import HeyBudsBluetooth
 @testable import HeyBudsProtocol
 
@@ -247,6 +248,43 @@ import Testing
                                 samsungID:.absent,isAudio:false,includingSystemAudio:true) == nil)
 }
 
+@Test func primaryDeviceIDRecordUsesTypedVendorAndProductFields() throws {
+    func record(_ service:UInt16, primary:Bool, productBytes:UInt32) throws -> IOBluetoothSDPServiceRecord {
+        func integer(_ value:Int, size:UInt32=2) throws -> IOBluetoothSDPDataElement {
+            try #require(IOBluetoothSDPDataElement(type:1, sizeDescriptor:size == 2 ? 1 : 2, size:size, value:NSNumber(value:value)))
+        }
+        let uuid = try #require(IOBluetoothSDPDataElement(elementValue:Data([UInt8(service >> 8), UInt8(truncatingIfNeeded:service)]) as NSData))
+        let classes = try #require(IOBluetoothSDPDataElement(type:6, sizeDescriptor:5, size:3, value:[uuid] as NSArray))
+        let flag = try #require(IOBluetoothSDPDataElement(type:5, sizeDescriptor:0, size:1, value:NSNumber(value:primary)))
+        return try #require(IOBluetoothSDPServiceRecord(serviceDictionary:[
+            1:classes, 0x0201:try integer(0x009E), 0x0202:try integer(0x4039, size:productBytes), 0x0204:flag, 0x0205:try integer(1)
+        ], device:nil))
+    }
+    let bad = try [record(0x1200, primary:false, productBytes:2), record(0x1200, primary:true, productBytes:4), record(0x110B, primary:true, productBytes:2)]
+    #expect(BluetoothProductID.primaryRecords(in:bad).isEmpty)
+    let valid = try record(0x1200, primary:true, productBytes:2)
+    #expect(BluetoothProductID.primaryRecords(in:bad + [valid]) == [BluetoothProductID(source:1, vendor:0x009E, product:0x4039)])
+}
+
+@Test @MainActor func bluetoothProductIDsOutrankNicknamesAndConflictsKeepOnlySystemAudio() throws {
+    let catalog = try ModelCatalog()
+    let sony = BluetoothProductID(source:2, vendor:0x054C, product:0x0DDC)
+    let bose = BluetoothProductID(source:1, vendor:0x009E, product:0x4039)
+    func candidate(_ ids:Set<BluetoothProductID>, _ family:EarbudFamily, _ service:String, name:String) throws -> DeviceCandidate {
+        try #require(Discovery.candidate(name:name, address:"fixture", connected:true, catalog:catalog, advertised:[family:[service]],
+                                          samsungID:.absent, isAudio:true, includingSystemAudio:true, productIDs:ids))
+    }
+    let renamed = try candidate([sony], .sony, SonyProtocol.serviceV2, name:"Galaxy Buds4 Pro")
+    #expect(renamed.name == "Galaxy Buds4 Pro" && renamed.model(in:catalog)?.id == SonyProfile.whXB910n.modelID)
+    #expect(try candidate([bose], .bose, BoseProfile.bmapServiceUUID, name:"Commute").model(in:catalog)?.id == BoseProfile.qc45.modelID)
+    #expect(try candidate([sony], .sony, SonyProtocol.serviceV1, name:"WH-1000XM4").systemAudioOnly)
+    #expect(try candidate([sony], .bose, BoseProfile.bmapServiceUUID, name:"Bose QC45").systemAudioOnly)
+    #expect(try candidate([bose, sony], .sony, SonyProtocol.serviceV2, name:"WF-1000XM5").systemAudioOnly)
+    let otherBose = BluetoothProductID(source:1, vendor:0x009E, product:0x4072)
+    #expect(try candidate([otherBose], .bose, BoseProfile.bmapServiceUUID, name:"Bose QC45").systemAudioOnly)
+    #expect(BluetoothProductID(source:1, vendor:0x054C, product:0x0DDC).modelID == nil)
+}
+
 @Test @MainActor func expansionSamsungModelsUseDocumentedHandshakeACKAndReadback() async throws {
     for profile:SamsungProfile in [.buds2,.buds2Pro,.buds4Pro] {
         let f=SamsungExpansionFixture(profile);f.radio.writeDelay = .milliseconds(2)
@@ -282,6 +320,47 @@ import Testing
     #expect(session.state.noise == nil && session.state.eq == nil && !session.canWrite(Command.setEQ))
 }
 
+@Test @MainActor func samsungPushDuringHandshakeOrWriteWorksWithoutAnotherStatusReply() async throws {
+    let f = SamsungExpansionFixture(.buds4Pro)
+    let session = SamsungSession(transport:f.radio, name:f.profile.rawValue, catalog:try ModelCatalog(), timeout:0.08)
+    defer { session.close() }
+    f.override = { frame in
+        switch frame.command {
+        case 0x88: return [SamsungFrame(0x61, f.payload)]
+        case 0x78, 0x86:
+            _ = f.defaultReply(frame)
+            return [SamsungFrame(0x61, f.payload)]
+        default: return []
+        }
+    }
+    try await session.open()
+    #expect(try await session.setNoise(.transparency) == .confirmed)
+    #expect(try await session.setEQ(4) == .confirmed)
+    await session.refresh()
+    #expect(session.ready && f.radio.active)
+}
+
+@Test @MainActor func samsungDelayedPollCannotConfirmTheNextWriteAndARealDisconnectStillCloses() async throws {
+    let f = SamsungExpansionFixture(.buds4Pro)
+    let session = SamsungSession(transport:f.radio, name:f.profile.rawValue, catalog:try ModelCatalog(), timeout:0.05)
+    defer { session.close() }
+    try await session.open()
+    var delayed = f.payload
+    delayed[9] = 4
+    f.override = { frame in
+        if frame.command == 0x61 { return [] }
+        if frame.command == 0x86 { return [SamsungFrame(0x61, delayed)] }
+        return nil
+    }
+    await session.refresh()
+    await #expect(throws:ProtocolError.timeout(0)) { try await session.setEQ(4) }
+    #expect(session.ready && f.radio.active)
+    f.override = { frame in frame.command == 0x78 ? [SamsungFrame(0x77, frame.payload)] : [] }
+    #expect(try await session.setNoise(.transparency) == .confirmed)
+    f.radio.onEvent?(.closed(nil))
+    #expect(!session.ready && !session.canWrite(Command.setNoise))
+}
+
 @Test @MainActor func expansionSamsungGenericACKAndSetEchoCannotSubstituteForStatus() async throws {
     let f=SamsungExpansionFixture()
     let session=SamsungSession(transport:f.radio,name:"Galaxy Buds2",catalog:try ModelCatalog(),timeout:0.04)
@@ -292,7 +371,10 @@ import Testing
     }
     do { _ = try await session.setNoise(.anc);Issue.record("ACK/notification confirmed write without extended status") }
     catch { #expect(error as? ProtocolError == .timeout(0)) }
-    #expect(!session.ready && !f.radio.active && session.state.observedQueries.isEmpty)
+    #expect(session.ready && f.radio.active)
+    f.override = nil
+    f.radio.onEvent?(.data(try SamsungFrameCodec.encode(SamsungFrame(0x61, f.payload))))
+    #expect(try await session.setEQ(4) == .confirmed)
 }
 
 @Test @MainActor func expansionSamsungTouchLockUsesFreshFlagsAndANCLevelUsesFreshOffset24() async throws {

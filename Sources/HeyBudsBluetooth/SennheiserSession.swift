@@ -8,7 +8,9 @@ import HeyBudsProtocol
     var interactive=false
     var onChange:(() -> Void)?
     var onClose:((String?) -> Void)?
-    private let profile:SennheiserProfile?
+    private var profile:SennheiserProfile?
+    private let catalog:ModelCatalog
+    private let hasVendorService:Bool
     private let channel:ControlChannel<SennheiserFrame>
     private let operations=RequestGate()
     private var active=false,generation=UUID()
@@ -17,7 +19,10 @@ import HeyBudsProtocol
     private var gainRange:ClosedRange<Int>?,soundMode:UInt8?
     private var maximumConnections:Int?
     init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=3) {
-        profile=SennheiserProfile.named(name);model=profile.flatMap { catalog.model(id:$0.modelID) }
+        self.catalog=catalog
+        hasVendorService=transport.serviceUUID?.uppercased() == SennheiserProfile.service
+        profile=hasVendorService ? nil : SennheiserProfile.named(name)
+        model=profile.flatMap { catalog.model(id:$0.modelID) }
         var codec=SennheiserFrameCodec()
         channel=ControlChannel(transport:transport,timeout:timeout,decode:{ codec.feed($0) },reset:{ codec.reset() })
         channel.onClose={ [weak self] reason in self?.close();self?.onClose?(reason) }
@@ -36,10 +41,15 @@ import HeyBudsProtocol
         do { return try await request(command,payload) } catch ProtocolError.rejected { return nil }
     }
     func open() async throws {
-        guard let profile,model != nil,!active else { throw ProtocolError.unsupported };let token=generation;active=true
+        guard (hasVendorService || model != nil),!active else { throw ProtocolError.unsupported };let token=generation;active=true
         do {
             try await channel.open()
-            guard profile.matchesIdentity(try await request(0x1206)),let firmware=SennheiserProfile.firmware(try await request(0x1201)) else { throw ProtocolError.unsupported }
+            let identity = try await request(0x1206)
+            guard let profile = SennheiserProfile.allCases.first(where:{ $0.matchesIdentity(identity) }),
+                  hasVendorService || self.profile == profile,
+                  let identified = catalog.model(id:profile.modelID) else { throw ProtocolError.unsupported }
+            self.profile=profile;model=identified
+            guard let firmware=SennheiserProfile.firmware(try await request(0x1201)) else { throw ProtocolError.unsupported }
             state.productID=profile.modelID;state.firmware=firmware;state.observedQueries.insert(Command.firmware)
             try await readBattery();try await readNoise()
             if let p=try await optional(0x0401),let wear=SennheiserProfile.boolean(p) { state.switches[4]=wear;state.observedQueries.insert(Command.switches) }

@@ -27,7 +27,7 @@ import HeyBudsBluetooth
                 guard let family=device.family ?? catalog.family(name:device.protocolName) else { throw ProtocolError.unsupported }
                 let kind=family == .xiaomi && XiaomiProfile.named(device.protocolName)?.systemBatteryOnly == true ? "System" : args.contains("--ble") || family.transportKinds(for:device.protocolName) == ["BLE"] ? "BLE" : "RFCOMM"
                 let transport=try ControlTransportFactory.make(device:device,family:family,kind:kind)
-                let session=DeviceSession(transport:transport,name:device.protocolName,catalog:catalog,family:family)
+                let session=DeviceSession(transport:transport,name:device.protocolName,catalog:catalog,family:family,advertisedModelID:device.advertisedModelID)
                 defer { session.close() }
                 try await session.open(); await session.initialize()
                 let s=session.state

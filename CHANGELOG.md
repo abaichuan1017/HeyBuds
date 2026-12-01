@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.4-beta.1 — 2026-12-01
+
+- 修复 Galaxy Buds 控制连接在单次状态刷新超时后断开的问题。HeyBuds 也能接收设置过程中耳机主动上报的状态。开启自动重连时，打开菜单会尝试恢复已连接耳机的控制通道。
+- 改善自定义蓝牙名称下的型号识别。支持的 Sony 和 Bose 型号可读取设备标识，Nothing／CMF 可读取 Fast Pair 型号，MOMENTUM 4／5 可读取耳机返回的型号。感谢 BudsLink、ear-web 和 Budsy 项目的协议资料。
+- OPPO 系列报告未知产品 ID 时，同品牌耳机的昵称也不会误开对应型号的设置。
+
+- Galaxy Buds can report settings during a write. A missed status update leaves controls available, and opening the menu retries an offline control connection when automatic reconnection is enabled.
+- Renamed headphones can be identified from Sony and Bose product IDs, Nothing/CMF Fast Pair model IDs, or the model reported by MOMENTUM 4/5. Thanks to BudsLink, ear-web and Budsy for protocol references.
+- An OPPO-family device reporting an unknown product ID can no longer enable another model’s settings through its nickname.
+
 ## 0.6.3 — 2026-11-26
 
 - 未适配的蓝牙耳机和音箱也会显示连接与断开提醒。弹窗使用系统蓝牙名称，macOS 提供可写音量时，可在弹窗或主面板调节该设备的输出音量。

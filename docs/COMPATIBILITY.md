@@ -24,6 +24,8 @@
 
 从 0.6.3 起，未适配的蓝牙音频设备可以使用系统蓝牙名称显示连接和断开提醒。macOS 提供对应输出的可写音量时，可在弹窗和主面板调节。Apple / Beats 的品牌功能仍由 macOS 管理。
 
+型号识别依赖设备实际提供的资料。OPPO 系列读取产品 ID，Galaxy Buds 优先读取三星服务记录。0.6.4-beta.1 增加了 Sony、Bose 的蓝牙 Device ID 映射、Nothing／CMF 的 Fast Pair 型号识别和 MOMENTUM 4／5 的只读型号查询。华为、vivo 等机型缺少可核实的型号标识时仍需名称辅助匹配，改名后可能只能使用系统音频功能。部分低功耗蓝牙连接还需要名称来匹配所选耳机。界面始终使用 macOS 蓝牙名称。
+
 ## OPPO Enco X4
 
 - 产品 ID `06EC10`，别名 `OPPO Enco Bohr`；配置来自 [EncoDeck](https://github.com/TIANLI0/EncoDeck)，具体提交与指纹见[上游来源](UPSTREAM.md)。
@@ -42,6 +44,8 @@
 ## Samsung
 
 从 0.6.3 起，优先根据三星服务记录中的型号标识选择控制协议。设备未提供该标识时，使用已知型号名称和控制服务辅助匹配。遇到未知或互相冲突的型号标识时，提供系统音频功能。弹窗和主面板显示系统蓝牙名称。
+
+0.6.4-beta.1 接收握手时和写入期间由耳机主动上报的状态。单次状态查询超时会保留已建立的控制连接。设置值须由相应的新状态确认。
 
 Galaxy Buds2、Buds2 Pro、Buds4 Pro 保留原有功能。新增初代、Buds+、Live、Pro、FE、Buds3、Buds3 Pro、Buds3 FE、Core、Buds4；初代使用独立服务、FE/EE 帧和 EQ 编码。初代/Buds+ 没有 ANC，Live/Buds3/Buds4 没有通透；其他噪声模式依型号和有效响应开放。Buds4 Pro 保留自适应及 5 档降噪强度；Buds2/2 Pro 保留触控锁。较新型号共用状态字段不代表完整布局或实机通过；未确认的充电标志不作推断。自定义 EQ 和 OTA 未接入。
 

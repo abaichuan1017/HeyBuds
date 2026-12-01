@@ -34,6 +34,22 @@ public enum SonyProfile:String,CaseIterable,Sendable {
     case wh1000xm6="sony:wh-1000xm6",wf1000xm6="sony:wf-1000xm6",wfC700n="sony:wf-c700n"
     case wf1000xm4="sony:wf-1000xm4",linkBudsS="sony:linkbuds-s"
     public var modelID:String { rawValue }
+    // Sony USB-IF vendor 0x054C, Bluetooth Device ID profile. BudsLink's Sony deviceConfigs.
+    public static func product(_ id: UInt16) -> Self? {
+        switch id {
+        case 0x0E63: return .wf1000xm5
+        case 0x0DF0: return .wh1000xm5
+        case 0x0EAF: return .whCH720n
+        case 0x0CD3: return .wh1000xm3
+        case 0x0D58: return .wh1000xm4
+        case 0x0DDC: return .whXB910n
+        case 0x0F8A: return .wh1000xm6
+        case 0x0EC4: return .wfC700n
+        case 0x0DE1: return .wf1000xm4
+        case 0x0DF4: return .linkBudsS
+        default: return nil
+        }
+    }
     public var generation:SonyGeneration { self == .wh1000xm3 || self == .wh1000xm4 ? .v1 : .v2 }
     public var serviceUUID:String { generation == .v1 ? SonyProtocol.serviceV1 : SonyProtocol.serviceV2 }
     public var supportsAmbientLevel:Bool { self != .ultWear }

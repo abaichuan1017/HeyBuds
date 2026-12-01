@@ -49,7 +49,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     private var poll:Task<Void,Never>?
     private var last:[UInt16:Date]=[:]
 
-    public init(transport:EarbudTransport, name:String, catalog:ModelCatalog, overrideID:String?=nil, family:EarbudFamily?=nil, localHostAddress:[UInt8]?=nil) {
+    public init(transport:EarbudTransport, name:String, catalog:ModelCatalog, overrideID:String?=nil, family:EarbudFamily?=nil, localHostAddress:[UInt8]?=nil, advertisedModelID:String?=nil) {
         self.transport=transport; self.name=name; self.catalog=catalog
         let selectedFamily=family ?? catalog.family(name:name)
         self.family=selectedFamily
@@ -59,7 +59,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         case .oppo:
             opoModel=catalog.model(productID:nil,name:name,override:self.overrideID,matching:.oppo)
         case .sony:
-            let sony=SonySession(transport:transport,name:name,catalog:catalog,serviceUUID:(transport as? RFCOMMTransport)?.serviceUUID)
+            let sony=SonySession(transport:transport,name:name,catalog:catalog,serviceUUID:transport.serviceUUID,advertisedModelID:advertisedModelID)
             sony.onDiagnostic={ [weak self] line in self?.onDiagnostic?(line) }
             additionalSession=sony
         case .samsung:additionalSession=SamsungSession(transport:transport,name:name,catalog:catalog)

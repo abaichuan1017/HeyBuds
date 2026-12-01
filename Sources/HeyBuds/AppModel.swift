@@ -205,6 +205,13 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             }
         }
     }
+    func panelOpened() async {
+        let token = connectionToken
+        guard await rescan(), token == connectionToken, !stopped, !sleeping, !manualDisconnect,
+              autoReconnect, connectTask == nil, !ready, !connecting,
+              let candidate, candidate.audioConnected, !candidate.systemAudioOnly else { return }
+        connect()
+    }
     @discardableResult func rescan() async -> Bool {
         guard !sleeping, !stopped else { return false }
         if let scanTask { return await scanTask.value }

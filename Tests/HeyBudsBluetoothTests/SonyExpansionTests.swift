@@ -153,6 +153,15 @@ import HeyBudsProtocol
     }
 }
 
+@Test @MainActor func sonyConflictingProductAndHandshakeIDsStopBeforeSettings() async throws {
+    let radio = SonyExpansionRadio(.wh1000xm5)
+    let s = SonySession(transport:radio, name:radio.name, catalog:try ModelCatalog(), serviceUUID:SonyProtocol.serviceV2,
+                        advertisedModelID:SonyProfile.whCH720n.modelID)
+    defer { s.close() }
+    await #expect(throws:ProtocolError.unsupported) { try await s.open() }
+    #expect(!s.ready && radio.commands.allSatisfy { [0,4].contains($0.payload.first ?? 255) })
+}
+
 @Test @MainActor func sonyExpansionACKOrderDuplicatesAndWriteCompletionRemainSerialized() async throws {
     for profile:SonyProfile in [.wh1000xm4,.whXB910n,.ultWear,.wh1000xm5] {
         for first in [true,false] {

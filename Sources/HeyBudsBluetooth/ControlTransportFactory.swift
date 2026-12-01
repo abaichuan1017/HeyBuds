@@ -21,9 +21,10 @@ import HeyBudsProtocol
         if family == .soundcore,let profile=SoundcoreProfile.named(device.protocolName) { return try RFCOMMTransport(address:address,soundcore:profile) }
         if family == .jbl,let profile=JBLProfile.named(device.protocolName) { return try RFCOMMTransport(address:address,jbl:profile) }
         if family == .bose,let profile=BoseProfile.named(device.protocolName),profile.legacyNoise { return try RFCOMMTransport(address:address,bose:profile) }
-        if family == .nothing,let profile=NothingProfile.named(device.protocolName),!profile.fastPairIDs.isEmpty {
+        if family == .nothing, device.hasFastPairService || NothingProfile.named(device.protocolName)?.hasNativeIdentityRead == false {
             return try NothingVerifiedTransport(identity:RFCOMMTransport(address:address,serviceUUID:NothingProfile.identityService),
-                                                control:RFCOMMTransport(address:address,serviceUUID:profile.serviceUUID),profile:profile)
+                                                control:RFCOMMTransport(address:address,serviceUUID:NothingProfile.service),
+                                                nativeFallback:NothingProfile.named(device.protocolName))
         }
         guard let service=device.controlServiceUUID ?? family.serviceUUID(for:device.protocolName) else { throw ProtocolError.unsupported }
         return try RFCOMMTransport(address:address,serviceUUID:service)

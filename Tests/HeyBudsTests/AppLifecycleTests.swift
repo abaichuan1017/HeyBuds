@@ -85,6 +85,21 @@ import HeyBudsProtocol
     }
 }
 
+@Test @MainActor func openingPanelRecoversAnOfflineControlSessionOnceAndHonorsManualDisconnect() async throws {
+    let f = try AppFixture()
+    defer { f.cleanup() }
+    await f.app.panelOpened()
+    #expect(f.radios.isEmpty)
+    f.app.autoReconnect = true
+    await f.app.panelOpened()
+    try await eventually { f.app.ready }
+    await f.app.panelOpened()
+    #expect(f.radios.count == 1)
+    f.app.disconnect(audio:false)
+    await f.app.panelOpened()
+    #expect(!f.app.ready && f.radios.count == 1)
+}
+
 @Test @MainActor func oldOperationCannotFinishOrOverwriteNewDeviceOperation() async throws {
     let f=try AppFixture();defer { f.cleanup() };try await f.open()
     let old=Latch(),current=Latch()
