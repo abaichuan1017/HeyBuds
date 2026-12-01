@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.6.4-beta.1 — 2026-12-01
+## 0.6.4 — 2026-12-01
 
 - 修复 Galaxy Buds 控制连接在单次状态刷新超时后断开的问题。HeyBuds 也能接收设置过程中耳机主动上报的状态。开启自动重连时，打开菜单会尝试恢复已连接耳机的控制通道。
 - 改善自定义蓝牙名称下的型号识别。支持的 Sony 和 Bose 型号可读取设备标识，Nothing／CMF 可读取 Fast Pair 型号，MOMENTUM 4／5 可读取耳机返回的型号。感谢 BudsLink、ear-web 和 Budsy 项目的协议资料。

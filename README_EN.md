@@ -40,7 +40,7 @@ Supported models include select devices from OPPO / OnePlus / realme, vivo / iQO
 
 ## Install and use
 
-HeyBuds 0.6.3 supports **Apple Silicon Macs running macOS 15 or later**.
+HeyBuds 0.6.4 supports **Apple Silicon Macs running macOS 15 or later**.
 
 1. Download and open `HeyBuds-arm64.dmg` and drag HeyBuds to Applications. [Download the latest version](https://github.com/abaichuan1017/HeyBuds/releases/latest)
 2. Pair and connect your earbuds in Bluetooth settings. Open HeyBuds, allow Bluetooth access and select the device from the menu bar.

@@ -4,20 +4,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 0.6.3</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.3</link>
-      <sparkle:version>24</sparkle:version>
-      <sparkle:shortVersionString>0.6.3</sparkle:shortVersionString>
+      <title>HeyBuds 0.6.4</title>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.4</link>
+      <sparkle:version>26</sparkle:version>
+      <sparkle:shortVersionString>0.6.4</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description format="plain-text">• 未适配的蓝牙耳机和音箱也会显示连接与断开提醒。弹窗使用系统蓝牙名称，macOS 提供可写音量时，可在弹窗或主面板调节该设备的输出音量。
-• Galaxy Buds 优先使用耳机公布的型号标识。Buds4 Pro 提供该标识时，改成任意昵称也能识别。
+      <description format="plain-text">• 修复 Galaxy Buds 控制连接在单次状态刷新超时后断开的问题。HeyBuds 也能接收设置过程中耳机主动上报的状态。开启自动重连时，打开菜单会尝试恢复已连接耳机的控制通道。
+• 改善自定义蓝牙名称下的型号识别。支持的 Sony 和 Bose 型号可读取设备标识，Nothing／CMF 可读取 Fast Pair 型号，MOMENTUM 4／5 可读取耳机返回的型号。感谢 BudsLink、ear-web 和 Budsy 项目的协议资料。
+• OPPO 系列报告未知产品 ID 时，同品牌耳机的昵称也不会误开对应型号的设置。
 
-• Bluetooth headphones and speakers without a device profile now show connection and disconnection pop-ups using their system name. Adjust the device’s output volume in the pop-up or main panel when macOS makes it available.
-• Galaxy Buds now use the advertised model ID when available, so a Buds4 Pro that supplies its ID can be recognized under any nickname.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.3/HeyBuds-arm64.dmg" length="2949949" type="application/octet-stream" sparkle:edSignature="mE9KNrg97fk5p4Z2CuWQW1nBMIlajDa9AWBl30YVIur4q2ISfWQK0OHozhpxIIVym/YKtpw2ZFem0jkMFIPoAQ=="></enclosure>
+• Galaxy Buds can report settings during a write. A missed status update leaves controls available, and opening the menu retries an offline control connection when automatic reconnection is enabled.
+• Renamed headphones can be identified from Sony and Bose product IDs, Nothing/CMF Fast Pair model IDs, or the model reported by MOMENTUM 4/5. Thanks to BudsLink, ear-web and Budsy for protocol references.
+• An OPPO-family device reporting an unknown product ID can no longer enable another model’s settings through its nickname.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.4/HeyBuds-arm64.dmg" length="2970048" type="application/octet-stream" sparkle:edSignature="RyZm1AatwUXkGHG15AaghK384+xST9jgqruoFsnhGys2g1iRyq1Wc1MTG9Yg6hDNBmVhtuXuhTlYUzTmw2m2DQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: aRBq+xiGmavqO+FjRuuwR9ckWhPZtAIWPRC/OYvx9jPjSVI3THYRLE+Tp1sJQROMs+8g6ClvDj/YirzdezMlDA==
-length: 1778
+edSignature: NSfVrsdkZiSHIyZu981HByX/WV9dpo0hZsgY6PJsgANHC1/dm20Jr9ZtRaG9kxMw47FUqujsbfajbCgl1Ee1DQ==
+length: 2229
 -->
