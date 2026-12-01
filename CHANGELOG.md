@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.5 — 2026-12-01
+
+- 主面板右上角用蓝牙图标显示连接状态，已连接为蓝色，未连接为黄色。设备名前的圆点已移除，左下角的齿轮打开 HeyBuds 设置。
+
+- The Bluetooth button at the top right of the panel is blue when connected and yellow when disconnected. The status dot beside the device name has been removed. The gear at the bottom left opens HeyBuds settings.
+
 ## 0.6.4 — 2026-12-01
 
 - 修复 Galaxy Buds 控制连接在单次状态刷新超时后断开的问题。HeyBuds 也能接收设置过程中耳机主动上报的状态。开启自动重连时，打开菜单会尝试恢复已连接耳机的控制通道。
