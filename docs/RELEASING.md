@@ -19,7 +19,9 @@ Keep `AppIdentity.version`, `CFBundleShortVersionString` in `scripts/build.sh` a
 
 The application uses Sparkle's standard native interface and downloads the same DMG used for direct installation. Update checks start when the user requests them. Automatic checks, automatic installation and system-profile reporting are disabled by default. The HTTPS feed and each archive require Ed25519 signatures, and archive verification happens before extraction.
 
-Initialize the signing account once with Sparkle's `bin/generate_keys --account HeyBuds-updates` and embed only its public key in `scripts/build.sh`. Keep the private key in the login Keychain, outside Git and archives. Prepare concise, user-facing release notes, then run:
+Initialize the signing account once with Sparkle's `bin/generate_keys --account HeyBuds-updates` and embed only its public key in `scripts/build.sh`. Keep the private key in the login Keychain, outside Git and archives.
+
+For the in-app release notes, write the Chinese bullets first, leave a blank line, then write the English bullets. The script keeps each language together and starts the English text on a new line in Sparkle.
 
 ```sh
 python3 scripts/prepare-update.py --notes-file release-notes.md

@@ -34,7 +34,13 @@ ET.SubElement(item, 'link').text = f'https://github.com/abaichuan1017/HeyBuds/re
 ET.SubElement(item, f'{{{ns}}}version').text = info['CFBundleVersion']
 ET.SubElement(item, f'{{{ns}}}shortVersionString').text = version
 ET.SubElement(item, f'{{{ns}}}minimumSystemVersion').text = info['LSMinimumSystemVersion']
-ET.SubElement(item, 'description', {'format': 'plain-text'}).text = args.notes_file.read_text().strip()
+notes = args.notes_file.read_text(encoding='utf-8').strip()
+paragraphs = re.split(r'\n(?:[ \t]*\n)+', notes)
+description = '\n'.join(
+    ' '.join(line.strip() for line in paragraph.splitlines())
+    for paragraph in paragraphs
+)
+ET.SubElement(item, 'description', {f'{{{ns}}}format': 'plain-text'}).text = description
 ET.SubElement(item, 'enclosure', {
     'url': f'https://github.com/abaichuan1017/HeyBuds/releases/download/v{version}/HeyBuds-arm64.dmg',
     'length': str(archive.stat().st_size), 'type': 'application/octet-stream',
