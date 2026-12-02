@@ -19,12 +19,10 @@ func windowFrames(of pid: pid_t) -> [CGRect] {
 }
 
 func hostedMenuItems() -> [CGWindowID: CGRect] {
-    let hosts = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter")
-    let pids = Set(hosts.map(\.processIdentifier))
     let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
     var items: [CGWindowID: CGRect] = [:]
     for window in windows {
-        guard let pid = window[kCGWindowOwnerPID as String] as? Int32, pids.contains(pid),
+        guard let layer = window[kCGWindowLayer as String] as? Int32, layer == CGWindowLevelForKey(.statusWindow),
               let id = window[kCGWindowNumber as String] as? CGWindowID,
               let bounds = window[kCGWindowBounds as String] as? NSDictionary,
               let frame = CGRect(dictionaryRepresentation: bounds),
@@ -56,11 +54,12 @@ func hasAnchoredPanel(_ frames: [CGRect]) -> Bool {
 }
 
 func checkMenuAndPanel(_ frames: [CGRect]) -> Bool {
-    guard hasAnchoredPanel(frames) else { return false }
     // From Tahoe, Control Center owns menu extra windows. Filtering WindowServer's
     // list by the app's PID still returns the panel but excludes the menu extra.
-    if #available(macOS 26, *) { return true }
-    return hasMenuItem(frames)
+    if #available(macOS 26, *) { return hasAnchoredPanel(frames) }
+    return hasMenuItem(frames) && frames.contains { frame in
+        (350...400).contains(frame.width) && frame.height >= 120 && CGDisplayBounds(CGMainDisplayID()).intersects(frame)
+    }
 }
 
 func waitFor(_ description: String, in process: Process, matching predicate: ([CGRect]) -> Bool) throws {
@@ -100,11 +99,16 @@ func checkPanel(background: Bool) throws {
         reopen.waitUntilExit()
         guard reopen.terminationStatus == 0 else { throw LaunchFailure("Launch Services could not reopen HeyBuds") }
     }
-    try waitFor(background ? "Panel at the menu bar after reopen" : "Panel at the menu bar after launch",
+    try waitFor(background ? "Menu panel after reopen" : "Menu panel after launch",
                 in: process, matching: checkMenuAndPanel)
     if #available(macOS 26, *) {
-        let added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
-        print("New on-screen Control Center menu item frames: \(Array(added.values))")
+        let deadline = Date().addingTimeInterval(3)
+        var added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
+        while added.isEmpty && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+            added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
+        }
+        print("New on-screen status item frames: \(Array(added.values))")
     }
 }
 
