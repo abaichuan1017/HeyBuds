@@ -18,6 +18,23 @@ func windowFrames(of pid: pid_t) -> [CGRect] {
     }
 }
 
+func hostedMenuItems() -> [CGWindowID: CGRect] {
+    let hosts = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter")
+    let pids = Set(hosts.map(\.processIdentifier))
+    let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    var items: [CGWindowID: CGRect] = [:]
+    for window in windows {
+        guard let pid = window[kCGWindowOwnerPID as String] as? Int32, pids.contains(pid),
+              let id = window[kCGWindowNumber as String] as? CGWindowID,
+              let bounds = window[kCGWindowBounds as String] as? NSDictionary,
+              let frame = CGRect(dictionaryRepresentation: bounds),
+              (12...120).contains(frame.width), (16...40).contains(frame.height),
+              CGDisplayBounds(CGMainDisplayID()).contains(frame), frame.minY < 10 else { continue }
+        items[id] = frame
+    }
+    return items
+}
+
 struct LaunchFailure: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
@@ -25,6 +42,25 @@ struct LaunchFailure: LocalizedError {
 
 func hasMenuItem(_ frames: [CGRect]) -> Bool {
     frames.contains { (12...120).contains($0.width) && (16...40).contains($0.height) }
+}
+
+func hasAnchoredPanel(_ frames: [CGRect]) -> Bool {
+    // This VM has one display. The production popover opens relative to the
+    // status button; its window must actually appear at the top of that display.
+    let screen = CGDisplayBounds(CGMainDisplayID())
+    return frames.contains { frame in
+        (350...400).contains(frame.width) && frame.height >= 120
+            && (screen.minY-10...screen.minY+65).contains(frame.minY)
+            && screen.intersection(frame).width >= frame.width-2
+    }
+}
+
+func checkMenuAndPanel(_ frames: [CGRect]) -> Bool {
+    guard hasAnchoredPanel(frames) else { return false }
+    // From Tahoe, Control Center owns menu extra windows. Filtering WindowServer's
+    // list by the app's PID still returns the panel but excludes the menu extra.
+    if #available(macOS 26, *) { return true }
+    return hasMenuItem(frames)
 }
 
 func waitFor(_ description: String, in process: Process, matching predicate: ([CGRect]) -> Bool) throws {
@@ -36,24 +72,27 @@ func waitFor(_ description: String, in process: Process, matching predicate: ([C
         }
         frames = windowFrames(of: process.processIdentifier)
         if predicate(frames) {
-            print("\(description). Window sizes: \(frames.map(\.size))")
+            print("\(description). Window frames: \(frames)")
             return
         }
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
     } while Date() < deadline
-    throw LaunchFailure("Timed out waiting for \(description). Window sizes: \(frames.map(\.size))")
+    throw LaunchFailure("Timed out waiting for \(description). Window frames: \(frames)")
 }
 
 func checkPanel(background: Bool) throws {
+    var initialHostedItems = Set(hostedMenuItems().keys)
     let process = Process()
     process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBuds")
     process.arguments = background ? ["-backgroundMode", "YES"] : ["--show", "-backgroundMode", "NO", "-menuBattery", "NO"]
     try process.run()
     defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
     if background {
-        try waitFor("Menu item hidden in background mode", in: process) { frames in
-            NSRunningApplication(processIdentifier: process.processIdentifier)?.isFinishedLaunching == true && !hasMenuItem(frames)
+        try waitFor("Background launch without a panel", in: process) { frames in
+            NSRunningApplication(processIdentifier: process.processIdentifier)?.isFinishedLaunching == true
+                && !hasMenuItem(frames) && !hasAnchoredPanel(frames)
         }
+        initialHostedItems = Set(hostedMenuItems().keys)
         let reopen = Process()
         reopen.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         reopen.arguments = ["-a", app.path]
@@ -61,8 +100,11 @@ func checkPanel(background: Bool) throws {
         reopen.waitUntilExit()
         guard reopen.terminationStatus == 0 else { throw LaunchFailure("Launch Services could not reopen HeyBuds") }
     }
-    try waitFor(background ? "Menu item and panel after reopen" : "Menu item and panel after launch", in: process) { frames in
-        hasMenuItem(frames) && frames.contains { (350...400).contains($0.width) && $0.height >= 120 }
+    try waitFor(background ? "Panel at the menu bar after reopen" : "Panel at the menu bar after launch",
+                in: process, matching: checkMenuAndPanel)
+    if #available(macOS 26, *) {
+        let added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
+        print("New on-screen Control Center menu item frames: \(Array(added.values))")
     }
 }
 
