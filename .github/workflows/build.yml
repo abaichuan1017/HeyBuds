@@ -7,9 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Test an existing release DMG on macOS 15
+        description: Test a published DMG on the supported macOS versions
         type: string
         required: false
+      compare_connections:
+        description: Also replay the same connection and display events against the release and current source
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,10 +64,52 @@ jobs:
             releases/HeyBuds-v*-source.zip
           if-no-files-found: error
 
-  macos-15:
-    needs: macos
-    if: ${{ !cancelled() && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag)) }}
-    runs-on: macos-15
+  connection-fixtures:
+    if: ${{ inputs.release_tag && inputs.compare_connections }}
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Build reference and candidate with the same test entry point
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          reference=$(git rev-parse --verify --end-of-options "refs/tags/$RELEASE_TAG^{commit}")
+          mkdir -p "$RUNNER_TEMP/fixtures"
+          for kind in reference candidate; do
+            revision="$GITHUB_SHA"
+            if [[ "$kind" == reference ]]; then revision="$reference"; fi
+            dest=$(mktemp -d "$RUNNER_TEMP/replay.XXXXXX")
+            git archive "$revision" | tar -x -C "$dest"
+            cp scripts/test-connection-replay.swift "$dest/Sources/HeyBuds/HeyBudsApp.swift"
+            (cd "$dest" && bash scripts/build.sh)
+            cp "$dest/dist/HeyBuds-arm64.dmg" "$RUNNER_TEMP/fixtures/$kind.dmg"
+            echo "$kind: $revision" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: connection-replay-fixtures
+          path: ${{ runner.temp }}/fixtures/*.dmg
+          if-no-files-found: error
+          retention-days: 1
+
+  runtime:
+    name: Runtime on macOS ${{ matrix.major }}
+    needs: [macos, connection-fixtures]
+    if: >-
+      ${{ !cancelled() && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag))
+          && (needs.connection-fixtures.result == 'success' || needs.connection-fixtures.result == 'skipped') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {major: 15, runner: macos-15}
+          - {major: 26, runner: macos-26}
+          - {major: 27, runner: xcode-27}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -78,11 +124,40 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
         run: gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
-      - name: Open the menu bar panel on macOS 15
+      - name: Check the native runtime
+        env:
+          EXPECTED_MAJOR: ${{ matrix.major }}
         run: |
           test "$(uname -m)" = arm64
-          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MAJOR"
           sw_vers
+      - if: ${{ inputs.release_tag && inputs.compare_connections }}
+        uses: actions/download-artifact@v4
+        with:
+          name: connection-replay-fixtures
+          path: ${{ runner.temp }}/fixtures
+      - if: ${{ inputs.release_tag && inputs.compare_connections }}
+        name: Replay Bluetooth connection timing and an offscreen menu bar anchor
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json, os, subprocess
+          from pathlib import Path
+          from disk_image import mounted
+          temp = Path(os.environ["RUNNER_TEMP"])
+          system = subprocess.check_output(["sw_vers", "-productVersion"], text=True).strip()
+          for kind in ("reference", "candidate"):
+              with mounted(temp / "fixtures" / (kind + ".dmg")) as volume:
+                  exe = volume / "HeyBuds.app/Contents/MacOS/HeyBuds"
+                  args = [exe, "--require-fixed"] if kind == "candidate" else [exe]
+                  proc = subprocess.run(args, stdout=subprocess.PIPE, text=True, timeout=40)
+                  print(proc.stdout, flush=True)
+                  proc.check_returncode()
+                  record = next(line.removeprefix("HEYBUDS_REPLAY=") for line in proc.stdout.splitlines() if line.startswith("HEYBUDS_REPLAY="))
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                      print(f"macOS {system} {kind}: {json.loads(record)}", file=summary)
+          PY
+      - name: Open the packaged menu bar panel and reopen from background mode
+        run: |
           swiftc scripts/test-menu-launch.swift -o "$RUNNER_TEMP/test-menu-launch"
           PYTHONPATH=scripts python3 - <<'PY'
           import os, subprocess
