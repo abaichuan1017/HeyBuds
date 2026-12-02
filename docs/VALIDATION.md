@@ -2,7 +2,7 @@
 
 Protocol and session tests cover simulated device responses. Application checks cover presentation, preference migration and signed update delivery. See [Actions](https://github.com/abaichuan1017/HeyBuds/actions) for build status.
 
-The published 0.6.5 DMG displayed its menu bar item and opened its panel on an Apple Silicon runner with macOS 15.8.2. Both earbud symbols and the Bluetooth template were available. [Runtime check](https://github.com/abaichuan1017/HeyBuds/actions/runs/46803828123)
+On Apple Silicon runners with macOS 15.8.2, 26.7.2 and 27.0.1, the same simulated Bluetooth connection reproduced a missed alert in 0.6.5 when the default audio output changed before the paired-device flag. The fix recognized the connection immediately and announced it once. With an offscreen menu bar anchor, the 0.6.5 notification window opened above the display on all three systems. The fixed window appeared fully inside the visible display. [Cross-version runtime comparison](https://github.com/abaichuan1017/HeyBuds/actions/runs/46810020213)
 
 Simulated discovery covers sleep and wake, and the case where Core Audio selects a Bluetooth output before IOBluetooth reports the connection. AppKit tests check pop-up placement with an offscreen menu bar item. Appearance tests cover light and dark controls with opaque and material surfaces. Hardware coverage for individual models is documented below.
 

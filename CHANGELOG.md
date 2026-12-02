@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.6 — 2026-12-02
+
+- macOS 已将声音切换到蓝牙耳机时，HeyBuds 会及时显示连接提醒，后台模式的菜单栏图标也会出现。
+- 修复隐藏菜单栏图标或更换显示器后，连接提醒可能弹到屏幕外的问题。
+
+- HeyBuds now shows the connection pop-up and restores the menu bar icon in background mode when macOS switches audio to your Bluetooth headphones.
+- Connection pop-ups stay on screen after the menu bar icon is hidden or the display setup changes.
+
 ## 0.6.5 — 2026-12-01
 
 - 主面板右上角用蓝牙图标显示连接状态，已连接为蓝色，未连接为黄色。设备名前的圆点已移除，左下角的齿轮打开 HeyBuds 设置。
