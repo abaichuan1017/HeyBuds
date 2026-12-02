@@ -19,6 +19,8 @@ extension View { fileprivate func card(verticalPadding:CGFloat=12) -> some View 
 enum EarbudIcon {
     static let pair="airpods.pro"
     static let enclosure="airpods.pro.chargingcase.wireless.fill"
+    static let bluetooth=NSImage(named:NSImage.bluetoothTemplateName).map { Image(nsImage:$0) }
+        ?? Image(systemName:"antenna.radiowaves.left.and.right")
 }
 
 struct PanelView: View {
@@ -122,10 +124,7 @@ struct PanelView: View {
             // Use the template as a mask so native button styles preserve the status color.
             (connected ? Color.blue : Color.yellow)
                 .frame(width:20,height:24)
-                .mask {
-                    Image(nsImage:NSImage(named:NSImage.bluetoothTemplateName)!)
-                        .resizable().scaledToFit()
-                }
+                .mask { EarbudIcon.bluetooth.resizable().scaledToFit() }
                 .frame(width:28,height:28)
         }
         .compatibleButtonStyle().buttonBorderShape(.circle)
