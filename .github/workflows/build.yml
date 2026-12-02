@@ -5,16 +5,22 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Test an existing release DMG on macOS 15
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
+  group: build-${{ github.workflow }}-${{ github.ref }}-${{ inputs.release_tag || 'source' }}
   cancel-in-progress: true
 
 jobs:
   macos:
+    if: ${{ !inputs.release_tag }}
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -53,3 +59,36 @@ jobs:
             dist/HeyBuds-arm64.dmg
             releases/HeyBuds-v*-source.zip
           if-no-files-found: error
+
+  macos-15:
+    needs: macos
+    if: ${{ !cancelled() && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag)) }}
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - if: ${{ !inputs.release_tag }}
+        uses: actions/download-artifact@v4
+        with:
+          name: HeyBuds-arm64
+          path: ${{ runner.temp }}/package
+      - if: ${{ inputs.release_tag }}
+        name: Download published DMG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
+      - name: Open the menu bar panel on macOS 15
+        run: |
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" = 15
+          sw_vers
+          swiftc scripts/test-menu-launch.swift -o "$RUNNER_TEMP/test-menu-launch"
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os, subprocess
+          from pathlib import Path
+          from disk_image import mounted
+          temp = Path(os.environ["RUNNER_TEMP"])
+          with mounted(temp / "package/dist/HeyBuds-arm64.dmg") as volume:
+              subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
+          PY
