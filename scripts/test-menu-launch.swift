@@ -2,9 +2,6 @@
 import AppKit
 
 let app = URL(fileURLWithPath: CommandLine.arguments[1])
-let process = Process()
-process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBuds")
-process.arguments = ["--show", "-backgroundMode", "NO", "-menuBattery", "NO"]
 
 for name in ["airpods.pro", "airpods.pro.chargingcase.wireless.fill"] {
     let found = NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
@@ -21,29 +18,57 @@ func windowFrames(of pid: pid_t) -> [CGRect] {
     }
 }
 
-func checkPanel() throws {
-    try process.run()
-    defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+struct LaunchFailure: LocalizedError {
+    let errorDescription: String?
+    init(_ message: String) { errorDescription = message }
+}
+
+func hasMenuItem(_ frames: [CGRect]) -> Bool {
+    frames.contains { (12...120).contains($0.width) && (16...40).contains($0.height) }
+}
+
+func waitFor(_ description: String, in process: Process, matching predicate: ([CGRect]) -> Bool) throws {
     let deadline = Date().addingTimeInterval(25)
     var frames: [CGRect] = []
     repeat {
         guard process.isRunning else {
-            throw NSError(domain: "HeyBuds launch", code: Int(process.terminationStatus),
-                          userInfo: [NSLocalizedDescriptionKey: "HeyBuds exited before presenting its panel (status \(process.terminationStatus))"])
+            throw LaunchFailure("HeyBuds exited while waiting for \(description) (status \(process.terminationStatus))")
         }
         frames = windowFrames(of: process.processIdentifier)
-        if frames.contains(where: { (350...400).contains($0.width) && $0.height >= 120 }) {
-            print("HeyBuds presented its menu bar panel. Window sizes: \(frames.map(\.size))")
+        if predicate(frames) {
+            print("\(description). Window sizes: \(frames.map(\.size))")
             return
         }
-        Thread.sleep(forTimeInterval: 0.25)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.25))
     } while Date() < deadline
-    throw NSError(domain: "HeyBuds launch", code: 1,
-                  userInfo: [NSLocalizedDescriptionKey: "No menu bar panel appeared. Window sizes: \(frames.map(\.size))"])
+    throw LaunchFailure("Timed out waiting for \(description). Window sizes: \(frames.map(\.size))")
+}
+
+func checkPanel(background: Bool) throws {
+    let process = Process()
+    process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBuds")
+    process.arguments = background ? ["-backgroundMode", "YES"] : ["--show", "-backgroundMode", "NO", "-menuBattery", "NO"]
+    try process.run()
+    defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+    if background {
+        try waitFor("Menu item hidden in background mode", in: process) { frames in
+            NSRunningApplication(processIdentifier: process.processIdentifier)?.isFinishedLaunching == true && !hasMenuItem(frames)
+        }
+        let reopen = Process()
+        reopen.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        reopen.arguments = ["-a", app.path]
+        try reopen.run()
+        reopen.waitUntilExit()
+        guard reopen.terminationStatus == 0 else { throw LaunchFailure("Launch Services could not reopen HeyBuds") }
+    }
+    try waitFor(background ? "Menu item and panel after reopen" : "Menu item and panel after launch", in: process) { frames in
+        hasMenuItem(frames) && frames.contains { (350...400).contains($0.width) && $0.height >= 120 }
+    }
 }
 
 do {
-    try checkPanel()
+    try checkPanel(background: false)
+    try checkPanel(background: true)
 } catch {
     FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
     exit(1)

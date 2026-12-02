@@ -206,10 +206,14 @@ private final class ConnectionNotificationPanel:NSPanel {
         panel.hidesOnDeactivate=false; panel.isFloatingPanel=true
         panel.collectionBehavior=[.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
         panel.contentView=NSHostingView(rootView:ConnectionTipView(app:app,device:device,preview:preview,disconnected:disconnected,onOpen:onOpen,onClose:{ [weak self] in self?.dismiss() }))
-        let screen=anchor.flatMap { point in NSScreen.screens.first(where:{$0.frame.contains(NSPoint(x:point.midX,y:point.midY))}) } ?? NSScreen.main
+        let anchorScreen=anchor.flatMap { rect in
+            rect.isEmpty ? nil : NSScreen.screens.first { $0.frame.contains(NSPoint(x:rect.midX,y:rect.midY)) }
+        }
+        let screen=anchorScreen ?? NSScreen.main
+        let menuFrame=anchorScreen == nil ? nil : anchor
         let visible=screen?.visibleFrame ?? NSRect(x:0,y:0,width:1280,height:800)
-        let x=min(max((anchor?.midX ?? visible.maxX-size.width/2-12)-size.width/2,visible.minX+12),visible.maxX-size.width-12)
-        let y=max(visible.minY+12,(anchor?.minY ?? visible.maxY)-size.height-12)
+        let x=min(max((menuFrame?.midX ?? visible.maxX-size.width/2-12)-size.width/2,visible.minX+12),visible.maxX-size.width-12)
+        let y=max(visible.minY+12,min(menuFrame?.minY ?? visible.maxY,visible.maxY)-size.height-12)
         let scale=screen?.backingScaleFactor ?? 1
         let origin=NSPoint(x:(x*scale).rounded()/scale,y:(y*scale).rounded()/scale)
         let target=NSRect(origin:origin,size:size)

@@ -349,6 +349,50 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(reads == 2)
 }
 
+@Test @MainActor func activeSystemOutputAnnouncesOnceWhileThePairedConnectionFlagCatchesUp() async throws {
+    let address = ["02","00","00","00","00","17"].joined(separator:"-")
+    let route = BluetoothAudioRoute(uid:"commute-output",objectID:17)
+    let output = SystemAudio.Output(route:route,name:"Audio output",address:SystemAudio.bluetoothAddress(in:address))
+    var radioConnected = false, outputs:[SystemAudio.Output] = [], defaultOutput:UInt32? = nil
+    let fixture = try AppFixture(discover:{ _ in
+        let device = DeviceCandidate(id:address,name:"通勤耳机",audioConnected:radioConnected,classicAddress:address,systemAudioOnly:true)
+        return SystemAudio.merge(paired:[device],outputs:outputs,defaultOutput:defaultOutput)
+    })
+    defer { fixture.cleanup() }
+    var connections:[String] = [], disconnections:[String] = []
+    fixture.app.onDeviceConnected = { connections.append($0.name) }
+    fixture.app.onDeviceDisconnected = { disconnections.append($0.name) }
+    await fixture.app.rescan()
+    outputs = [output]; defaultOutput = route.objectID
+    await fixture.app.rescan()
+    #expect(fixture.app.knownConnectedDevices.map(\.id) == [address])
+    #expect(fixture.app.candidate?.audioRoute == route)
+    #expect(connections == ["通勤耳机"])
+    radioConnected = true
+    await fixture.app.rescan()
+    #expect(connections == ["通勤耳机"] && disconnections.isEmpty)
+    radioConnected = false; defaultOutput = 99
+    await fixture.app.rescan()
+    outputs = []
+    await fixture.app.rescan()
+    #expect(fixture.app.knownConnectedDevices.isEmpty && disconnections == ["通勤耳机"])
+}
+
+@Test @MainActor func aToastWithAnOffscreenMenuBarAnchorAppearsOnTheCurrentScreen() async throws {
+    let fixture = try AppFixture()
+    defer { fixture.cleanup() }
+    let screen = try #require(NSScreen.main)
+    let toast = ConnectionToastController()
+    defer { toast.dismiss(animated:false,notify:false) }
+    let top = try #require(NSScreen.screens.map { $0.frame.maxY }.max())
+    let stale = NSRect(x:screen.frame.minX,y:top+1000,width:22,height:22)
+    toast.show(app:fixture.app,device:nil,preview:true,anchor:stale,onOpen:{})
+    let panel = try #require(NSApplication.shared.windows.first(where:{ $0.title == "HeyBuds · Connection" && $0.isVisible }))
+    try await eventually {
+        screen.visibleFrame.contains(panel.frame) && abs(panel.frame.maxX - (screen.visibleFrame.maxX-12)) < 2
+    }
+}
+
 @Test @MainActor func serviceFamilyTakesPrecedenceOverNicknameInDeviceInfo() throws {
     let f=try AppFixture();defer { f.cleanup() }
     f.app.candidates=[DeviceCandidate(id:"fixture-a",name:"FreeBuds Pro 3",audioConnected:true,classicAddress:nil,family:.oppo)]

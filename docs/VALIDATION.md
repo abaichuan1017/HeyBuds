@@ -2,7 +2,9 @@
 
 Protocol and session tests cover simulated device responses. Application checks cover presentation, preference migration and signed update delivery. See [Actions](https://github.com/abaichuan1017/HeyBuds/actions) for build status.
 
-HeyBuds 0.6.3 targets macOS 15 and later. Automated checks cover both control styles' layout and compatibility-style rendering in light/dark appearance with opaque/material surfaces on the development system. Liquid Glass uses native compositing and requires a window for visual inspection. Simulated discovery tests cover stale results across sleep and wake. Hardware coverage for individual models is documented below.
+The published 0.6.5 DMG displayed its menu bar item and opened its panel on an Apple Silicon runner with macOS 15.8.2. Both earbud symbols and the Bluetooth template were available. [Runtime check](https://github.com/abaichuan1017/HeyBuds/actions/runs/46803828123)
+
+Simulated discovery covers sleep and wake, and the case where Core Audio selects a Bluetooth output before IOBluetooth reports the connection. AppKit tests check pop-up placement with an offscreen menu bar item. Appearance tests cover light and dark controls with opaque and material surfaces. Hardware coverage for individual models is documented below.
 
 Enco Air5 Pro has historical read/write observations. X4 coverage uses public EncoDeck frames and simulated sessions; HeyBuds/macOS hardware acceptance is still pending. Catalog entries do not guarantee hardware compatibility.
 

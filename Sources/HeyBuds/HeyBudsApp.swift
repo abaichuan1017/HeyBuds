@@ -25,6 +25,25 @@ import HeyBudsBluetooth
     private var announcementTask:Task<Void,Never>?
     private var announcements:[(device:DeviceCandidate,disconnected:Bool)]=[]
     private var explicitAccess=false
+    private lazy var connectedIcon=menuIcon(EarbudIcon.pair)
+    private lazy var disconnectedIcon=menuIcon(EarbudIcon.enclosure)
+    private func menuIcon(_ name:String) -> NSImage? {
+        let image=NSImage(systemSymbolName:name,accessibilityDescription:AppIdentity.name)
+        image?.isTemplate=true
+        return image
+    }
+    private func configureStatusButton(_ button:NSStatusBarButton, connected:Bool, battery:String="") {
+        button.target=self; button.action=#selector(togglePanel)
+        button.image=connected ? connectedIcon : disconnectedIcon
+        if button.image == nil {
+            button.title=battery.isEmpty ? AppIdentity.name : battery
+            button.imagePosition = .noImage
+        } else {
+            button.title=battery
+            button.imagePosition=battery.isEmpty ? .imageOnly : .imageLeading
+        }
+        button.appearsDisabled = !connected
+    }
     func applicationDidFinishLaunching(_ notification:Notification) {
         NSApp.setActivationPolicy(.accessory)
         let otherControllers=[Bundle.main.bundleIdentifier ?? AppIdentity.bundleID,AppIdentity.legacyBundleID]
@@ -40,9 +59,7 @@ import HeyBudsBluetooth
         }
         AppIdentity.migrateLegacyPreferences()
         statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
-        statusItem.button?.target=self; statusItem.button?.action=#selector(togglePanel)
-        let image=NSImage(systemSymbolName:EarbudIcon.enclosure,accessibilityDescription:AppIdentity.name)
-        image?.isTemplate=true; statusItem.button?.image=image
+        if let button=statusItem.button { configureStatusButton(button,connected:false) }
         showWhenReady=CommandLine.arguments.contains("--show")
         launchTask=Task { [weak self] in
             do {
@@ -161,7 +178,7 @@ import HeyBudsBluetooth
     }
     #endif
     private func updateStatus() {
-        guard let button=statusItem?.button, let model else { return }
+        guard let statusItem, let model else { return }
         let connected=model.knownConnectedDevices
         let connectedIDs=Set(connected.map(\.id))
         let tipsEnabled=model.connectionTips && model.phase != "sleeping"
@@ -173,15 +190,16 @@ import HeyBudsBluetooth
             connectionToast.dismiss(animated:false,notify:false)
         }
         showNextAnnouncement()
-        statusItem.isVisible=ConnectionPresence.showsStatusItem(background:model.backgroundMode,hasConnection:!connected.isEmpty,
+        let hasConnection = !connected.isEmpty || model.ready
+        let visible=ConnectionPresence.showsStatusItem(background:model.backgroundMode,hasConnection:hasConnection,
             explicitAccess:explicitAccess || popover.isShown || connectionToast.isShown)
-        let image=NSImage(systemSymbolName:!connected.isEmpty || model.ready ? EarbudIcon.pair : EarbudIcon.enclosure,accessibilityDescription:"HeyBuds")
-        image?.isTemplate=true; button.image=image
-        button.appearsDisabled = connected.isEmpty && !model.ready
+        if statusItem.isVisible != visible { statusItem.isVisible=visible }
+        guard let button=statusItem.button else { return }
+        var battery=""
         if model.menuBattery, model.ready {
-            button.title=(model.state.batteries.sorted(by:{$0.key.rawValue < $1.key.rawValue}).map { $0.value } + model.state.unassignedBatteries.sorted(by:{$0.key < $1.key}).map { $0.value }).map { "\($0.percent)%" }.joined(separator:" ")
-            button.imagePosition = .imageLeading
-        } else { button.title="" }
+            battery=(model.state.batteries.sorted(by:{$0.key.rawValue < $1.key.rawValue}).map { $0.value } + model.state.unassignedBatteries.sorted(by:{$0.key < $1.key}).map { $0.value }).map { "\($0.percent)%" }.joined(separator:" ")
+        }
+        configureStatusButton(button,connected:hasConnection,battery:battery)
         button.toolTip="HeyBuds · \(model.status)"
         button.setAccessibilityLabel("HeyBuds · \(model.status)")
         // Explicit local QA mode: expose the real AppKit visibility, without any
@@ -240,7 +258,7 @@ import HeyBudsBluetooth
         showPanel(); return false
     }
     private var statusAnchor:NSRect? {
-        guard let button=statusItem.button, let window=button.window else { return nil }
+        guard statusItem.isVisible, let button=statusItem.button, let window=button.window, window.isVisible else { return nil }
         return window.convertToScreen(button.convert(button.bounds,to:nil))
     }
     private func clearAnnouncements() {

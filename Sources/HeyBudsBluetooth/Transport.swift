@@ -62,7 +62,7 @@ struct BluetoothProductID: Hashable {
 public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     public let id: String
     public let name: String
-    public let audioConnected: Bool
+    public package(set) var audioConnected: Bool
     public let classicAddress: String?
     public let family: EarbudFamily?
     public let controlServiceUUID:String?

@@ -76,10 +76,14 @@ enum SystemAudio {
     }
     actor Inventory {
         private var lastOutputs:[Output]=[]
+        private var lastDefaultOutput:AudioDeviceID?
         func devices(paired:[DeviceCandidate]) -> [DeviceCandidate] {
-            // A transient HAL read failure is not a disconnect event.
-            if let snapshot=outputs() { lastOutputs=snapshot }
-            return merge(paired:paired,outputs:lastOutputs,defaultOutput:read(system,property(kAudioHardwarePropertyDefaultOutputDevice),initial:UInt32(0)))
+            // Keep the default ID with its device list. HAL can reuse object IDs.
+            if let snapshot=outputs() {
+                lastOutputs=snapshot
+                lastDefaultOutput=read(system,property(kAudioHardwarePropertyDefaultOutputDevice),initial:UInt32(0))
+            }
+            return merge(paired:paired,outputs:lastOutputs,defaultOutput:lastDefaultOutput)
         }
     }
     static func merge(paired:[DeviceCandidate],outputs:[Output],defaultOutput:AudioDeviceID?) -> [DeviceCandidate] {
@@ -90,8 +94,11 @@ enum SystemAudio {
         }
         var devices=paired.map { candidate in
             var device=candidate
-            if let address=candidate.classicAddress.flatMap(bluetoothAddress), let matches=groups.removeValue(forKey:address), candidate.audioConnected {
-                device.audioRoute=preferred(matches)
+            if let address=candidate.classicAddress.flatMap(bluetoothAddress),
+               let matches=groups.removeValue(forKey:address), let route=preferred(matches) {
+                // The live default Bluetooth output can appear before IOBluetooth reports its link.
+                if route.objectID == defaultOutput { device.audioConnected=true }
+                if device.audioConnected { device.audioRoute=route }
             }
             return device
         }
