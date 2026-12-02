@@ -39,7 +39,7 @@ def create(app, output):
         image = stage / output.name
         subprocess.run([
             'hdiutil', 'create', '-quiet', '-volname', app.stem, '-srcfolder', str(contents),
-            '-fs', 'HFS+', '-format', 'UDZO', '-imagekey', 'zlib-level=9', str(image),
+            '-fs', 'HFS+', '-format', 'ULMO', str(image),
         ], check=True)
         subprocess.run(['hdiutil', 'verify', '-quiet', str(image)], check=True)
         os.replace(image, output)

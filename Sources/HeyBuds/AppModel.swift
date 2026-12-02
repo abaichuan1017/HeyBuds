@@ -59,6 +59,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     @ObservationIgnored private var monitorTask:Task<Void,Never>?
     @ObservationIgnored private var scanTask:Task<Bool,Never>?
     @ObservationIgnored private var connectionEventTask:Task<Void,Never>?
+    @ObservationIgnored private var connectionEventPending=false
     @ObservationIgnored private var stopObservingOutputs:(() -> Void)?
     @ObservationIgnored private var connectionPresence=ConnectionPresence()
     @ObservationIgnored private var retryTask:Task<Void,Never>?
@@ -172,24 +173,35 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             return candidates.isEmpty ? L("等待耳机","Waiting for earbuds") : L("耳机未连接","Earbuds disconnected")
         }
     }
-    func start() {
-        stopped=false
-        let devicesChanged:() -> Void = { [weak self] in
-            guard let self, !self.stopped, !self.sleeping else { return }
-            self.connectionEventTask?.cancel()
-            self.connectionEventTask=Task { [weak self] in
-                try? await Task.sleep(for:.milliseconds(300))
-                guard !Task.isCancelled, let self else { return }
+    private func devicesChanged() {
+        guard !stopped, !sleeping else { return }
+        connectionEventPending=true
+        guard connectionEventTask == nil else { return }
+        connectionEventTask=Task { [weak self] in
+            guard let self else { return }
+            defer { if !Task.isCancelled { self.connectionEventTask=nil } }
+            while !Task.isCancelled {
+                // A scan that started before the notification can return the old route.
                 if let earlier=self.scanTask { _=await earlier.value }
                 guard !Task.isCancelled else { return }
-                guard await self.rescan(), !Task.isCancelled, !self.sleeping, !self.manualDisconnect else { return }
-                if self.autoReconnect, !self.ready, !self.connecting, self.retryTask == nil,
+                let needsFollowUp=self.connectionEventPending
+                self.connectionEventPending=false
+                guard await self.rescan(), !Task.isCancelled else { return }
+                if self.autoReconnect, !self.manualDisconnect, !self.ready, !self.connecting, self.retryTask == nil,
                    self.candidate?.audioConnected == true, self.candidate?.systemAudioOnly == false { self.connect() }
+                // Read immediately, then recheck once the OS has had time to settle.
+                // Notifications arriving in the same window share the next scan.
+                guard needsFollowUp || self.connectionEventPending else { break }
+                do { try await self.services.delay(.milliseconds(300)) } catch { return }
             }
         }
-        services.monitor?.onChange=devicesChanged
+    }
+    func start() {
+        stopped=false
+        let changed:() -> Void = { [weak self] in self?.devicesChanged() }
+        services.monitor?.onChange=changed
         stopObservingOutputs?()
-        stopObservingOutputs=services.observeOutputs?(devicesChanged)
+        stopObservingOutputs=services.observeOutputs?(changed)
         monitorTask=Task { [weak self] in
             guard let self else { return }
             let scanned=await self.rescan()
@@ -348,7 +360,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         guard !sleeping, !stopped else { return }
         suspendedBeforeSleep=manualDisconnect
         sleeping=true
-        connectionEventTask?.cancel()
+        connectionEventTask?.cancel(); connectionEventTask=nil
         cancelScan()
         candidates=[]
         disconnect(audio:false)
@@ -364,7 +376,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     func stop() {
         stopped=true
         monitorTask?.cancel()
-        connectionEventTask?.cancel()
+        connectionEventTask?.cancel(); connectionEventTask=nil
         cancelScan()
         services.monitor?.stop()
         stopObservingOutputs?(); stopObservingOutputs=nil

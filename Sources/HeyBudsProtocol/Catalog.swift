@@ -28,6 +28,24 @@ public enum JSONValue: Codable, Equatable, Sendable {
     public var int: Int? { if case .number(let n) = self, n.isFinite, n >= Double(Int.min), n < Double(Int.max) { return Int(n) }; return nil }
     public var elements: [JSONValue] { if case .array(let a) = self { return a }; return [] }
     public var enabled: Bool { if case .bool(let b) = self { return b }; return (int ?? 0) > 0 }
+
+    static func read(from url: URL) throws -> JSONValue {
+        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: url))
+        return try JSONValue(foundationValue: object)
+    }
+
+    private init(foundationValue value: Any) throws {
+        switch value {
+        case let n as NSNumber:
+            // JSONSerialization bridges both JSON booleans and numbers to NSNumber.
+            self = CFGetTypeID(n) == CFBooleanGetTypeID() ? .bool(n.boolValue) : .number(n.doubleValue)
+        case let string as String: self = .string(string)
+        case let dictionary as [String: Any]: self = .object(try dictionary.mapValues(Self.init(foundationValue:)))
+        case let array as [Any]: self = .array(try array.map(Self.init(foundationValue:)))
+        case is NSNull: self = .null
+        default: throw ProtocolError.invalidPayload
+        }
+    }
 }
 
 public enum NoiseMode: String, CaseIterable, Codable, Sendable {
@@ -122,15 +140,12 @@ public struct ModelCatalog: Sendable {
     private let fallbackNames: [NameMatch]
     public init() throws {
         let resourceBundle = Bundle.main.url(forResource:"HeyBuds_HeyBudsProtocol",withExtension:"bundle").flatMap(Bundle.init(url:)) ?? Bundle.module
-        guard let file = resourceBundle.url(forResource: "DeviceModels", withExtension: "json"),
-              let encoFile = resourceBundle.url(forResource: "EncoDeckModels", withExtension: "json"),
-              let zhFile = resourceBundle.url(forResource: "EqModeNames", withExtension: "json"),
-              let enFile = resourceBundle.url(forResource: "EqModeNames.en", withExtension: "json") else { throw ProtocolError.invalidPayload }
-        let decoder = JSONDecoder()
-        let raw = try decoder.decode(JSONValue.self, from: Data(contentsOf: file))
-        let enco = try decoder.decode(JSONValue.self, from: Data(contentsOf: encoFile))
-        let zh = try decoder.decode(JSONValue.self, from: Data(contentsOf: zhFile))["mapping"]
-        let en = try decoder.decode(JSONValue.self, from: Data(contentsOf: enFile))["mapping"]
+        func resource(_ name: String) throws -> JSONValue {
+            guard let file = resourceBundle.url(forResource: name, withExtension: "json") else { throw ProtocolError.invalidPayload }
+            return try JSONValue.read(from: file)
+        }
+        let raw = try resource("DeviceModels"), enco = try resource("EncoDeckModels")
+        let zh = try resource("EqModeNames")["mapping"], en = try resource("EqModeNames.en")["mapping"]
         var imported = (raw["whiteList"].elements + enco["whiteList"].elements).compactMap { entry -> DeviceModel? in
             guard let id = entry["id"].text, let name = entry["name"].text else { return nil }
             var noise: [NoiseOption] = []
@@ -166,31 +181,31 @@ public struct ModelCatalog: Sendable {
             return DeviceModel(raw:entry,id:id,name:name,brand:entry["brand"].text ?? "OPPO",
                 aliases:entry["children"].elements.compactMap { $0["name"].text },noiseOptions:noise,presets:presets)
         }
-        for resource in ["MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels"] {
-            guard let file=resourceBundle.url(forResource:resource,withExtension:"json") else { throw ProtocolError.invalidPayload }
-            let migrated=try decoder.decode(JSONValue.self,from:Data(contentsOf:file))
+        for name in ["MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels"] {
+            let migrated = try resource(name)
             for entry in migrated["models"].elements {
                 guard let model=DeviceModel.migrated(entry) else { throw ProtocolError.invalidPayload }
                 imported.append(model)
             }
         }
         models=imported
-        guard Set(models.map(\.id)).count == models.count else { throw ProtocolError.invalidPayload }
-        byID=Dictionary(uniqueKeysWithValues:models.map { ($0.id,$0) })
         overrideModelsByFamily = Dictionary(grouping: models.filter(Self.allowsOverride), by: \.family)
             .mapValues { $0.sorted { $0.name < $1.name } }
+        var ids:[String:DeviceModel]=[:]
         var products:[String:DeviceModel]=[:]
         var names:[String:DeviceModel]=[:]
         for model in models {
-            if products[model.id.lowercased()] == nil { products[model.id.lowercased()]=model }
+            guard ids.updateValue(model, forKey:model.id) == nil else { throw ProtocolError.invalidPayload }
+            let productID = model.id.lowercased()
+            if products[productID] == nil { products[productID]=model }
             for name in [model.name]+model.aliases {
                 let key=EarbudFamily.normalize(name)
                 if names[key] == nil { names[key]=model }
             }
         }
-        byProductID=products; byName=names
-        fallbackNames=models.sorted { $0.name.count > $1.name.count }.compactMap { model in
-            guard [.vivo,.huawei,.edifier].contains(model.family) else { return nil }
+        byID=ids; byProductID=products; byName=names
+        let fallbackModels = models.filter { [.vivo,.huawei,.edifier].contains($0.family) }
+        fallbackNames=fallbackModels.sorted { $0.name.count > $1.name.count }.map { model in
             return NameMatch(model:model,name:EarbudFamily.normalize(model.name),
                 aliases:model.aliases.map(EarbudFamily.normalize),tokens:Set(model.aliases.map { $0.lowercased() }))
         }

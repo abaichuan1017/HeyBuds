@@ -45,6 +45,15 @@ private func bytes(_ string:String) -> [UInt8] { string.split(separator:" ").map
         for alias in model.aliases { #expect(catalog.model(productID:nil,name:alias) != nil) }
     }
 }
+
+@Test func fastCatalogReaderPreservesEveryBundledJSONValue() throws {
+    let urls = try #require(Bundle.module.urls(forResourcesWithExtension:"json", subdirectory:nil))
+    #expect(!urls.isEmpty)
+    for url in urls {
+        let original = try JSONDecoder().decode(JSONValue.self, from:Data(contentsOf:url))
+        #expect(try JSONValue.read(from:url) == original, "Catalog differs: \(url.lastPathComponent)")
+    }
+}
 @Test func eqPreservesNonSequentialWireIDs() throws {
     let catalog=try ModelCatalog()
     let air=try #require(catalog.model(productID:"06C410",name:""))

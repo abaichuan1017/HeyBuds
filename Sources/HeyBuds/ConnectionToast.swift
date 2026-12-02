@@ -187,6 +187,7 @@ private final class ConnectionNotificationPanel:NSPanel {
 @MainActor final class ConnectionToastController {
     private var panel:ConnectionNotificationPanel?
     private var dismissal:Task<Void,Never>?
+    private var waitingForBatterySince:ContinuousClock.Instant?
     private(set) var deviceID:String?
     private(set) var preview=false
     private(set) var disconnected=false
@@ -227,31 +228,28 @@ private final class ConnectionNotificationPanel:NSPanel {
                 panel.animator().alphaValue=1; panel.animator().setFrame(target,display:true)
             }
         }
-        dismissal=Task { [weak self,weak app] in
-            if disconnected || device?.systemAudioOnly == true {
-                try? await Task.sleep(for:.seconds(disconnected ? 4 : 8))
-                if !Task.isCancelled { self?.dismiss() }
-                return
-            }
-            let start=Date()
-            let hasBattery:() -> Bool = { [weak app] in
-                guard let app, app.ready, app.selectedID == device?.id else { return false }
-                return app.state.batteries[.left] != nil || app.state.batteries[.right] != nil || !app.state.unassignedBatteries.isEmpty
-            }
-            var received=hasBattery()
-            var end=start.addingTimeInterval(received ? 5 : 8)
-            while Date() < end {
-                try? await Task.sleep(for:.milliseconds(200))
-                guard !Task.isCancelled else { return }
-                if !received, hasBattery() {
-                    received=true
-                    end=min(start.addingTimeInterval(10),max(start.addingTimeInterval(5),Date().addingTimeInterval(3)))
-                }
-            }
+        let now = ContinuousClock.now
+        if !disconnected, let device, !device.systemAudioOnly { waitingForBatterySince=now }
+        scheduleDismissal(at:now + .seconds(disconnected ? 4 : 8))
+        batteryDidChange(in:app)
+    }
+    func batteryDidChange(in app:AppModel) {
+        guard let start=waitingForBatterySince, app.ready, app.selectedID == deviceID else { return }
+        let state=app.state
+        guard state.batteries[.left] != nil || state.batteries[.right] != nil || !state.unassignedBatteries.isEmpty else { return }
+        waitingForBatterySince=nil
+        let deadline=min(start + .seconds(10), max(start + .seconds(5), ContinuousClock.now + .seconds(3)))
+        scheduleDismissal(at:deadline)
+    }
+    private func scheduleDismissal(at deadline:ContinuousClock.Instant) {
+        dismissal?.cancel()
+        dismissal=Task { [weak self] in
+            do { try await Task.sleep(until:deadline, clock:.continuous) } catch { return }
             self?.dismiss()
         }
     }
     func dismiss(animated:Bool=true,notify:Bool=true) {
+        waitingForBatterySince=nil
         dismissal?.cancel(); dismissal=nil
         guard let panel else { return }
         self.panel=nil; deviceID=nil

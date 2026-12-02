@@ -22,7 +22,6 @@ import HeyBudsBluetooth
     private var launchTask:Task<Void,Never>?
     private var showWhenReady=false
     private let connectionToast=ConnectionToastController()
-    private var announcementTask:Task<Void,Never>?
     private var announcements:[(device:DeviceCandidate,disconnected:Bool)]=[]
     private var explicitAccess=false
     private lazy var connectedIcon=menuIcon(EarbudIcon.pair)
@@ -182,13 +181,12 @@ import HeyBudsBluetooth
         let connected=model.knownConnectedDevices
         let connectedIDs=Set(connected.map(\.id))
         let tipsEnabled=model.connectionTips && model.phase != "sleeping"
-        let first=announcements.first?.device.id
         announcements.removeAll { !tipsEnabled || connectedIDs.contains($0.device.id) == $0.disconnected }
-        if first != announcements.first?.device.id { announcementTask?.cancel(); announcementTask=nil }
         if connectionToast.isShown, !connectionToast.preview,
            !tipsEnabled || connectionToast.deviceID.map(connectedIDs.contains) == connectionToast.disconnected {
             connectionToast.dismiss(animated:false,notify:false)
         }
+        connectionToast.batteryDidChange(in:model)
         showNextAnnouncement()
         let hasConnection = !connected.isEmpty || model.ready
         let visible=ConnectionPresence.showsStatusItem(background:model.backgroundMode,hasConnection:hasConnection,
@@ -219,7 +217,7 @@ import HeyBudsBluetooth
     private func showPanel() {
         guard model != nil else { showWhenReady=true; return }
         showWhenReady=false
-        clearAnnouncements()
+        announcements.removeAll()
         explicitAccess=true; updateStatus()
         connectionToast.dismiss(animated:false,notify:false)
         guard !popover.isShown else { return }
@@ -261,52 +259,31 @@ import HeyBudsBluetooth
         guard statusItem.isVisible, let button=statusItem.button, let window=button.window, window.isVisible else { return nil }
         return window.convertToScreen(button.convert(button.bounds,to:nil))
     }
-    private func clearAnnouncements() {
-        announcementTask?.cancel(); announcementTask=nil; announcements.removeAll()
-    }
     private func announce(_ device:DeviceCandidate,disconnected:Bool) {
         guard model.connectionTips, !popover.isShown else { return }
         announcements.append((device,disconnected))
-        showNextAnnouncement()
+        updateStatus()
     }
     private func showNextAnnouncement() {
-        guard announcementTask == nil, !connectionToast.isShown, !popover.isShown,
-              let event=announcements.first else { return }
-        announcementTask=Task { [weak self] in
-            guard let self, !Task.isCancelled else { return }
-            let device=event.device
-            if !device.systemAudioOnly && !event.disconnected {
-                for _ in 0..<12 {
-                    if self.model.ready, self.model.selectedID == device.id,
-                       (!self.model.state.batteries.isEmpty || !self.model.state.unassignedBatteries.isEmpty) { break }
-                    try? await Task.sleep(for:.milliseconds(200))
-                    guard !Task.isCancelled else { return }
-                }
-            }
-            self.announcementTask=nil
-            self.announcements.removeFirst()
-            guard self.model.connectionTips, !self.popover.isShown,
-                  self.model.knownConnectedDevices.contains(where:{$0.id == device.id}) != event.disconnected else {
-                self.showNextAnnouncement(); return
-            }
-            self.connectionToast.show(app:self.model,device:device,preview:false,disconnected:event.disconnected,
-                                      anchor:self.statusAnchor,onOpen:{ [weak self] in
-                guard let self else { return }
-                if self.model.candidates.contains(where:{$0.id == device.id}) { self.model.select(device.id) }
-                self.showPanel()
-            })
-            self.updateStatus()
-        }
+        guard !connectionToast.isShown, !popover.isShown, !announcements.isEmpty else { return }
+        let event=announcements.removeFirst()
+        // The live view fills in battery readings when the control channel receives them.
+        connectionToast.show(app:model,device:event.device,preview:false,disconnected:event.disconnected,
+                             anchor:statusAnchor,onOpen:{ [weak self] in
+            guard let self else { return }
+            if self.model.candidates.contains(where:{$0.id == event.device.id}) { self.model.select(event.device.id) }
+            self.showPanel()
+        })
     }
     private func previewConnectionTip() {
-        clearAnnouncements()
+        announcements.removeAll()
         let device=model.knownConnectedDevices.first(where:{$0.id == model.selectedID}) ?? model.knownConnectedDevices.first ?? model.candidate
         connectionToast.show(app:model,device:device.map(model.tipDevice),preview:true,anchor:statusAnchor,onOpen:{ [weak self] in self?.showPanel() })
         popover.performClose(nil); updateStatus()
     }
     func applicationWillTerminate(_ notification:Notification) {
         launchTask?.cancel()
-        announcementTask?.cancel(); connectionToast.dismiss(animated:false,notify:false)
+        connectionToast.dismiss(animated:false,notify:false)
         model?.stop()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
     }

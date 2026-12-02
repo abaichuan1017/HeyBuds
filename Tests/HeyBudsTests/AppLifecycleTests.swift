@@ -53,7 +53,8 @@ import HeyBudsProtocol
     let retry=Latch()
     let devices=[DeviceCandidate(id:"fixture-a",name:"OPPO Enco Air5 Pro",audioConnected:true,classicAddress:nil,family:.oppo),
                  DeviceCandidate(id:"fixture-b",name:"OPPO Enco Air5 Pro",audioConnected:true,classicAddress:nil,family:.oppo)]
-    init(discover:((ModelCatalog) async -> [DeviceCandidate])?=nil, connectionError:Error?=nil, volume:SystemAudio.VolumeService?=nil) throws {
+    init(discover:((ModelCatalog) async -> [DeviceCandidate])?=nil, connectionError:Error?=nil, volume:SystemAudio.VolumeService?=nil,
+         configure:(inout AppServices) -> Void = { _ in }) throws {
         defaults=try #require(UserDefaults(suiteName:suite))
         defaults.set(false,forKey:"autoReconnect")
         defaults.set(false,forKey:"notifyLow")
@@ -71,6 +72,7 @@ import HeyBudsProtocol
             let radio=AppRadio();self?.radios.append(radio)
             return DeviceSession(transport:radio,name:device.name,catalog:catalog,overrideID:override,family:family)
         }
+        configure(&services)
         app=AppModel(catalog:try ModelCatalog(),defaults:defaults,services:services)
         app.candidates=devices;app.selectedID=devices[0].id
     }
@@ -208,6 +210,66 @@ import HeyBudsProtocol
     f.app.stop()
     await f.app.rescan()
     #expect(scans == 0)
+}
+
+@Test @MainActor func connectionBurstAnnouncesBeforeSettlingAndSharesScans() async throws {
+    let settle=Latch()
+    let headphones=DeviceCandidate(id:"test-audio",name:"Headphones",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
+    var devices:[DeviceCandidate]=[], scans=0, connected:[String]=[], disconnected:[String]=[]
+    var changed:(() -> Void)?
+    let f=try AppFixture(discover:{ _ in scans += 1; return devices },configure:{ services in
+        services.observeOutputs={ handler in changed=handler; return {} }
+        services.delay={ duration in
+            #expect(duration == .milliseconds(300))
+            await settle.wait()
+        }
+    })
+    defer { f.cleanup(); settle.release() }
+    f.app.onDeviceConnected={ connected.append($0.id) }
+    f.app.onDeviceDisconnected={ disconnected.append($0.id) }
+    f.app.start()
+    try await eventually { scans == 1 }
+    let notify=try #require(changed)
+    devices=[headphones]
+    for _ in 0..<12 { notify() }
+    try await eventually { settle.entered }
+    #expect(scans == 2 && connected == [headphones.id])
+    devices=[]
+    for _ in 0..<12 { notify() }
+    settle.release()
+    try await eventually { settle.entered }
+    #expect(scans == 3 && disconnected == [headphones.id])
+    settle.release()
+    try await eventually { scans == 4 }
+    #expect(connected.count == 1 && disconnected.count == 1)
+}
+
+@Test @MainActor func connectionEventRechecksAfterAnOlderScanAndLateRoute() async throws {
+    let old=Latch(), settle=Latch()
+    var scans=0, devices:[DeviceCandidate]=[], connected:[String]=[]
+    var changed:(() -> Void)?
+    let f=try AppFixture(discover:{ _ in
+        scans += 1
+        let snapshot=devices
+        if scans == 1 { await old.wait() }
+        return snapshot
+    },configure:{ services in
+        services.observeOutputs={ handler in changed=handler; return {} }
+        services.delay={ _ in await settle.wait() }
+    })
+    defer { f.cleanup(); old.release(); settle.release() }
+    f.app.onDeviceConnected={ connected.append($0.id) }
+    f.app.start()
+    try await eventually { old.entered }
+    let notify=try #require(changed)
+    notify()
+    old.release()
+    try await eventually { settle.entered }
+    #expect(scans == 2 && connected.isEmpty)
+    devices=[DeviceCandidate(id:"late-output",name:"Speakers",audioConnected:true,classicAddress:nil,systemAudioOnly:true)]
+    settle.release()
+    try await eventually { connected.count == 1 }
+    #expect(scans == 3 && connected == ["late-output"])
 }
 
 @Test @MainActor func storedCrossFamilyOverrideShowsWarningAndDoesNotRouteConnection() async throws {
