@@ -17,7 +17,7 @@
 ## 下载
 
 **macOS 27 Golden Gate、macOS 26 Tahoe**　下载 [HeyBuds 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg)<br>
-**macOS 15 Sequoia、macOS 14 Sonoma、macOS 13 Ventura**　下载 [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8/HeyBuds-arm64.dmg)
+**macOS 15 Sequoia、macOS 14 Sonoma、macOS 13 Ventura**　下载 [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg)
 
 两个安装包均适用于 Apple Silicon。传统版已按 Ventura 和 Sonoma 的系统要求构建，这两个系统的实机运行仍待验证。
 

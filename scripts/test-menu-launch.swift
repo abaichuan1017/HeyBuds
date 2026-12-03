@@ -3,9 +3,9 @@ import AppKit
 
 let app = URL(fileURLWithPath: CommandLine.arguments[1])
 
-for name in ["airpods.pro", "airpods.pro.chargingcase.wireless.fill"] {
+for name in ["airpodspro", "airpodpro.left", "airpodpro.right", "airpodspro.chargingcase.wireless.fill", "person.fill.viewfinder"] {
     let found = NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
-    print("Menu bar symbol \(name) available: \(found)")
+    precondition(found, "Missing system symbol: \(name)")
 }
 print("Bluetooth template available: \(NSImage(named: NSImage.bluetoothTemplateName) != nil)")
 

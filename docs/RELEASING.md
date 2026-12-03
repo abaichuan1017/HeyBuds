@@ -32,6 +32,8 @@ python3 scripts/package-source.py
 
 When releasing from a classic tag, pass the current signed feed from main using `--previous-feed` to preserve the modern item. Publish the tagged DMG before updating the live feed on main; mark only the modern edition as GitHub Latest.
 
+For a revised build with the same display version, use an independent tag such as `v0.6.8-build31`. Pass this tag to both release scripts using `--release-tag`. Keep the original tag and archive available.
+
 ## Publication
 
 For a GitHub prerelease, use a distinct version such as `0.6.1-beta.1` and increase `CFBundleVersion`. Keep `docs/appcast.xml` on the stable release: do not run `prepare-update.py` for a prerelease. Publish the matching tag and DMG with `gh release create --prerelease --latest=false`. Prerelease installations continue to use the stable update feed and receive a future stable release when its build number is higher.

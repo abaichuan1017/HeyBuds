@@ -101,9 +101,9 @@ struct ConnectionTipView:View {
                     BatteryCell(title:L("耳机电量 ","Earbud battery ")+String(id),symbol:"earbuds",reading:unassignedReading(id),placement:nil,t500:false,compact:true).frame(width:88)
                 }
             } else {
-            BatteryCell(title:deviceModel?.singleBattery == true ? L("耳机","Headphones") : L("左耳","Left"),symbol:deviceModel?.singleBattery == true ? "headphones" : "airpods.pro.left",sideLabel:deviceModel?.singleBattery == true ? nil : "L",reading:reading(.left),placement:placement(.left),t500:deviceModel?.isT500 == true,compact:true).frame(width:88)
+            BatteryCell(title:deviceModel?.singleBattery == true ? L("耳机","Headphones") : L("左耳","Left"),symbol:deviceModel?.singleBattery == true ? "headphones" : EarbudIcon.left,sideLabel:deviceModel?.singleBattery == true ? nil : "L",reading:reading(.left),placement:placement(.left),t500:deviceModel?.isT500 == true,compact:true).frame(width:88)
             if deviceModel?.singleBattery != true {
-            BatteryCell(title:L("右耳","Right"),symbol:"airpods.pro.right",sideLabel:"R",reading:reading(.right),placement:placement(.right),t500:deviceModel?.isT500 == true,compact:true).frame(width:88)
+            BatteryCell(title:L("右耳","Right"),symbol:EarbudIcon.right,sideLabel:"R",reading:reading(.right),placement:placement(.right),t500:deviceModel?.isT500 == true,compact:true).frame(width:88)
             }
             }
             if deviceModel?.singleBattery != true,let enclosure=reading(.enclosure) {

@@ -44,8 +44,12 @@ for item in items {
     try require(ranges.allSatisfy { minimum > $0.maximum || maximum < $0.minimum }, "Overlapping system ranges")
     ranges.append((minimum, maximum))
     try require(versions.insert(version).inserted && builds.insert(build).inserted && minimum <= maximum, "Invalid release identity or system range")
-    let url = "https://github.com/abaichuan1017/HeyBuds/releases/download/v" + version + "/HeyBuds-arm64.dmg"
-    try require(enclosure.attribute(forName: "url")?.stringValue == url, "Unexpected download URL")
+    let tags = ["v" + version, "v" + version + "-build" + String(build)]
+    let validURL = tags.contains { tag in
+        item.elements(forName: "link").first?.stringValue == "https://github.com/abaichuan1017/HeyBuds/releases/tag/" + tag &&
+            enclosure.attribute(forName: "url")?.stringValue == "https://github.com/abaichuan1017/HeyBuds/releases/download/" + tag + "/HeyBuds-arm64.dmg"
+    }
+    try require(validURL, "Unexpected release or download URL")
     let size = Int(enclosure.attribute(forName: "length")?.stringValue ?? "") ?? 0
     let signature = Data(base64Encoded: enclosure.attribute(forName: "sparkle:edSignature")?.stringValue ?? "") ?? Data()
     try require(size > 0 && signature.count == 64, "Invalid archive metadata")

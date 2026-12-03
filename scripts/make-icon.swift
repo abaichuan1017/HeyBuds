@@ -7,9 +7,9 @@ let args = CommandLine.arguments
 precondition(args.count >= 2, "Expected an iconset output directory")
 let output = URL(fileURLWithPath:args[1],isDirectory:true)
 try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
-let symbolName = "airpods.pro"
+let symbolName = "airpodspro"
 guard let original = NSImage(systemSymbolName:symbolName,accessibilityDescription:"HeyBuds") else {
-    fatalError("The menu bar asset airpods.pro is unavailable; no replacement artwork will be drawn")
+    fatalError("The menu bar asset airpodspro is unavailable; no replacement artwork will be drawn")
 }
 let configuration = NSImage.SymbolConfiguration(pointSize:512,weight:.regular)
     .applying(NSImage.SymbolConfiguration(paletteColors:[.white]))
@@ -57,6 +57,6 @@ if let i=args.firstIndex(of:"--export"), i+1<args.count {
     try save(bitmap(512),review.appendingPathComponent("HeyBuds-512.png"))
     try save(bitmap(1024,foregroundOnly:true),review.appendingPathComponent("menu-bar-asset-1024.png"))
     try save(bitmap(1024,backgroundOnly:true),review.appendingPathComponent("original-background-1024.png"))
-    try "{\n  \"source\": \"NSImage(systemSymbolName: airpods.pro)\",\n  \"sameAs\": \"Sources/HeyBuds/PanelView.swift EarbudIcon.pair\",\n  \"redrawn\": false,\n  \"symbolAspectRatio\": \(symbol.size.width/symbol.size.height),\n  \"foregroundCanvasWidthFraction\": 0.57,\n  \"background\": \"original geometry, calibrated RGB colors and -60 degree gradient\"\n}\n".write(to:review.appendingPathComponent("source.json"),atomically:true,encoding:.utf8)
+    try "{\n  \"source\": \"NSImage(systemSymbolName: airpodspro)\",\n  \"sameAs\": \"Sources/HeyBuds/PanelView.swift EarbudIcon.pair\",\n  \"redrawn\": false,\n  \"symbolAspectRatio\": \(symbol.size.width/symbol.size.height),\n  \"foregroundCanvasWidthFraction\": 0.57,\n  \"background\": \"original geometry, calibrated RGB colors and -60 degree gradient\"\n}\n".write(to:review.appendingPathComponent("source.json"),atomically:true,encoding:.utf8)
 }
 print("Generated 10 icon representations using the exact menu bar system asset: \(symbolName), aspect \(symbol.size.width/symbol.size.height)")

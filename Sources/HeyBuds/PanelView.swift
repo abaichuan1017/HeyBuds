@@ -17,8 +17,10 @@ extension View { fileprivate func card(verticalPadding:CGFloat=12) -> some View 
 
 // The same SF Symbols used by the MIT-licensed Realme menu bar controller.
 enum EarbudIcon {
-    static let pair="airpods.pro"
-    static let enclosure="airpods.pro.chargingcase.wireless.fill"
+    static let pair="airpodspro"
+    static let left="airpodpro.left"
+    static let right="airpodpro.right"
+    static let enclosure="airpodspro.chargingcase.wireless.fill"
 }
 
 struct PanelView: View {
@@ -132,9 +134,9 @@ struct PanelView: View {
                     }
                     BatteryCell(title:L("充电盒","Case"),symbol:EarbudIcon.enclosure,reading:app.state.batteries[.enclosure],placement:nil,t500:false)
                 } else {
-                BatteryCell(title:app.model?.singleBattery == true ? L("耳机","Headphones") : L("左耳","Left"),symbol:app.model?.singleBattery == true ? "headphones" : "airpods.pro.left",sideLabel:app.model?.singleBattery == true ? nil : "L",reading:app.state.batteries[.left],placement:app.state.placement[.left],t500:app.model?.isT500 == true)
+                BatteryCell(title:app.model?.singleBattery == true ? L("耳机","Headphones") : L("左耳","Left"),symbol:app.model?.singleBattery == true ? "headphones" : EarbudIcon.left,sideLabel:app.model?.singleBattery == true ? nil : "L",reading:app.state.batteries[.left],placement:app.state.placement[.left],t500:app.model?.isT500 == true)
                 if app.model?.singleBattery != true {
-                BatteryCell(title:L("右耳","Right"),symbol:"airpods.pro.right",sideLabel:"R",reading:app.state.batteries[.right],placement:app.state.placement[.right],t500:app.model?.isT500 == true)
+                BatteryCell(title:L("右耳","Right"),symbol:EarbudIcon.right,sideLabel:"R",reading:app.state.batteries[.right],placement:app.state.placement[.right],t500:app.model?.isT500 == true)
                 BatteryCell(title:L("充电盒","Case"),symbol:EarbudIcon.enclosure,reading:app.state.batteries[.enclosure],placement:nil,t500:false)
                 }
                 }
@@ -304,7 +306,7 @@ struct PanelView: View {
             ForEach(app.model?.spatialModes ?? [],id:\.self) { mode in
                 Button { app.perform { try await $0.setSpatial(mode) } } label: {
                     HStack(spacing:10) {
-                        Image(systemName:mode == 0 ? "headphones" : mode == 1 ? "hifispeaker.2" : "person.crop.circle.badge.waveform")
+                        Image(systemName:mode == 0 ? "headphones" : mode == 1 ? "hifispeaker.2" : "person.fill.viewfinder")
                             .frame(width:22)
                         Text(spatialLabel(mode)); Spacer()
                         if app.state.spatial == mode { Image(systemName:"checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
