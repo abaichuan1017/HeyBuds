@@ -4,17 +4,18 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 0.6.7</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.7</link>
-      <sparkle:version>29</sparkle:version>
-      <sparkle:shortVersionString>0.6.7</sparkle:shortVersionString>
-      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text">• 取消设备列表的固定轮询。面板关闭且设备状态稳定时，每小时少约 120 次系统查询，大幅降低空闲开销，有助于省电。 • 启动、打开面板、唤醒及蓝牙或音频输出变化时自动刷新设备列表。设备下拉菜单的操作项只保留「蓝牙设置…」。
-• The device list now refreshes without periodic polling. With the panel closed and devices idle, HeyBuds makes about 120 fewer system queries per hour, reducing idle overhead and helping save battery. • The device list refreshes at launch, when opening the panel or waking the Mac, and when Bluetooth or audio output changes. Bluetooth Settings is the only action in the device menu.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.7/HeyBuds-arm64.dmg" length="2175884" type="application/octet-stream" sparkle:edSignature="bml0+gzA9lSeFzNcsxpDZ+A+oylblUR+H1Wuoel8jKLAiH8U1Hn2mdbL9Ucu8VP7EkPnPh4dYZTYYS2JQOEqDw=="></enclosure>
+      <title>HeyBuds 0.6.8</title>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.8</link>
+      <sparkle:version>30</sparkle:version>
+      <sparkle:shortVersionString>0.6.8</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
+      <sparkle:maximumSystemVersion>15.99.99</sparkle:maximumSystemVersion>
+      <description sparkle:format="plain-text">• 修复 macOS Sequoia 上蓝牙按钮的圆形背景贴近图标的问题，连接和断开时都保留清晰的间距。设备下拉箭头移到名称左侧。 • 传统界面使用 macOS 系统材质和标准控件，最低系统版本降至 macOS Ventura 13，适用于 Apple Silicon Mac。
+• The Bluetooth button on macOS Sequoia now leaves room around its symbol in both connection states. The device menu arrow is on the left of the device name. • The classic edition uses native macOS materials and controls and now targets Apple silicon Macs from macOS Ventura 13.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8/HeyBuds-arm64.dmg" length="2172762" type="application/octet-stream" sparkle:edSignature="uUU1O6/nwsM9V7kevl5XT4LOPM5k/WWj5x8dD41a0N8D/qFLOq69d0dk9GrvGTtgie08/jmcfhBc6JiyyS6DAA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: fdbJxGXbZsxJMiDG2egAlwq59gymose/88nFL0AFuz6DEDHd66s0DWISgpdaNJyvwIpTXU24Q5i3GqfB8y3xDQ==
-length: 1811
+edSignature: dT/xXkPwp21hqLMLOJLLpEtbK/Ecvm9jG4xRAL7LWi5LYoMwkJ/p6Dl5sZXbBh+lbBlfgNFyraGSnDH186V3Cg==
+length: 1758
 -->

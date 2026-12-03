@@ -23,6 +23,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  systems:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      revision: ${{ steps.select.outputs.revision }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: select
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          COMPARE: ${{ inputs.compare_connections }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os, re, subprocess
+          def git(*args):
+              return subprocess.check_output(['git', *args], text=True).strip()
+          def supported(revision):
+              manifest = git('show', revision + ':Package.swift')
+              minimum = int(re.search(r'\.macOS\("(\d+)\.', manifest).group(1))
+              # Hosted arm64 runners are available from Sequoia onwards.
+              return {major for major in (15, 26, 27) if major >= minimum and (minimum >= 15 or major <= 15)}
+          tag = os.environ['RELEASE_TAG']
+          revision = git('rev-parse', '--verify', '--end-of-options', ('refs/tags/' + tag if tag else 'HEAD') + '^{commit}')
+          systems = supported(revision)
+          if os.environ['COMPARE'] == 'true':
+              systems &= supported('HEAD')
+          assert systems, 'No matching runtime in the matrix'
+          matrix = [{'major': n, 'runner': 'xcode-27' if n == 27 else f'macos-{n}'} for n in sorted(systems)]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              print('matrix=' + json.dumps(matrix), 'revision=' + revision, sep='\n', file=output)
+          PYCODE
+
   macos:
     if: ${{ !inputs.release_tag }}
     runs-on: xcode-27
@@ -98,21 +132,20 @@ jobs:
 
   runtime:
     name: Runtime on macOS ${{ matrix.major }}
-    needs: [macos, connection-fixtures]
+    needs: [systems, macos, connection-fixtures]
     if: >-
-      ${{ !cancelled() && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag))
+      ${{ !cancelled() && needs.systems.result == 'success' && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag))
           && (needs.connection-fixtures.result == 'success' || needs.connection-fixtures.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {major: 15, runner: macos-15}
-          - {major: 26, runner: macos-26}
-          - {major: 27, runner: xcode-27}
+        include: ${{ fromJSON(needs.systems.outputs.matrix) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - if: ${{ !inputs.release_tag }}
         uses: actions/download-artifact@v8
         with:
@@ -156,6 +189,20 @@ jobs:
                   with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
                       print(f"macOS {system} {kind}: {json.loads(record)}", file=summary)
           PY
+      - name: Check the native Bluetooth button and device menu on this system
+        env:
+          REVISION: ${{ needs.systems.outputs.revision }}
+          MAJOR: ${{ matrix.major }}
+        run: |
+          if ! git cat-file -e "$REVISION:scripts/test-device-header.swift"; then exit 0; fi
+          dest=$(mktemp -d)
+          git archive "$REVISION" Sources/HeyBuds/DeviceHeader.swift Sources/HeyBuds/ControlAppearance.swift scripts/test-device-header.swift | tar -x -C "$dest"
+          swiftc -parse-as-library -target "arm64-apple-macosx$MAJOR.0" "$dest"/Sources/HeyBuds/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
+          args=()
+          if [[ "$MAJOR" -lt 26 ]]; then args+=(--classic); fi
+          for appearance in light dark; do
+            for state in connected disconnected; do "$dest/check" "$appearance" "$state" "${args[@]}"; done
+          done
       - name: Open the packaged menu bar panel and reopen from background mode
         run: |
           swiftc scripts/test-menu-launch.swift -o "$RUNNER_TEMP/test-menu-launch"

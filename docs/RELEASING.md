@@ -2,7 +2,7 @@
 
 Use Apple Silicon, Swift 6.4 and the macOS 27 SDK:
 
-The resulting application targets macOS 15 or later; the build SDK requirement is separate from the runtime requirement.
+The 0.6.8 classic source targets macOS 13 and uses the native Aqua interface. The 1.x source targets macOS 26 and uses Liquid Glass. Check out the matching release tag to build a particular edition.
 
 The build script explicitly records the active SDK version when linking. Lowering the runtime target must not lower the linked SDK metadata and change the default interface behavior on macOS 26+.
 
@@ -28,7 +28,9 @@ python3 scripts/prepare-update.py --notes-file release-notes.md
 python3 scripts/package-source.py
 ```
 
-`prepare-update.py` signs the already-built app archive and `docs/appcast.xml`. Do not rebuild or change the archive after signing it. Commit the signed feed with the version tag, then publish the matching archive at the URL in the feed. Future releases keep the same signing key and feed URL.
+`prepare-update.py` signs the already-built app archive and `docs/appcast.xml`. Do not rebuild or change the archive after signing it. Both editions use the same bundle identity, key and feed URL. The signed feed keeps one item per edition. Classic updates cover macOS 13 through 15. Modern updates start at macOS 26, with no upper bound. Keep modern builds at 1000 or above and classic builds below 1000 so an OS upgrade can also upgrade HeyBuds.
+
+When releasing from a classic tag, pass the current signed feed from main using `--previous-feed` to preserve the modern item. Publish the tagged DMG before updating the live feed on main; mark only the modern edition as GitHub Latest.
 
 ## Publication
 

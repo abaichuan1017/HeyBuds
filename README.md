@@ -8,11 +8,18 @@
 
 轻量、原生的 macOS 菜单栏耳机助手
 
-[下载应用](https://github.com/abaichuan1017/HeyBuds/releases/latest) · [English](README_EN.md) · [完整型号清单](docs/SUPPORTED_DEVICES.md)
+[English](README_EN.md) · [完整型号清单](docs/SUPPORTED_DEVICES.md)
 
 </div>
 
 在菜单栏查看电量、切换降噪与通透、调整音效和管理多设备连接。支持中文和英文，采用原生界面，并通过 Sparkle 提供应用内更新。无遥测。
+
+## 下载
+
+**macOS 27 Golden Gate、macOS 26 Tahoe**　下载 [HeyBuds 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg)<br>
+**macOS 15 Sequoia、macOS 14 Sonoma、macOS 13 Ventura**　下载 [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8/HeyBuds-arm64.dmg)
+
+两个安装包均适用于 Apple Silicon。传统版已按 Ventura 和 Sonoma 的系统要求构建，这两个系统的实机运行仍待验证。
 
 <table>
   <tr><th>未连接</th><th>连接弹窗</th></tr>
@@ -40,9 +47,7 @@
 
 ## 安装与使用
 
-HeyBuds 0.6.7 适用于 **运行 macOS 15 或更高版本的 Apple Silicon Mac**。
-
-1. 下载并打开 `HeyBuds-arm64.dmg`，将 HeyBuds 拖入「应用程序」。[下载最新版](https://github.com/abaichuan1017/HeyBuds/releases/latest)
+1. 打开对应系统版本的 DMG，将 HeyBuds 拖入「应用程序」。
 2. 在系统蓝牙设置中配对并连接耳机。打开 HeyBuds，允许蓝牙访问后从菜单栏选择设备。
 
 首次打开 HeyBuds 时，可能需要在「系统设置 → 隐私与安全性」中点击「仍要打开」。[Apple 说明](https://support.apple.com/zh-cn/102445)

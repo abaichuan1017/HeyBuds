@@ -8,33 +8,30 @@ private struct ControlsPreview:View {
     var body:some View {
         VStack(spacing:16) {
             PanelNavigationHeader(title:"降噪控制 · Noise control",onBack:{})
-            CompatibleGlassContainer(spacing:8) {
-                HStack(spacing:20) {
-                    ForEach(0..<4) { index in
-                        VStack(spacing:8) {
-                            Image(systemName:["power","waveform","ear","sparkles"][index])
-                                .foregroundStyle(index == 1 ? Color.white : Color.primary)
-                                .frame(width:54,height:54)
-                                .modifier(ListeningSurface(selected:index == 1,shape:Circle(),reduceTransparency:reduceTransparency))
-                            Text(["关闭","降噪","通透","自适应"][index]).font(.system(size:11))
-                        }
+            HStack(spacing:20) {
+                ForEach(0..<4) { index in
+                    VStack(spacing:8) {
+                        Image(systemName:["power","waveform","ear","sparkles"][index])
+                            .foregroundStyle(index == 1 ? Color.white : Color.primary)
+                            .frame(width:54,height:54)
+                            .modifier(ListeningSurface(selected:index == 1,shape:Circle(),reduceTransparency:reduceTransparency))
+                        Text(["关闭","降噪","通透","自适应"][index]).font(.system(size:11))
                     }
                 }
             }
             HStack {
-                Button("取消 · Cancel") {}.compatibleButtonStyle()
-                Button("保存 · Save") {}.compatibleButtonStyle(prominent:true)
-                Button("连接 · Connect") {}.compatibleButtonStyle(prominent:true).disabled(true)
+                Button("取消 · Cancel") {}.buttonStyle(.bordered)
+                Button("保存 · Save") {}.buttonStyle(.borderedProminent)
+                Button("连接 · Connect") {}.buttonStyle(.borderedProminent).disabled(true)
             }
         }.padding(16)
     }
 }
 
-@Test(arguments:[false,true],[false,true]) @MainActor
-func compatibleControlsKeepLayoutAndLegacyContentVisible(liquidGlass:Bool,dark:Bool) throws {
+@Test(arguments:[false,true]) @MainActor
+func nativeControlsKeepLayoutAndContentVisible(dark:Bool) throws {
     for reduceTransparency in [false,true] {
         let content=ControlsPreview(reduceTransparency:reduceTransparency)
-            .environment(\.heyBudsLiquidGlass,liquidGlass)
             .environment(\.colorScheme,dark ? .dark : .light)
             .background(Color(nsColor:dark ? .black : .white))
         _=NSApplication.shared
@@ -42,9 +39,6 @@ func compatibleControlsKeepLayoutAndLegacyContentVisible(liquidGlass:Bool,dark:B
         let size=hosting.fittingSize
         #expect(size.width >= 320 && size.width < 400)
         #expect(size.height >= 150 && size.height < 300)
-        // Liquid Glass uses native compositing and cannot be checked by an
-        // offscreen bitmap. Check its layout here and its appearance in a window.
-        if liquidGlass { continue }
         let renderer=ImageRenderer(content:content)
         renderer.scale=2
         let bitmap=NSBitmapImageRep(cgImage:try #require(renderer.cgImage))
@@ -63,7 +57,7 @@ func compatibleControlsKeepLayoutAndLegacyContentVisible(liquidGlass:Bool,dark:B
             let directory=URL(fileURLWithPath:output,isDirectory:true)
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
             let data=try #require(bitmap.representation(using:.png,properties:[:]))
-            try data.write(to:directory.appendingPathComponent("controls-\(liquidGlass ? "glass" : "macos15")-\(dark ? "dark" : "light")-\(reduceTransparency ? "opaque" : "material").png"))
+            try data.write(to:directory.appendingPathComponent("controls-legacy-\(dark ? "dark" : "light")-\(reduceTransparency ? "opaque" : "material").png"))
         }
     }
 }
@@ -73,7 +67,6 @@ func macOS15SelectedNoiseModeKeepsAnOpaqueAccent(reduceTransparency:Bool) throws
     let accent=Color(red:0.12,green:0.4,blue:0.92)
     let content=Color.clear.frame(width:54,height:54)
         .modifier(ListeningSurface(selected:true,shape:Circle(),reduceTransparency:reduceTransparency))
-        .environment(\.heyBudsLiquidGlass,false)
         .accentColor(accent)
     let renderer=ImageRenderer(content:content)
     renderer.scale=1

@@ -10,7 +10,7 @@ func require(_ condition:Bool,_ message:String) throws {
 }
 do {
 let arguments=CommandLine.arguments
-guard arguments.count == 4 else { fatalError("Usage: swift scripts/verify-update.swift appcast.xml archive-or-dash public-key") }
+guard (4...5).contains(arguments.count) else { fatalError("Usage: swift scripts/verify-update.swift appcast.xml archive-or-dash public-key [version]") }
 let data=try Data(contentsOf:URL(fileURLWithPath:arguments[1]))
 let marker=Data("<!-- sparkle-signatures:\n".utf8)
 let range=data.range(of:marker,options:.backwards)
@@ -25,18 +25,37 @@ let key=try Curve25519.Signing.PublicKey(rawRepresentation:Data(base64Encoded:ar
 let feedSignature=Data(base64Encoded:String(lines[1].dropFirst("edSignature: ".count))) ?? Data()
 try require(key.isValidSignature(feedSignature,for:content),"Feed signature mismatch")
 let document=try XMLDocument(data:Data(content))
-let enclosures=try document.nodes(forXPath:"/rss/channel/item/enclosure")
-try require(enclosures.count == 1,"Expected one application archive")
-let enclosure=enclosures[0] as! XMLElement
-let download=URLComponents(string:enclosure.attribute(forName:"url")?.stringValue ?? "")
-try require(download?.scheme == "https" && download?.host == "github.com" && download?.user == nil && download?.password == nil && download?.query == nil && download?.fragment == nil && download?.port == nil,"Unexpected download URL")
-try require(download?.path.hasPrefix("/abaichuan1017/HeyBuds/releases/download/v") == true && download?.path.hasSuffix("/HeyBuds-arm64.dmg") == true,"Unexpected download project")
-if arguments[2] != "-" {
-    let archive=try Data(contentsOf:URL(fileURLWithPath:arguments[2]))
-    try require(Int(enclosure.attribute(forName:"length")?.stringValue ?? "") == archive.count,"Archive size mismatch")
-    let signature=Data(base64Encoded:enclosure.attribute(forName:"sparkle:edSignature")?.stringValue ?? "") ?? Data()
-    try require(key.isValidSignature(signature,for:archive),"Archive signature mismatch")
+let items = try document.nodes(forXPath: "/rss/channel/item").compactMap { $0 as? XMLElement }
+try require((1...2).contains(items.count), "Expected one release per supported system range")
+var versions = Set<String>()
+var builds = Set<Int>()
+var ranges = [(minimum: Int, maximum: Int)]()
+var verifiedArchive = false
+for item in items {
+    func field(_ name: String) -> String? {
+        item.elements(forLocalName: name, uri: "http://www.andymatuschak.org/xml-namespaces/sparkle").first?.stringValue
+    }
+    guard let version = field("shortVersionString"), let build = Int(field("version") ?? ""),
+          let minimum = field("minimumSystemVersion")?.split(separator: ".").first.flatMap({ Int($0) }),
+          let enclosure = item.elements(forName: "enclosure").first else {
+        throw NSError(domain: "HeyBudsUpdateAudit", code: 1, userInfo: [NSLocalizedDescriptionKey: "Missing release metadata"])
+    }
+    let maximum = field("maximumSystemVersion").flatMap { Int($0.split(separator: ".").first ?? "") } ?? Int.max
+    try require(ranges.allSatisfy { minimum > $0.maximum || maximum < $0.minimum }, "Overlapping system ranges")
+    ranges.append((minimum, maximum))
+    try require(versions.insert(version).inserted && builds.insert(build).inserted && minimum <= maximum, "Invalid release identity or system range")
+    let url = "https://github.com/abaichuan1017/HeyBuds/releases/download/v" + version + "/HeyBuds-arm64.dmg"
+    try require(enclosure.attribute(forName: "url")?.stringValue == url, "Unexpected download URL")
+    let size = Int(enclosure.attribute(forName: "length")?.stringValue ?? "") ?? 0
+    let signature = Data(base64Encoded: enclosure.attribute(forName: "sparkle:edSignature")?.stringValue ?? "") ?? Data()
+    try require(size > 0 && signature.count == 64, "Invalid archive metadata")
+    if arguments[2] != "-", arguments.count == 5 ? arguments[4] == version : items.count == 1 {
+        let archive = try Data(contentsOf: URL(fileURLWithPath: arguments[2]))
+        try require(size == archive.count && key.isValidSignature(signature, for: archive), "Archive size or signature mismatch")
+        verifiedArchive = true
+    }
 }
+try require(arguments[2] == "-" || verifiedArchive, "Specify the matching version when verifying an archive")
 print("Signed update feed" + (arguments[2] == "-" ? "" : " and archive") + " verified.")
 
 } catch {

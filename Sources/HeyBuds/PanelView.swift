@@ -19,12 +19,10 @@ extension View { fileprivate func card(verticalPadding:CGFloat=12) -> some View 
 enum EarbudIcon {
     static let pair="airpods.pro"
     static let enclosure="airpods.pro.chargingcase.wireless.fill"
-    static let bluetooth=NSImage(named:NSImage.bluetoothTemplateName).map { Image(nsImage:$0) }
-        ?? Image(systemName:"antenna.radiowaves.left.and.right")
 }
 
 struct PanelView: View {
-    @Bindable var app:AppModel
+    @ObservedObject var app:AppModel
     var onHeightChange:((CGFloat) -> Void)? = nil
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -62,16 +60,16 @@ struct PanelView: View {
         .background(reduceTransparency ? Color(nsColor:.windowBackgroundColor) : Color.clear)
         .preferredColorScheme(app.appearance == "dark" ? .dark : app.appearance == "light" ? .light : nil)
         // Keep page replacement immediate to avoid flashing newly inserted switches.
-        .animation(reduceMotion ? nil : .smooth(duration:0.25),value:app.ready)
+        .animation(reduceMotion ? nil : .easeInOut(duration:0.25),value:app.ready)
         .sheet(item:$editEQ) { context in EQEditor(app:app,context:context) { if editEQ?.id == context.id { editEQ=nil } } }
         .alert(L("查找耳机","Find earbuds"),isPresented:$findConfirmation) {
             Button(L("开始响铃","Start ringing")) { app.perform { try await $0.find(true) } }
             Button(L("取消","Cancel"),role:.cancel) { }
         } message: { Text(L("请先摘下耳机。可随时点“停止响铃”结束。","Remove the earbuds first. Use Stop ringing to end the sound.")) }
         .font(.system(size:13))
-        .onChange(of:app.selectedID) { _,_ in page = .home;editEQ=nil }
-        .onChange(of:app.sessionID) { _,_ in editEQ=nil }
-        .onChange(of:app.state.placement) { _,placement in
+        .onChange(of:app.selectedID) { _ in page = .home;editEQ=nil }
+        .onChange(of:app.sessionID) { _ in editEQ=nil }
+        .onChange(of:app.state.placement) { placement in
             let worn:[UInt8]=app.model?.isT500 == true ? [3] : [3,7]
             if placement.values.contains(where:{worn.contains($0)}) { app.noiseControlHint=nil }
         }
@@ -80,7 +78,7 @@ struct PanelView: View {
         HStack(spacing:10) {
             Image(systemName:EarbudIcon.pair).font(.system(size:24)).foregroundStyle(.primary)
                 .frame(width:36,height:40)
-            Menu {
+            DeviceMenu(title:app.candidate == nil ? L("未连接","Not connected") : app.title) {
                 ForEach(app.candidates) { candidate in
                     Button { app.select(candidate.id) } label: {
                         if app.selectedID == candidate.id { Label(candidate.name,systemImage:"checkmark") }
@@ -89,11 +87,7 @@ struct PanelView: View {
                 }
                 if !app.candidates.isEmpty { Divider() }
                 Button(L("蓝牙设置…","Bluetooth Settings…")) { app.bluetoothSettings() }
-            } label: {
-                Text(app.candidate == nil ? L("未连接","Not connected") : app.title)
-                    .font(.system(size:14,weight:.semibold)).lineLimit(1).truncationMode(.tail)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.visible)
             .accessibilityLabel(L("选择设备","Select device"))
             .accessibilityValue((app.bluetoothConnected ? L("已连接 · ","Connected · ") : L("未连接 · ","Not connected · "))+app.title)
             .help(L("选择已配对的耳机","Select paired earbuds"))
@@ -119,16 +113,7 @@ struct PanelView: View {
             action = app.connect
             actionLabel = connected ? L("连接耳机控制通道","Connect earbud controls") : L("连接耳机","Connect earbuds")
         }
-        return Button(action:action) {
-            // Use the template as a mask so native button styles preserve the status color.
-            (connected ? Color.blue : Color.yellow)
-                .frame(width:20,height:24)
-                .mask { EarbudIcon.bluetooth.resizable().scaledToFit() }
-                .frame(width:28,height:28)
-        }
-        .compatibleButtonStyle().buttonBorderShape(.circle)
-        .accessibilityLabel(actionLabel).accessibilityValue(state)
-        .help(state + " · " + actionLabel)
+        return BluetoothStatusButton(connected:connected,actionLabel:actionLabel,state:state,action:action)
     }
     @ViewBuilder private var home:some View {
         if let device=app.candidate, app.usesSystemAudioControls(device), !app.ready {
@@ -166,7 +151,7 @@ struct PanelView: View {
                 HStack {
                     Button(L("蓝牙设置","Bluetooth Settings")) { app.bluetoothSettings() }
                     Spacer()
-                    Button(L("连接","Connect")) { app.connect() }.compatibleButtonStyle(prominent:true).disabled(app.connecting || app.candidates.isEmpty)
+                    Button(L("连接","Connect")) { app.connect() }.buttonStyle(.borderedProminent).disabled(app.connecting || app.candidates.isEmpty)
                 }
             }.card()
         }
@@ -225,36 +210,34 @@ struct PanelView: View {
         let options=app.model?.noiseOptions ?? []
         let hasStrengths=options.filter { $0.mode.group == .anc }.count > 1
         let groups:[NoiseMode]=[.off,.anc,.transparency,.adaptive].filter { group in options.contains { $0.mode.group == group } }
-        return CompatibleGlassContainer(spacing:8) {
-            HStack(spacing:0) {
-                ForEach(groups,id:\.self) { group in
-                    let active=app.state.noise?.group == group
-                    Button {
-                        let target=options.first(where:{$0.mode == app.state.noise && $0.mode.group == group})?.mode
-                            ?? options.first(where:{$0.mode == .smart && group == .anc})?.mode
-                            ?? options.first(where:{$0.mode.group == group})!.mode
-                        app.perform(noiseControl:true) { try await $0.setNoise(target) }
-                    } label: {
-                        VStack(spacing:8) {
-                            Image(systemName:noiseSymbol(group)).font(.system(size:22))
-                                .foregroundStyle(active ? Color.white : Color.primary)
-                                .frame(width:54,height:54)
-                                .modifier(ListeningSurface(selected:active,shape:Circle()))
-                                .animation(reduceMotion ? nil : .easeOut(duration:0.18),value:active)
-                            Text(noiseLabel(group)).font(.system(size:11,weight:active ? .medium : .regular))
-                                .foregroundStyle(active ? .primary : .secondary)
-                                .lineLimit(1).minimumScaleFactor(0.8).frame(height:16)
-                                .opacity(group == .anc && active && hasStrengths ? 0 : 1)
-                        }.frame(maxWidth:.infinity).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .disabled(!app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise))
-                        .help(group == .off ? L("关闭降噪与通透，音频保持正常播放。","Turns off noise cancellation and transparency. Audio continues playing.") : noiseLabel(group))
-                        .accessibilityLabel(group == .off ? L("关闭降噪","Noise control off") : noiseLabel(group))
-                        .accessibilityAddTraits(active ? .isSelected : [])
-                        .overlay(alignment:.bottom) {
-                            if group == .anc { noiseStrengthMenu }
-                        }
-                }
+        return HStack(spacing:0) {
+            ForEach(groups,id:\.self) { group in
+                let active=app.state.noise?.group == group
+                Button {
+                    let target=options.first(where:{$0.mode == app.state.noise && $0.mode.group == group})?.mode
+                        ?? options.first(where:{$0.mode == .smart && group == .anc})?.mode
+                        ?? options.first(where:{$0.mode.group == group})!.mode
+                    app.perform(noiseControl:true) { try await $0.setNoise(target) }
+                } label: {
+                    VStack(spacing:8) {
+                        Image(systemName:noiseSymbol(group)).font(.system(size:22))
+                            .foregroundStyle(active ? Color.white : Color.primary)
+                            .frame(width:54,height:54)
+                            .modifier(ListeningSurface(selected:active,shape:Circle()))
+                            .animation(reduceMotion ? nil : .easeOut(duration:0.18),value:active)
+                        Text(noiseLabel(group)).font(.system(size:11,weight:active ? .medium : .regular))
+                            .foregroundStyle(active ? .primary : .secondary)
+                            .lineLimit(1).minimumScaleFactor(0.8).frame(height:16)
+                            .opacity(group == .anc && active && hasStrengths ? 0 : 1)
+                    }.frame(maxWidth:.infinity).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                    .disabled(!app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise))
+                    .help(group == .off ? L("关闭降噪与通透，音频保持正常播放。","Turns off noise cancellation and transparency. Audio continues playing.") : noiseLabel(group))
+                    .accessibilityLabel(group == .off ? L("关闭降噪","Noise control off") : noiseLabel(group))
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                    .overlay(alignment:.bottom) {
+                        if group == .anc { noiseStrengthMenu }
+                    }
             }
         }
     }
@@ -606,7 +589,7 @@ struct PanelView: View {
             if let warning=app.overrideWarning {
                 Text(warning).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
             }
-            UpdatesSection(app:app)
+            UpdatesSection(updater:app.updater)
         }
     }
     private func settingsGroup<Content:View>(_ title:String,@ViewBuilder content:() -> Content) -> some View {
@@ -722,7 +705,7 @@ struct PanelNavigationHeader:View {
         HStack(spacing:10) {
             Button(action:onBack) {
                 Image(systemName:"chevron.left").font(.system(size:12,weight:.semibold)).frame(width:24,height:24)
-            }.compatibleButtonStyle().buttonBorderShape(.circle)
+            }.buttonStyle(.bordered)
                 .help(L("返回","Back")).accessibilityLabel(L("返回","Back"))
             Text(title).font(.system(size:16,weight:.semibold))
             Spacer(minLength:0)
@@ -776,15 +759,15 @@ struct SettingsActionRow:View {
 }
 
 struct UpdatesSection:View {
-    @Bindable var app:AppModel
+    @ObservedObject var updater:NativeUpdater
     @ViewState private var showingDonation=false
     var body:some View {
         VStack(alignment:.leading,spacing:6) {
             Text(L("关于","About")).font(.system(size:11,weight:.semibold)).foregroundStyle(.secondary).padding(.horizontal,12)
             VStack(spacing:8) {
                 SettingsActionRow(title:L("检查更新…","Check for updates…"),symbol:"arrow.down.circle",detail:AppIdentity.version) {
-                    app.updater.checkForUpdates()
-                }.disabled(!app.updater.canCheckForUpdates).card(verticalPadding:6)
+                    updater.checkForUpdates()
+                }.disabled(!updater.canCheckForUpdates).card(verticalPadding:6)
                 Button { showingDonation=true } label: {
                     HStack(spacing:8) {
                         Image(systemName:"cup.and.saucer").frame(width:18)
@@ -800,7 +783,7 @@ struct UpdatesSection:View {
 }
 
 struct SettingsFooter:View {
-    @Bindable var app:AppModel
+    @ObservedObject var app:AppModel
     @ViewState private var showingLicense=false
     private static let githubImage:NSImage = {
         let image=NSImage(contentsOf:Bundle.module.url(forResource:"GitHub",withExtension:"pdf")!)!
@@ -883,7 +866,7 @@ struct DonationView:View {
                     .interpolation(.none).resizable().scaledToFit()
                     .frame(width:222,height:222).background(.white)
             } else {
-                ContentUnavailableView(L("收款码暂不可用","Payment code unavailable"),systemImage:"qrcode")
+                Label(L("收款码暂不可用","Payment code unavailable"),systemImage:"qrcode")
                     .frame(height:222)
             }
             VStack(spacing:4) {
@@ -942,18 +925,18 @@ private func wearLabel(_ value:UInt8,t500:Bool) -> String? {
     switch value { case 1,5:return L("未佩戴","Not worn"); case 3,7:return L("已佩戴","Worn"); case 4:return L("已入盒","In case"); default:return nil }
 }
 private struct BassSlider:View {
-    @Bindable var app:AppModel
+    @ObservedObject var app:AppModel
     let state:BassState
     @ViewState<Double> private var value=0
     var body:some View {
         Slider(value:$value,in:Double(state.minimum)...max(Double(state.minimum)+1,Double(state.maximum)),step:1) { editing in
             if !editing { let requested=UInt8(value); app.perform { try await $0.setBass(requested) } }
-        }.onAppear { value=Double(state.current) }.onChange(of:state.current) { _,v in value=Double(v) }
+        }.onAppear { value=Double(state.current) }.onChange(of:state.current) { v in value=Double(v) }
             .disabled(!app.canWrite(Command.setBass,reading:Command.bass) || state.minimum == state.maximum)
     }
 }
 private struct EQEditor:View {
-    @Bindable var app:AppModel
+    @ObservedObject var app:AppModel
     let context:EQEditingContext
     private var entry:CustomEQEntry { context.entry }
     let dismiss:() -> Void
@@ -994,7 +977,7 @@ private struct EQEditor:View {
                         if !Task.isCancelled,context.isCurrent(in:app) { dismiss() }
                         return result
                     }
-                }.compatibleButtonStyle(prominent:true).disabled(!context.isCurrent(in:app) || !FeatureCodec.validEQName(name) || app.operationBusy)
+                }.buttonStyle(.borderedProminent).disabled(!context.isCurrent(in:app) || !FeatureCodec.validEQName(name) || app.operationBusy)
             }
         }.padding(20).frame(width:350)
     }

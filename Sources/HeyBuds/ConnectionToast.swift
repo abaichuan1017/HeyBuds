@@ -39,7 +39,7 @@ struct ConnectionTipView:View {
     private static let contentSize=NSSize(width:336,height:164)
     // Keep the antialiased material edge inside the transparent window bounds.
     static let size=NSSize(width:340,height:168)
-    @Bindable var app:AppModel
+    @ObservedObject var app:AppModel
     let device:DeviceCandidate?
     var preview=false
     var disconnected=false
@@ -175,7 +175,7 @@ private struct ConnectionTipMaterial:NSViewRepresentable {
 }
 
 struct ConnectionTipPreviewView:View {
-    @Bindable var app:AppModel
+    @ObservedObject var app:AppModel
     var body:some View { ConnectionTipView(app:app,device:app.candidate,preview:true,onOpen:{},onClose:{}) }
 }
 

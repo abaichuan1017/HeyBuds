@@ -8,11 +8,18 @@
 
 A lightweight, native macOS menu bar companion
 
-[Download](https://github.com/abaichuan1017/HeyBuds/releases/latest) · [简体中文](README.md) · [Full model list](docs/SUPPORTED_DEVICES.md)
+[简体中文](README.md) · [Full model list](docs/SUPPORTED_DEVICES.md)
 
 </div>
 
 Check battery levels, switch noise modes, adjust sound and manage connected devices. Available in Chinese and English. Uses a native interface and Sparkle for in-app updates. No telemetry.
+
+## Download
+
+**macOS 27 Golden Gate, macOS 26 Tahoe** — Download [HeyBuds 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg)<br>
+**macOS 15 Sequoia, macOS 14 Sonoma, macOS 13 Ventura** — Download [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8/HeyBuds-arm64.dmg)
+
+Both downloads are for Apple silicon. The classic edition targets Ventura and Sonoma; runtime verification on those two systems is pending.
 
 <table>
   <tr><th>Disconnected</th><th>Connection pop-up</th></tr>
@@ -40,9 +47,7 @@ Supported models include select devices from OPPO / OnePlus / realme, vivo / iQO
 
 ## Install and use
 
-HeyBuds 0.6.7 supports **Apple Silicon Macs running macOS 15 or later**.
-
-1. Download and open `HeyBuds-arm64.dmg` and drag HeyBuds to Applications. [Download the latest version](https://github.com/abaichuan1017/HeyBuds/releases/latest)
+1. Open the DMG for your version of macOS and drag HeyBuds to Applications.
 2. Pair and connect your earbuds in Bluetooth settings. Open HeyBuds, allow Bluetooth access and select the device from the menu bar.
 
 On first launch, you may need to choose **Open Anyway** in **System Settings → Privacy & Security**. [Apple’s instructions](https://support.apple.com/en-us/102445)

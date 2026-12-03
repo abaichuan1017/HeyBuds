@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.8 — 2026-12-03
+
+- 修复 macOS Sequoia 上蓝牙按钮的圆形背景贴近图标的问题，连接和断开时都保留清晰的间距。设备下拉箭头移到名称左侧。
+- 传统界面使用 macOS 系统材质和标准控件，最低系统版本降至 macOS Ventura 13，适用于 Apple Silicon Mac。
+
+- The Bluetooth button on macOS Sequoia now leaves room around its symbol in both connection states. The device menu arrow is on the left of the device name.
+- The classic edition uses native macOS materials and controls and now targets Apple silicon Macs from macOS Ventura 13.
+
 ## 0.6.7 — 2026-12-03
 
 - 取消设备列表的固定轮询。面板关闭且设备状态稳定时，每小时少约 120 次系统查询，大幅降低空闲开销，有助于省电。
