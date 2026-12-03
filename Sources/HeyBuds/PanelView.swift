@@ -37,8 +37,14 @@ struct PanelView: View {
     var body:some View {
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
-                if page == .home { header; home }
-                else { navigationHeader; pageContent }
+                if page == .home {
+                    header
+                    if let feedback=deviceRefreshText {
+                        Text(feedback).font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal:false,vertical:true)
+                    }
+                    home
+                } else { navigationHeader; pageContent }
                 messages
                 footer
             }
@@ -88,7 +94,8 @@ struct PanelView: View {
                     }
                 }
                 Divider()
-                Button(L("重新查找设备","Refresh devices")) { Task { await app.rescan() } }
+                Button(L("重新查找设备","Refresh devices")) { app.refreshDevices() }
+                    .disabled(app.deviceRefresh == .searching)
                 Button(L("蓝牙设置…","Bluetooth Settings…")) { app.bluetoothSettings() }
             } label: {
                 Text(app.candidate == nil ? L("未连接","Not connected") : app.title)
@@ -100,9 +107,21 @@ struct PanelView: View {
             .help(L("选择已配对的耳机","Select paired earbuds"))
             Spacer(minLength:0)
             ZStack {
-                if app.connecting || app.operationBusy { ProgressView().controlSize(.small) }
+                if app.connecting || app.operationBusy || app.deviceRefresh == .searching { ProgressView().controlSize(.small) }
             }.frame(width:16,height:16)
             bluetoothButton
+        }
+    }
+    private var deviceRefreshText:String? {
+        switch app.deviceRefresh {
+        case .idle: return nil
+        case .searching: return L("正在查找设备…","Searching for devices…")
+        case .finished:
+            switch app.candidates.count {
+            case 0: return L("未找到设备，请先在系统蓝牙设置中配对。","No devices found. Pair your device in Bluetooth Settings.")
+            case 1: return L("找到 1 台设备","Found 1 device")
+            case let count: return L("找到 \(count) 台设备","Found \(count) devices")
+            }
         }
     }
     private var bluetoothButton:some View {
