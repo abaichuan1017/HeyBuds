@@ -88,13 +88,21 @@ struct HeaderCheck {
         }
         if CommandLine.arguments.contains("--classic") {
             // The classic 36-point circle must extend beyond the symbol on both sides.
-            let center = glyph.midX / scale
-            for side: CGFloat in [-1, 1] {
-                let pixels = (Int(15 * scale)...Int(19 * scale)).compactMap { offset in
-                    bitmap.colorAt(x: Int(center * scale + side * CGFloat(offset)), y: Int(glyph.midY))?.usingColorSpace(.deviceRGB)
+            let center = CGPoint(x: glyph.midX, y: glyph.midY)
+            func red(at x: CGFloat, _ y: CGFloat) -> CGFloat? {
+                bitmap.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.deviceRGB)?.redComponent
+            }
+            // Aqua separators are translucent. Compare their position against the
+            // adjacent background in this rendering, including on 1x displays.
+            for (dx, dy): (CGFloat, CGFloat) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                guard let outside = red(at: center.x + dx * 22 * scale, center.y + dy * 22 * scale) else {
+                    throw Failure(description: "Missing background sample")
                 }
-                guard pixels.contains(where: { dark ? $0.redComponent > 0.09 : $0.redComponent < 0.9 }) else {
-                    throw Failure(description: "Missing classic bezel outside the glyph: dark=\(dark), connected=\(connected), center=\(center), side=\(side), red=\(pixels.map(\.redComponent))")
+                let rim = (Int(15 * scale)...Int(19 * scale)).compactMap { offset in
+                    red(at: center.x + dx * CGFloat(offset), center.y + dy * CGFloat(offset))
+                }
+                guard rim.contains(where: { abs($0 - outside) > 0.025 }) else {
+                    throw Failure(description: "Missing circular bezel at \(dx), \(dy): \(rim), background \(outside)")
                 }
             }
         }
