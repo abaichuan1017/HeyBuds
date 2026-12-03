@@ -204,89 +204,31 @@ import HeyBudsProtocol
     let f=try AppFixture(discover:{ _ in scans += 1;return [] })
     defer { f.cleanup() }
     f.app.willSleep()
-    f.app.refreshDevices()
     await f.app.rescan()
-    #expect(scans == 0 && f.app.deviceRefresh == .idle)
+    #expect(scans == 0)
     f.app.wake()
     f.app.stop()
-    f.app.refreshDevices()
     await f.app.rescan()
-    #expect(scans == 0 && f.app.deviceRefresh == .idle)
+    #expect(scans == 0)
 }
 
-@Test @MainActor func manualRefreshWaitsForANewSnapshotAndMergesRepeatedClicks() async throws {
-    let running=Latch(),refresh=Latch()
-    let headphones=DeviceCandidate(id:"new-output",name:"New headphones",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
-    var devices:[DeviceCandidate]=[], scans=0
-    let f=try AppFixture(discover:{ _ in
-        scans += 1
-        let snapshot=devices
-        switch scans {
-        case 1: await running.wait()
-        case 2: await refresh.wait()
-        default: Issue.record("Repeated clicks should share a refresh")
-        }
-        return snapshot
-    })
-    defer { f.cleanup(); running.release(); refresh.release() }
-
-    let background=Task { await f.app.rescan() }
-    try await eventually { running.entered }
-    devices=[headphones]
-    f.app.refreshDevices()
-    #expect(f.app.deviceRefresh == .searching)
-    f.app.refreshDevices()
-
-    running.release()
-    _=await background.value
-    try await eventually { refresh.entered }
-    #expect(f.app.candidates.isEmpty && f.app.deviceRefresh == .searching)
-    f.app.refreshDevices()
-    refresh.release()
-    try await eventually { f.app.deviceRefresh == .finished }
-    #expect(scans == 2 && f.app.candidates == [headphones] && f.app.selectedID == headphones.id)
-    #expect(f.radios.isEmpty)
-}
-
-@Test @MainActor func manualRefreshReportsAnUnchangedOrEmptyDeviceList() async throws {
-    let headphones=DeviceCandidate(id:"refresh-output",name:"Headphones",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
-    var devices=[headphones], scans=0
-    let f=try AppFixture(discover:{ _ in scans += 1; return devices })
-    defer { f.cleanup() }
-    f.app.candidates=devices
-    f.app.selectedID=headphones.id
-    f.app.refreshDevices()
-    try await eventually { f.app.deviceRefresh == .finished }
-    #expect(scans == 1 && f.app.candidates == [headphones])
-
-    devices=[]
-    f.app.refreshDevices()
-    try await eventually { f.app.deviceRefresh == .finished }
-    #expect(scans == 2 && f.app.candidates.isEmpty && f.app.selectedID == nil)
-}
-
-@Test @MainActor func sleepingCancelsAnActiveManualRefresh() async throws {
-    let running=Latch()
-    let before=DeviceCandidate(id:"old-output",name:"Old headphones",audioConnected:true,classicAddress:nil,systemAudioOnly:true)
+@Test @MainActor func idleLaunchPanelAndWakeRefreshWithoutAReconnectTimer() async throws {
     var scans=0
-    let f=try AppFixture(discover:{ _ in
-        scans += 1
-        if scans == 1 { await running.wait(); return [before] }
-        return []
-    })
-    defer { f.cleanup(); running.release() }
-    f.app.refreshDevices()
-    try await eventually { running.entered }
-    var joined=false
-    let olderScan=Task { joined=true; return await f.app.rescan() }
-    try await eventually { joined }
+    let f=try AppFixture(discover:{ _ in scans += 1; return [] })
+    defer { f.cleanup() }
+    f.app.autoReconnect=true
+    f.app.start()
+    try await eventually { scans == 1 && f.app.candidates.isEmpty }
+
+    f.app.interactive=true
+    await f.app.panelOpened()
+    #expect(scans == 2)
+    f.app.interactive=false
     f.app.willSleep()
-    #expect(f.app.deviceRefresh == .idle)
     f.app.wake()
-    running.release()
-    _=await olderScan.value
-    try await eventually { scans == 2 }
-    #expect(f.app.deviceRefresh == .idle && f.app.candidates.isEmpty)
+    try await eventually { scans == 3 }
+    for _ in 0..<30 { await Task.yield() }
+    #expect(!f.retry.entered && f.radios.isEmpty)
 }
 
 @Test @MainActor func connectionBurstAnnouncesBeforeSettlingAndSharesScans() async throws {

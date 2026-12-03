@@ -11,16 +11,11 @@ import HeyBudsProtocol
 func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.string(forKey:"language") == "en" ? english : chinese }
 
 @MainActor @Observable final class AppModel {
-    enum DeviceRefresh: Equatable {
-        case idle, searching, finished
-    }
-
     let catalog:ModelCatalog
     @ObservationIgnored private let defaults:UserDefaults
     @ObservationIgnored private let services:AppServices
     private(set) var sessionID=UUID()
     var candidates:[DeviceCandidate]=[]
-    private(set) var deviceRefresh:DeviceRefresh = .idle
     var selectedID:String? { didSet { defaults.set(selectedID,forKey:"selectedDevice") } }
     var phase="idle"
     var error:String?
@@ -61,9 +56,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     @ObservationIgnored private(set) var session:DeviceSession?
     @ObservationIgnored private var connectTask:Task<Void,Never>?
     @ObservationIgnored private var operationTask:Task<Void,Never>?
-    @ObservationIgnored private var monitorTask:Task<Void,Never>?
+    @ObservationIgnored private var startupTask:Task<Void,Never>?
     @ObservationIgnored private var scanTask:Task<Bool,Never>?
-    @ObservationIgnored private var deviceRefreshTask:Task<Void,Never>?
     @ObservationIgnored private var connectionEventTask:Task<Void,Never>?
     @ObservationIgnored private var connectionEventPending=false
     @ObservationIgnored private var stopObservingOutputs:(() -> Void)?
@@ -208,42 +202,22 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         services.monitor?.onChange=changed
         stopObservingOutputs?()
         stopObservingOutputs=services.observeOutputs?(changed)
-        monitorTask=Task { [weak self] in
-            guard let self else { return }
-            let scanned=await self.rescan()
-            guard !Task.isCancelled else { return }
-            if scanned, !self.sleeping, !self.manualDisconnect, self.candidate?.audioConnected == true, self.candidate?.systemAudioOnly == false { self.connect() }
-            while !Task.isCancelled {
-                try? await Task.sleep(for:.seconds(self.interactive ? 8 : 30))
-                guard !Task.isCancelled else { return }
-                let scanned=await self.rescan()
-                guard !Task.isCancelled else { return }
-                if scanned, !self.ready, !self.connecting, self.autoReconnect, !self.manualDisconnect, !self.sleeping,
-                   self.retryTask == nil, self.candidate?.audioConnected == true { self.scheduleReconnect() }
-            }
+        startupTask?.cancel()
+        startupTask=Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            defer { if !Task.isCancelled { self.startupTask=nil } }
+            guard await self.rescan(), !Task.isCancelled, !self.sleeping, !self.manualDisconnect,
+                  self.connectTask == nil, !self.ready, !self.connecting,
+                  let candidate=self.candidate, candidate.audioConnected, !candidate.systemAudioOnly else { return }
+            self.connect()
         }
     }
     func panelOpened() async {
-        if deviceRefresh == .finished { deviceRefresh = .idle }
         let token = connectionToken
         guard await rescan(), token == connectionToken, !stopped, !sleeping, !manualDisconnect,
               autoReconnect, connectTask == nil, !ready, !connecting,
               let candidate, candidate.audioConnected, !candidate.systemAudioOnly else { return }
         connect()
-    }
-    func refreshDevices() {
-        guard !sleeping, !stopped, deviceRefreshTask == nil else { return }
-        deviceRefresh = .searching
-        let inFlight=scanTask
-        deviceRefreshTask=Task { [weak self] in
-            // A scan already in progress may represent the inventory before the click.
-            _=await inFlight?.value
-            guard let self, !Task.isCancelled else { return }
-            let scanned=await self.rescan()
-            guard !Task.isCancelled else { return }
-            self.deviceRefreshTask=nil
-            self.deviceRefresh = scanned ? .finished : .idle
-        }
     }
     @discardableResult func rescan() async -> Bool {
         guard !sleeping, !stopped else { return false }
@@ -271,9 +245,6 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         return await task.value
     }
     private func cancelScan() {
-        deviceRefreshTask?.cancel()
-        deviceRefreshTask=nil
-        deviceRefresh = .idle
         scanTask?.cancel()
         scanTask=nil
     }
@@ -393,13 +364,19 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     }
     func wake() {
         guard sleeping, !stopped else { return }
-        sleeping=false; phase="idle"; Task { await rescan() }
+        sleeping=false; phase="idle"
         // Respect a manual disconnect that happened before sleep.
-        if !suspendedBeforeSleep { manualDisconnect=false; scheduleReconnect() }
+        if !suspendedBeforeSleep { manualDisconnect=false }
+        let token=connectionToken
+        Task { [weak self] in
+            guard let self, await self.rescan(), self.connectionToken == token, !self.connecting,
+                  self.candidate?.audioConnected == true else { return }
+            self.scheduleReconnect()
+        }
     }
     func stop() {
         stopped=true
-        monitorTask?.cancel()
+        startupTask?.cancel(); startupTask=nil
         connectionEventTask?.cancel(); connectionEventTask=nil
         cancelScan()
         services.monitor?.stop()
