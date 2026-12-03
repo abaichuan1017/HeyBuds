@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.7 — 2026-12-03
+
+- 取消设备列表的固定轮询。面板关闭且设备状态稳定时，每小时少约 120 次系统查询，大幅降低空闲开销，有助于省电。
+- 启动、打开面板、唤醒及蓝牙或音频输出变化时自动刷新设备列表。设备下拉菜单的操作项只保留「蓝牙设置…」。
+
+- The device list now refreshes without periodic polling. With the panel closed and devices idle, HeyBuds makes about 120 fewer system queries per hour, reducing idle overhead and helping save battery.
+- The device list refreshes at launch, when opening the panel or waking the Mac, and when Bluetooth or audio output changes. Bluetooth Settings is the only action in the device menu.
+
 ## 0.6.6 — 2026-12-02
 
 - macOS 已将声音切换到蓝牙耳机时，HeyBuds 会及时显示连接提醒，后台模式的菜单栏图标也会出现。

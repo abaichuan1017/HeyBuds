@@ -4,20 +4,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 0.6.6</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.6</link>
-      <sparkle:version>28</sparkle:version>
-      <sparkle:shortVersionString>0.6.6</sparkle:shortVersionString>
+      <title>HeyBuds 0.6.7</title>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.7</link>
+      <sparkle:version>29</sparkle:version>
+      <sparkle:shortVersionString>0.6.7</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <description format="plain-text">• macOS 已将声音切换到蓝牙耳机时，HeyBuds 会及时显示连接提醒，后台模式的菜单栏图标也会出现。
-• 修复隐藏菜单栏图标或更换显示器后，连接提醒可能弹到屏幕外的问题。
-
-• HeyBuds now shows the connection pop-up and restores the menu bar icon in background mode when macOS switches audio to your Bluetooth headphones.
-• Connection pop-ups stay on screen after the menu bar icon is hidden or the display setup changes.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.6/HeyBuds-arm64.dmg" length="2970002" type="application/octet-stream" sparkle:edSignature="+VajldEym7yQ5WQFCQvY/vYJtRquL1LixY5t7gr9EmfHAqtUnB+sZUIcx4cF+M08Lv1qYz2sO7/gRU2Cu13yCw=="></enclosure>
+      <description sparkle:format="plain-text">• 取消设备列表的固定轮询。面板关闭且设备状态稳定时，每小时少约 120 次系统查询，大幅降低空闲开销，有助于省电。 • 启动、打开面板、唤醒及蓝牙或音频输出变化时自动刷新设备列表。设备下拉菜单的操作项只保留「蓝牙设置…」。
+• The device list now refreshes without periodic polling. With the panel closed and devices idle, HeyBuds makes about 120 fewer system queries per hour, reducing idle overhead and helping save battery. • The device list refreshes at launch, when opening the panel or waking the Mac, and when Bluetooth or audio output changes. Bluetooth Settings is the only action in the device menu.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.7/HeyBuds-arm64.dmg" length="2175884" type="application/octet-stream" sparkle:edSignature="bml0+gzA9lSeFzNcsxpDZ+A+oylblUR+H1Wuoel8jKLAiH8U1Hn2mdbL9Ucu8VP7EkPnPh4dYZTYYS2JQOEqDw=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: SDVRv8dREtHNMjo8WpIw+/EHYkCx9Hf3bzxQ2yyMUPRlQtutlWo3fAhFU9ZsGWgHV9w9Zh4C/X1sBhOgATe2Aw==
-length: 1580
+edSignature: fdbJxGXbZsxJMiDG2egAlwq59gymose/88nFL0AFuz6DEDHd66s0DWISgpdaNJyvwIpTXU24Q5i3GqfB8y3xDQ==
+length: 1811
 -->

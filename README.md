@@ -40,14 +40,14 @@
 
 ## 安装与使用
 
-HeyBuds 0.6.6 适用于 **运行 macOS 15 或更高版本的 Apple Silicon Mac**。
+HeyBuds 0.6.7 适用于 **运行 macOS 15 或更高版本的 Apple Silicon Mac**。
 
 1. 下载并打开 `HeyBuds-arm64.dmg`，将 HeyBuds 拖入「应用程序」。[下载最新版](https://github.com/abaichuan1017/HeyBuds/releases/latest)
 2. 在系统蓝牙设置中配对并连接耳机。打开 HeyBuds，允许蓝牙访问后从菜单栏选择设备。
 
 首次打开 HeyBuds 时，可能需要在「系统设置 → 隐私与安全性」中点击「仍要打开」。[Apple 说明](https://support.apple.com/zh-cn/102445)
 
-找不到耳机时，在设备菜单选择「重新查找设备」。
+耳机连接后，HeyBuds 会自动更新设备列表。需要配对时，可从设备菜单打开「蓝牙设置…」。
 
 ## 开发与反馈
 
