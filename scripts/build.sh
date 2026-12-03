@@ -3,10 +3,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 config=${1:-release}
 if [[ "$config" != release && "$config" != debug ]]; then echo 'Usage: bash scripts/build.sh [release|debug]' >&2; exit 2; fi
-# Lower the runtime target without opting new systems into an older SDK's UI.
+# Record the active SDK to keep the system Liquid Glass appearance.
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
 swift build -c "$config" --arch arm64 --product HeyBuds \
-  -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "$sdk_version"
+  -Xlinker -platform_version -Xlinker macos -Xlinker 26.0 -Xlinker "$sdk_version"
 bin_dir=$(swift build -c "$config" --arch arm64 --show-bin-path)
 mkdir -p dist
 stage=$(mktemp -d "$PWD/dist/.HeyBuds-build.XXXXXX")
@@ -97,12 +97,12 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>HeyBuds</string>
 <key>CFBundleDisplayName</key><string>HeyBuds</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.6.8</string>
-<key>CFBundleVersion</key><string>30</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1000</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 <key>CFBundleIconFile</key><string>HeyBuds.icns</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>SUFeedURL</key><string>https://raw.githubusercontent.com/abaichuan1017/HeyBuds/main/docs/appcast.xml</string>
 <key>SUPublicEDKey</key><string>BsaMQHq82v0/YwPtqwjwuWBvyPjkUjHuk3nQ12sgC3U=</string>
 <key>SURequireSignedFeed</key><true/>

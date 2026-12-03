@@ -21,7 +21,7 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
         button.controlSize = .small
         button.font = .systemFont(ofSize:13,weight:.regular)
         button.alignment = .center
-        (button.cell as? NSPopUpButtonCell)?.altersStateOfSelectedItem=true
+        button.altersStateOfSelectedItem=true
         button.setContentHuggingPriority(.defaultLow,for:.horizontal)
         return button
     }

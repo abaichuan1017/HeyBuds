@@ -10,6 +10,10 @@ on:
         description: Test a published DMG on the supported macOS versions
         type: string
         required: false
+      check_update_from:
+        description: Previous release tag to check against the live update feed
+        type: string
+        required: false
       compare_connections:
         description: Also replay the same connection and display events against the release and current source
         type: boolean
@@ -214,3 +218,12 @@ jobs:
           with mounted(temp / "package/dist/HeyBuds-arm64.dmg") as volume:
               subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
           PY
+      - if: ${{ inputs.release_tag && inputs.check_update_from }}
+        name: Check the public update offered to the previous client
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS: ${{ inputs.check_update_from }}
+          EXPECTED: ${{ inputs.release_tag }}
+        run: |
+          gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
+          python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "${EXPECTED#v}"

@@ -15,29 +15,22 @@ struct ListeningSurface<S:Shape>:ViewModifier {
         if transparencyOverride ?? reduceTransparency {
             content.background(selected ? Color.accentColor : Color(nsColor:.controlBackgroundColor),in:shape)
         } else {
-            content.background(selected ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.regularMaterial),in:shape)
+            content.glassEffect(selected ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: shape)
         }
     }
 }
 
-/// Keep the system material and its hit target the same size on all Aqua releases.
 struct BluetoothStatusButton: View {
     let connected: Bool
     let actionLabel: String
     let state: String
     let action: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
         Button(action: action) {
-            BluetoothGlyph(connected: connected)
-                .frame(width: 36, height: 36)
-                .background(reduceTransparency ? AnyShapeStyle(Color(nsColor: .controlBackgroundColor)) : AnyShapeStyle(.regularMaterial), in: Circle())
-                .overlay { Circle().strokeBorder(Color(nsColor: .separatorColor), lineWidth: 1 / displayScale) }
-                .contentShape(Circle())
+            BluetoothGlyph(connected: connected).frame(width: 28, height: 28)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.glass).buttonBorderShape(.circle)
         .accessibilityLabel(actionLabel).accessibilityValue(state)
         .help(state + " · " + actionLabel)
     }

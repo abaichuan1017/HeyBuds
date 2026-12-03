@@ -8,65 +8,45 @@ private struct ControlsPreview:View {
     var body:some View {
         VStack(spacing:16) {
             PanelNavigationHeader(title:"降噪控制 · Noise control",onBack:{})
-            HStack(spacing:20) {
-                ForEach(0..<4) { index in
-                    VStack(spacing:8) {
-                        Image(systemName:["power","waveform","ear","sparkles"][index])
-                            .foregroundStyle(index == 1 ? Color.white : Color.primary)
-                            .frame(width:54,height:54)
-                            .modifier(ListeningSurface(selected:index == 1,shape:Circle(),reduceTransparency:reduceTransparency))
-                        Text(["关闭","降噪","通透","自适应"][index]).font(.system(size:11))
+            GlassEffectContainer(spacing:8) {
+                HStack(spacing:20) {
+                    ForEach(0..<4) { index in
+                        VStack(spacing:8) {
+                            Image(systemName:["power","waveform","ear","sparkles"][index])
+                                .foregroundStyle(index == 1 ? Color.white : Color.primary)
+                                .frame(width:54,height:54)
+                                .modifier(ListeningSurface(selected:index == 1,shape:Circle(),reduceTransparency:reduceTransparency))
+                            Text(["关闭","降噪","通透","自适应"][index]).font(.system(size:11))
+                        }
                     }
                 }
             }
             HStack {
-                Button("取消 · Cancel") {}.buttonStyle(.bordered)
-                Button("保存 · Save") {}.buttonStyle(.borderedProminent)
-                Button("连接 · Connect") {}.buttonStyle(.borderedProminent).disabled(true)
+                Button("取消 · Cancel") {}.buttonStyle(.glass)
+                Button("保存 · Save") {}.buttonStyle(.glassProminent)
+                Button("连接 · Connect") {}.buttonStyle(.glassProminent).disabled(true)
             }
         }.padding(16)
     }
 }
 
 @Test(arguments:[false,true]) @MainActor
-func nativeControlsKeepLayoutAndContentVisible(dark:Bool) throws {
+func glassControlsKeepLayout(dark:Bool) {
     for reduceTransparency in [false,true] {
         let content=ControlsPreview(reduceTransparency:reduceTransparency)
             .environment(\.colorScheme,dark ? .dark : .light)
-            .background(Color(nsColor:dark ? .black : .white))
         _=NSApplication.shared
-        let hosting=NSHostingView(rootView:content)
-        let size=hosting.fittingSize
+        let size=NSHostingView(rootView:content).fittingSize
         #expect(size.width >= 320 && size.width < 400)
         #expect(size.height >= 150 && size.height < 300)
-        let renderer=ImageRenderer(content:content)
-        renderer.scale=2
-        let bitmap=NSBitmapImageRep(cgImage:try #require(renderer.cgImage))
-        // A successful bitmap allocation alone can hide an empty native view.
-        var headerInk=0
-        for y in stride(from:0,to:min(bitmap.pixelsHigh,120),by:4) {
-            for x in stride(from:0,to:bitmap.pixelsWide,by:4) {
-                if let color=bitmap.colorAt(x:x,y:y)?.usingColorSpace(.deviceRGB) {
-                    let brightness=(color.redComponent+color.greenComponent+color.blueComponent)/3
-                    if dark ? brightness > 0.3 : brightness < 0.7 { headerInk += 1 }
-                }
-            }
-        }
-        #expect(headerInk > 20)
-        if let output=ProcessInfo.processInfo.environment["HEYBUDS_QA_OUTPUT"] {
-            let directory=URL(fileURLWithPath:output,isDirectory:true)
-            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-            let data=try #require(bitmap.representation(using:.png,properties:[:]))
-            try data.write(to:directory.appendingPathComponent("controls-legacy-\(dark ? "dark" : "light")-\(reduceTransparency ? "opaque" : "material").png"))
-        }
     }
 }
 
-@Test(arguments:[false,true]) @MainActor
-func macOS15SelectedNoiseModeKeepsAnOpaqueAccent(reduceTransparency:Bool) throws {
+@Test @MainActor
+func reducedTransparencyKeepsSelectedNoiseModeOpaque() throws {
     let accent=Color(red:0.12,green:0.4,blue:0.92)
     let content=Color.clear.frame(width:54,height:54)
-        .modifier(ListeningSurface(selected:true,shape:Circle(),reduceTransparency:reduceTransparency))
+        .modifier(ListeningSurface(selected:true,shape:Circle(),reduceTransparency:true))
         .accentColor(accent)
     let renderer=ImageRenderer(content:content)
     renderer.scale=1

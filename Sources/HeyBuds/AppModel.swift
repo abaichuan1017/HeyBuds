@@ -1,6 +1,6 @@
 import AppKit
 import SwiftUI
-import Combine
+import Observation
 import ServiceManagement
 import UserNotifications
 import CoreBluetooth
@@ -10,69 +10,69 @@ import HeyBudsProtocol
 
 func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.string(forKey:"language") == "en" ? english : chinese }
 
-@MainActor final class AppModel: ObservableObject {
+@MainActor @Observable final class AppModel {
     let catalog:ModelCatalog
-    private let defaults:UserDefaults
-    private let services:AppServices
-    @Published private(set) var sessionID=UUID()
-    @Published var candidates:[DeviceCandidate]=[]
-    @Published var selectedID:String? { didSet { defaults.set(selectedID,forKey:"selectedDevice") } }
-    @Published var phase="idle"
-    @Published var error:String?
-    @Published var notice:String?
-    @Published var noiseControlHint:String?
-    @Published var operationBusy=false
+    @ObservationIgnored private let defaults:UserDefaults
+    @ObservationIgnored private let services:AppServices
+    private(set) var sessionID=UUID()
+    var candidates:[DeviceCandidate]=[]
+    var selectedID:String? { didSet { defaults.set(selectedID,forKey:"selectedDevice") } }
+    var phase="idle"
+    var error:String?
+    var notice:String?
+    var noiseControlHint:String?
+    var operationBusy=false
     let updater=NativeUpdater()
-    @Published var revision=0
+    var revision=0
     var onStatusChange:(() -> Void)?
     var onDeviceConnected:((DeviceCandidate) -> Void)?
     var onDeviceDisconnected:((DeviceCandidate) -> Void)?
     var onPreviewConnectionTip:(() -> Void)?
-    @Published var backgroundMode:Bool {
+    var backgroundMode:Bool {
         didSet { defaults.set(backgroundMode,forKey:"backgroundMode"); onStatusChange?() }
     }
-    @Published var connectionTips:Bool {
+    var connectionTips:Bool {
         didSet { defaults.set(connectionTips,forKey:"connectionTips"); onStatusChange?() }
     }
-    @Published var language:String {
+    var language:String {
         didSet { defaults.set(language,forKey:"language"); revision += 1; onStatusChange?() }
     }
-    @Published var menuBattery:Bool {
+    var menuBattery:Bool {
         didSet { defaults.set(menuBattery,forKey:"menuBattery"); onStatusChange?() }
     }
-    @Published var autoReconnect:Bool {
+    var autoReconnect:Bool {
         didSet { defaults.set(autoReconnect,forKey:"autoReconnect") }
     }
-    @Published var notifyLow:Bool {
+    var notifyLow:Bool {
         didSet { defaults.set(notifyLow,forKey:"notifyLow") }
     }
-    @Published var lowThreshold:Int {
+    var lowThreshold:Int {
         didSet { defaults.set(lowThreshold,forKey:"lowThreshold") }
     }
-    @Published var appearance:String {
+    var appearance:String {
         didSet { defaults.set(appearance,forKey:"appearance") }
     }
-    @Published var launchAtLogin=false
-    private(set) var session:DeviceSession?
-    private var connectTask:Task<Void,Never>?
-    private var operationTask:Task<Void,Never>?
-    private var startupTask:Task<Void,Never>?
-    private var scanTask:Task<Bool,Never>?
-    private var connectionEventTask:Task<Void,Never>?
-    private var connectionEventPending=false
-    private var stopObservingOutputs:(() -> Void)?
-    private var connectionPresence=ConnectionPresence()
-    private var retryTask:Task<Void,Never>?
-    private var connectionToken=UUID()
-    private var operationToken=UUID()
-    private var retryToken=UUID()
-    private var audioCloseTask:Task<Void,Never>?
-    private var manualDisconnect=false
-    private var sleeping=false
-    private var stopped=false
-    private var retry=0
-    private var lowAlerts=LowBatteryAlerts()
-    private var history:[String]=[]
+    var launchAtLogin=false
+    @ObservationIgnored private(set) var session:DeviceSession?
+    @ObservationIgnored private var connectTask:Task<Void,Never>?
+    @ObservationIgnored private var operationTask:Task<Void,Never>?
+    @ObservationIgnored private var startupTask:Task<Void,Never>?
+    @ObservationIgnored private var scanTask:Task<Bool,Never>?
+    @ObservationIgnored private var connectionEventTask:Task<Void,Never>?
+    @ObservationIgnored private var connectionEventPending=false
+    @ObservationIgnored private var stopObservingOutputs:(() -> Void)?
+    @ObservationIgnored private var connectionPresence=ConnectionPresence()
+    @ObservationIgnored private var retryTask:Task<Void,Never>?
+    @ObservationIgnored private var connectionToken=UUID()
+    @ObservationIgnored private var operationToken=UUID()
+    @ObservationIgnored private var retryToken=UUID()
+    @ObservationIgnored private var audioCloseTask:Task<Void,Never>?
+    @ObservationIgnored private var manualDisconnect=false
+    @ObservationIgnored private var sleeping=false
+    @ObservationIgnored private var stopped=false
+    @ObservationIgnored private var retry=0
+    @ObservationIgnored private var lowAlerts=LowBatteryAlerts()
+    @ObservationIgnored private var history:[String]=[]
     var interactive=false { didSet { session?.interactive=interactive } }
 
     init(catalog:ModelCatalog,defaults:UserDefaults = .standard,services:AppServices?=nil) {
@@ -350,7 +350,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             audioCloseTask=Task { [services] in await services.closeAudio(address) }
         }
     }
-    private var suspendedBeforeSleep=false
+    @ObservationIgnored private var suspendedBeforeSleep=false
     func willSleep() {
         guard !sleeping, !stopped else { return }
         suspendedBeforeSleep=manualDisconnect

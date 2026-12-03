@@ -39,7 +39,7 @@ struct ConnectionTipView:View {
     private static let contentSize=NSSize(width:336,height:164)
     // Keep the antialiased material edge inside the transparent window bounds.
     static let size=NSSize(width:340,height:168)
-    @ObservedObject var app:AppModel
+    @Bindable var app:AppModel
     let device:DeviceCandidate?
     var preview=false
     var disconnected=false
@@ -112,12 +112,14 @@ struct ConnectionTipView:View {
         }
     }
     var body:some View {
-        content
-            .background {
-                if reduceTransparency { Color(nsColor:.windowBackgroundColor) }
-                else { ConnectionTipMaterial() }
+        let shape = RoundedRectangle(cornerRadius:24, style:.continuous)
+        Group {
+            if reduceTransparency {
+                content.background(Color(nsColor:.windowBackgroundColor), in:shape)
+            } else {
+                content.glassEffect(.regular, in:shape)
             }
-            .clipShape(RoundedRectangle(cornerRadius:24,style:.continuous))
+        }
             .padding(2)
             .font(.system(size:13,weight:.regular))
             .preferredColorScheme(app.appearance == "dark" ? .dark : app.appearance == "light" ? .light : nil)
@@ -161,21 +163,8 @@ struct ConnectionTipView:View {
     }
 }
 
-private struct ConnectionTipMaterial:NSViewRepresentable {
-    func makeNSView(context:Context) -> NSVisualEffectView {
-        let view=NSVisualEffectView()
-        view.material = .popover
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
-    }
-    func updateNSView(_ view:NSVisualEffectView,context:Context) {
-        view.appearance=NSAppearance(named:context.environment.colorScheme == .dark ? .darkAqua : .aqua)
-    }
-}
-
 struct ConnectionTipPreviewView:View {
-    @ObservedObject var app:AppModel
+    @Bindable var app:AppModel
     var body:some View { ConnectionTipView(app:app,device:app.candidate,preview:true,onOpen:{},onClose:{}) }
 }
 

@@ -4,6 +4,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
+      <title>HeyBuds 1.0</title>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v1.0</link>
+      <sparkle:version>1000</sparkle:version>
+      <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+      <description sparkle:format="plain-text">• HeyBuds 1.0 使用 macOS 原生液态玻璃按钮、降噪控件和连接弹窗，支持运行 macOS Tahoe 26 及后续版本的 Apple Silicon Mac。 • 设备下拉箭头移到名称左侧。macOS Sequoia、Sonoma 和 Ventura 可下载采用传统系统界面的 0.6.8。
+• HeyBuds 1.0 uses native Liquid Glass for buttons, noise controls and connection pop-ups on Apple silicon Macs running macOS Tahoe 26 or later. • The device menu arrow is now on the left of the device name. The classic 0.6.8 edition is available for macOS Sequoia, Sonoma and Ventura.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg" length="2191512" type="application/octet-stream" sparkle:edSignature="ga9JHYHSTk/66k7s/Ow6VZuSWH5nZHwyYYXcDOAMFNGXZ88TVrnHPo8noFA4g8UPJnXAnmN+i8ZJjmgX+zk6BA=="></enclosure>
+    </item>
+    <item>
       <title>HeyBuds 0.6.8</title>
       <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.8</link>
       <sparkle:version>30</sparkle:version>
@@ -16,6 +26,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: dT/xXkPwp21hqLMLOJLLpEtbK/Ecvm9jG4xRAL7LWi5LYoMwkJ/p6Dl5sZXbBh+lbBlfgNFyraGSnDH186V3Cg==
-length: 1758
+edSignature: Nwswm8cJy7nkII8ZwKk0AQSycC+4v4x1mIgWW7OWFOjfkqGCdTIovgUVXzXG54F7DlkP+9f2dU3UgwIN3/XXAg==
+length: 2984
 -->
