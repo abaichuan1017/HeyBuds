@@ -15,17 +15,17 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
     <item>
       <title>HeyBuds 0.6.8</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.8</link>
-      <sparkle:version>30</sparkle:version>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v0.6.8-build31</link>
+      <sparkle:version>31</sparkle:version>
       <sparkle:shortVersionString>0.6.8</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <sparkle:maximumSystemVersion>15.99.99</sparkle:maximumSystemVersion>
-      <description sparkle:format="plain-text">• 修复 macOS Sequoia 上蓝牙按钮的圆形背景贴近图标的问题，连接和断开时都保留清晰的间距。设备下拉箭头移到名称左侧。 • 传统界面使用 macOS 系统材质和标准控件，最低系统版本降至 macOS Ventura 13，适用于 Apple Silicon Mac。
-• The Bluetooth button on macOS Sequoia now leaves room around its symbol in both connection states. The device menu arrow is on the left of the device name. • The classic edition uses native macOS materials and controls and now targets Apple silicon Macs from macOS Ventura 13.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8/HeyBuds-arm64.dmg" length="2172762" type="application/octet-stream" sparkle:edSignature="uUU1O6/nwsM9V7kevl5XT4LOPM5k/WWj5x8dD41a0N8D/qFLOq69d0dk9GrvGTtgie08/jmcfhBc6JiyyS6DAA=="></enclosure>
+      <description sparkle:format="plain-text">• 修复 macOS Ventura 和 Sonoma 上菜单栏、耳机电量面板与连接提醒可能缺少耳机或充电盒图标的问题，并补齐头部追踪选项的图标。此修订版仍显示为 0.6.8，构建号为 31。
+• Fixes missing earbud and charging case icons in the menu bar, battery panel and connection pop-up on macOS Ventura and Sonoma. The head-tracking option also has a visible icon. This revision is HeyBuds 0.6.8, build 31.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg" length="2173426" type="application/octet-stream" sparkle:edSignature="OPfNt94CX9+Lgy1776oCqJeLZXJhzTCy1tq2EC3ASWK+SFZJGbqGLVgcVNgFJysHEiVpGllMsyH/SA+gDUsjDQ=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: Nwswm8cJy7nkII8ZwKk0AQSycC+4v4x1mIgWW7OWFOjfkqGCdTIovgUVXzXG54F7DlkP+9f2dU3UgwIN3/XXAg==
-length: 2984
+edSignature: QmsZJ0/n8i9yABJ4IW3cONn3Qg12OTRv2zNaruI1MvPGS4WHNArQhdnv74J98gP5lennGEwwshm+FGq91btKCw==
+length: 2865
 -->

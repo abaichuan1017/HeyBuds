@@ -306,7 +306,7 @@ struct PanelView: View {
             ForEach(app.model?.spatialModes ?? [],id:\.self) { mode in
                 Button { app.perform { try await $0.setSpatial(mode) } } label: {
                     HStack(spacing:10) {
-                        Image(systemName:mode == 0 ? "headphones" : mode == 1 ? "hifispeaker.2" : "person.crop.circle.badge.waveform")
+                        Image(systemName:mode == 0 ? "headphones" : mode == 1 ? "hifispeaker.2" : "person.fill.viewfinder")
                             .frame(width:22)
                         Text(spatialLabel(mode)); Spacer()
                         if app.state.spatial == mode { Image(systemName:"checkmark").fontWeight(.semibold).foregroundStyle(.tint) }

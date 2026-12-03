@@ -24,9 +24,12 @@ final class UpdateRouteCheck: NSObject, NSApplicationDelegate, SPUUpdaterDelegat
     }
 
     func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
-        let version = CommandLine.arguments[1]
-        let expected = "https://github.com/abaichuan1017/HeyBuds/releases/download/v\(version)/HeyBuds-arm64.dmg"
-        guard item.displayVersionString == version, item.fileURL?.absoluteString == expected else {
+        let release = CommandLine.arguments[1]
+        let parts = release.components(separatedBy: "-build")
+        let version = parts[0]
+        let expected = "https://github.com/abaichuan1017/HeyBuds/releases/download/v\(release)/HeyBuds-arm64.dmg"
+        guard item.displayVersionString == version, item.fileURL?.absoluteString == expected,
+              parts.count == 1 || (parts.count == 2 && parts[1] == item.versionString) else {
             return fail("Unexpected update \(item.displayVersionString), \(item.fileURL?.absoluteString ?? "")")
         }
         print("Sparkle offered HeyBuds \(version) (build \(item.versionString)) on \(ProcessInfo.processInfo.operatingSystemVersionString)")

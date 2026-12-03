@@ -8,6 +8,12 @@
 - HeyBuds 1.0 uses native Liquid Glass for buttons, noise controls and connection pop-ups on Apple silicon Macs running macOS Tahoe 26 or later.
 - The device menu arrow is now on the left of the device name. The classic 0.6.8 edition is available for macOS Sequoia, Sonoma and Ventura.
 
+## 0.6.8 · build 31 — 2026-12-03
+
+- 修复 macOS Ventura 和 Sonoma 上菜单栏、耳机电量面板与连接提醒可能缺少耳机或充电盒图标的问题，并补齐头部追踪选项的图标。此修订版仍显示为 0.6.8，构建号为 31。
+
+- Fixes missing earbud and charging case icons in the menu bar, battery panel and connection pop-up on macOS Ventura and Sonoma. The head-tracking option also has a visible icon. This revision is HeyBuds 0.6.8, build 31.
+
 ## 0.6.8 — 2026-12-03
 
 - 修复 macOS Sequoia 上蓝牙按钮的圆形背景贴近图标的问题，连接和断开时都保留清晰的间距。设备下拉箭头移到名称左侧。

@@ -208,8 +208,15 @@ jobs:
             for state in connected disconnected; do "$dest/check" "$appearance" "$state" "${args[@]}"; done
           done
       - name: Open the packaged menu bar panel and reopen from background mode
+        env:
+          REVISION: ${{ needs.systems.outputs.revision }}
         run: |
-          swiftc scripts/test-menu-launch.swift -o "$RUNNER_TEMP/test-menu-launch"
+          if git cat-file -e "$REVISION:scripts/test-menu-launch.swift"; then
+            git show "$REVISION:scripts/test-menu-launch.swift" > "$RUNNER_TEMP/menu-launch.swift"
+          else
+            cp scripts/test-menu-launch.swift "$RUNNER_TEMP/menu-launch.swift"
+          fi
+          swiftc "$RUNNER_TEMP/menu-launch.swift" -o "$RUNNER_TEMP/test-menu-launch"
           PYTHONPATH=scripts python3 - <<'PY'
           import os, subprocess
           from pathlib import Path

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build a deterministic public source archive, without local Git history."""
+import argparse
 import hashlib
 import importlib.util
 import json
@@ -11,9 +12,16 @@ spec = importlib.util.spec_from_file_location('heybuds_audit', ROOT / 'scripts/a
 audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 files, version = audit.audit()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--release-tag', default=f'v{version}')
+tag = parser.parse_args().release_tag
+if tag != f'v{version}':
+    prefix = f'v{version}-build'
+    if not tag.startswith(prefix) or not tag[len(prefix):].isdecimal():
+        parser.error('release tag must match the source version and include a numeric build')
 output = ROOT / 'releases'
 output.mkdir(exist_ok=True)
-archive = output / f'HeyBuds-v{version}-source.zip'
+archive = output / f'HeyBuds-{tag}-source.zip'
 manifest = []
 with zipfile.ZipFile(archive, 'w', compression=zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for path in files:

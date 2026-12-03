@@ -13,6 +13,7 @@ from disk_image import mounted
 ROOT = Path(__file__).resolve().parents[1]
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--notes-file', type=Path, required=True)
+parser.add_argument('--release-tag', help='GitHub tag for this archive; defaults to v plus its display version')
 parser.add_argument('--previous-feed', type=Path, help='Current signed feed from main when maintaining an older tag')
 args = parser.parse_args()
 archive = ROOT / 'dist/HeyBuds-arm64.dmg'
@@ -20,6 +21,8 @@ with mounted(archive) as volume:
     info = plistlib.loads((volume / 'HeyBuds.app/Contents/Info.plist').read_bytes())
 version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBuds/AppIdentity.swift').read_text()).group(1)
 assert info['CFBundleIdentifier'] == 'local.heybuds.app' and info['CFBundleShortVersionString'] == version
+tag = args.release_tag or f'v{version}'
+assert tag in {f'v{version}', f'v{version}-build{info["CFBundleVersion"]}'}, 'Tag must match the signed application version and build'
 tools = ROOT / '.build/artifacts/sparkle/Sparkle/bin'
 public_key = subprocess.check_output([str(tools / 'generate_keys'), '--account', 'HeyBuds-updates', '-p'], text=True).strip()
 assert public_key == info['SUPublicEDKey'], 'Signing account does not match the application public key'
@@ -41,7 +44,7 @@ channel = ET.SubElement(root, 'channel')
 ET.SubElement(channel, 'title').text = 'HeyBuds'
 item = ET.SubElement(channel, 'item')
 ET.SubElement(item, 'title').text = 'HeyBuds ' + version
-ET.SubElement(item, 'link').text = f'https://github.com/abaichuan1017/HeyBuds/releases/tag/v{version}'
+ET.SubElement(item, 'link').text = f'https://github.com/abaichuan1017/HeyBuds/releases/tag/{tag}'
 ET.SubElement(item, f'{{{ns}}}version').text = info['CFBundleVersion']
 ET.SubElement(item, f'{{{ns}}}shortVersionString').text = version
 ET.SubElement(item, f'{{{ns}}}minimumSystemVersion').text = minimum
@@ -55,7 +58,7 @@ description = '\n'.join(
 )
 ET.SubElement(item, 'description', {f'{{{ns}}}format': 'plain-text'}).text = description
 ET.SubElement(item, 'enclosure', {
-    'url': f'https://github.com/abaichuan1017/HeyBuds/releases/download/v{version}/HeyBuds-arm64.dmg',
+    'url': f'https://github.com/abaichuan1017/HeyBuds/releases/download/{tag}/HeyBuds-arm64.dmg',
     'length': str(archive.stat().st_size), 'type': 'application/octet-stream',
     f'{{{ns}}}edSignature': signature,
 })

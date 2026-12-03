@@ -17,7 +17,7 @@ Check battery levels, switch noise modes, adjust sound and manage connected devi
 ## Download
 
 **macOS 27 Golden Gate, macOS 26 Tahoe** — Download [HeyBuds 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg)<br>
-**macOS 15 Sequoia, macOS 14 Sonoma, macOS 13 Ventura** — Download [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8/HeyBuds-arm64.dmg)
+**macOS 15 Sequoia, macOS 14 Sonoma, macOS 13 Ventura** — Download [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg)
 
 Both downloads are for Apple silicon. The classic edition targets Ventura and Sonoma; runtime verification on those two systems is pending.
 
