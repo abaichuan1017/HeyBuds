@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Filter the paired-device list by identity rather than by name: a known Audio/Video Class of Device is accepted, a known computer/phone/LAN/peripheral/imaging/wearable class is rejected, and an unknown class requires an A2DP Sink or Hands-Free record because Bluetooth LE peripherals report no class at all. Unprofiled speakers and headphones follow the same rule, so audio classes keep their connection tips while computer and phone classes stop raising them. 按设备身份而不是名称筛选已配对列表：Class of Device 为音频类时接受，为电脑/手机/局域网/外设/成像/穿戴时排除；类别未知（BLE 外设常见）时要求存在 A2DP Sink 或 Hands-Free 记录。没有控制协议的蓝牙音箱和耳机同样按此规则归类：音频类保留连接提醒，电脑或手机类不再提醒。
+- Add a manual fallback listing the filtered devices, so a misjudged earbud can be added back and a misdetected device hidden; both choices persist across launches. 增加手动兜底：列出被过滤的设备，可把误判的耳机加回来、把误识别的设备隐藏，两种选择都会持久保存。
+
 ## 1.0 — 2026-12-03
 
 - HeyBuds 1.0 使用 macOS 原生液态玻璃按钮、降噪控件和连接弹窗，支持运行 macOS Tahoe 26 及后续版本的 Apple Silicon Mac。

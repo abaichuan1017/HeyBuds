@@ -5,9 +5,15 @@ import HeyBudsProtocol
 
 /// System boundaries are injectable so lifecycle tests never discover or open radios.
 @MainActor struct AppServices {
-    var discover:(ModelCatalog) async -> [DeviceCandidate] = { [inventory=SystemAudio.Inventory()] catalog in
-        let paired=await Discovery.paired(catalog:catalog,includingSystemAudio:true)
-        return await inventory.devices(paired:paired)
+    var discover:(ModelCatalog) async -> Discovery.Result = { [inventory=SystemAudio.Inventory()] catalog in
+        let paired=await Discovery.pairedDevices(catalog:catalog,includingSystemAudio:true)
+        // Merge system audio outputs once, then split again: the manual override
+        // list needs the rejected devices, and Inventory may add outputs that
+        // IOBluetooth never reported for an admitted device.
+        let enriched=await inventory.devices(paired:paired.admitted+paired.rejected)
+        let rejected=Set(paired.rejected.map(\.id))
+        return Discovery.Result(admitted:enriched.filter { !rejected.contains($0.id) },
+                                rejected:enriched.filter { rejected.contains($0.id) })
     }
     var monitor:BluetoothConnectionMonitor? = BluetoothConnectionMonitor()
     var observeOutputs:((@escaping () -> Void) -> (() -> Void))? = SystemAudio.observeOutputs
