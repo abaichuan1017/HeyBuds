@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2-dev · 开发中 / Unreleased
+
+- 应用图标沿用蓝底白色双耳设计，增加分层玻璃效果，适配深色和着色外观。菜单栏符号保持不变。
+
+- The blue and white earbuds now use a layered glass app icon with dark and tinted appearances. The menu bar symbol is unchanged.
+
 ## 1.1 — 2026-12-13
 
 - 面板前进和返回时，画面沿对应方向轻移。连续连接或断开耳机时，提醒依次出现，不再重叠。

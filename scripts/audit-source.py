@@ -16,7 +16,7 @@ def audit():
         rel = path.relative_to(ROOT).as_posix()
         if path.suffix in {'.p12', '.pfx', '.pem', '.key', '.log', '.trace'} or path.name.startswith('.env'):
             errors.append(f'Private file type: {rel}')
-        if path.suffix not in {'.swift', '.cs', '.py', '.sh', '.md', '.json', '.yml', '.yaml', '.txt'} and path.name not in {'LICENSE', '.gitignore'}:
+        if path.suffix not in {'.swift', '.cs', '.py', '.sh', '.md', '.json', '.yml', '.yaml', '.txt', '.svg'} and path.name not in {'LICENSE', '.gitignore'}:
             continue
         text = path.read_text(encoding='utf-8-sig')
         if private_path.search(text) or address.search(text):

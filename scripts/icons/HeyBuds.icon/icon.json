@@ -1,0 +1,212 @@
+{
+  "features": [
+    "refractivity",
+    "specular-location"
+  ],
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "srgb:0.26667,0.76471,1.00000,1.00000",
+          "srgb:0.07059,0.25882,0.90196,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.06667,0.21569,0.52941,1.00000",
+          "srgb:0.01961,0.08627,0.19216,1.00000"
+        ]
+      }
+    },
+    {
+      "appearance": "tinted",
+      "value": {
+        "linear-gradient": [
+          "srgb:0.35686,0.35686,0.35686,1.00000",
+          "srgb:0.09804,0.09804,0.09804,1.00000"
+        ]
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Stems",
+      "layers": [
+        {
+          "image-name": "01-Stems.svg",
+          "name": "Stems",
+          "glass": true,
+          "hidden": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.80784,0.91765,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.37647,0.58039,0.81961,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.74510,0.74510,0.74510,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": "inside",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.23
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.08,
+        "depth": 0.14
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.05
+      }
+    },
+    {
+      "name": "Shells",
+      "layers": [
+        {
+          "image-name": "02-Shells.svg",
+          "name": "Shells",
+          "glass": true,
+          "hidden": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.56471,0.84314,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": "inside",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.23
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.18,
+        "depth": 0.17
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.09
+      }
+    },
+    {
+      "name": "Tips",
+      "layers": [
+        {
+          "image-name": "03-Tips.svg",
+          "name": "Tips",
+          "glass": true,
+          "hidden": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.90196,0.97647,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.81961,0.94118,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.81569,0.81569,0.81569,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": "inside",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.23
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.25,
+        "depth": 0.17
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.16
+      }
+    },
+    {
+      "name": "Ports",
+      "layers": [
+        {
+          "image-name": "04-Ports.svg",
+          "name": "Ports",
+          "glass": false,
+          "hidden": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.06667,0.29412,0.74510,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.01176,0.06275,0.12941,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.07843,0.07843,0.07843,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": false,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "macOS"
+    ]
+  }
+}

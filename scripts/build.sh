@@ -41,53 +41,6 @@ assert seen == sources.keys(), 'Missing runtime catalog'
 PY
 cp LICENSE THIRD_PARTY_NOTICES.md "$app/Contents/Resources/"
 cp -R Licenses "$app/Contents/Resources/"
-xcrun swift scripts/make-icon.swift "$stage/HeyBuds.iconset"
-iconutil -c icns "$stage/HeyBuds.iconset" -o "$app/Contents/Resources/HeyBuds.icns"
-# Recompress PNG streams losslessly; keep every icon size, pixel and metadata chunk.
-python3 - "$app/Contents/Resources/HeyBuds.icns" <<'PY'
-from pathlib import Path
-import struct
-import sys
-import zlib
-
-def compact_png(data):
-    if not data.startswith(b'\x89PNG\r\n\x1a\n'):
-        return data
-    chunks = []
-    offset = 8
-    while offset < len(data):
-        size = struct.unpack_from('>I', data, offset)[0]
-        kind = data[offset + 4:offset + 8]
-        chunks.append((kind, data[offset + 8:offset + 8 + size]))
-        offset += size + 12
-    original = b''.join(value for kind, value in chunks if kind == b'IDAT')
-    packed = zlib.compress(zlib.decompress(original), 9)
-    if len(packed) >= len(original):
-        return data
-    result = data[:8]
-    written = False
-    for kind, value in chunks:
-        if kind == b'IDAT':
-            if written:
-                continue
-            value = packed
-            written = True
-        result += struct.pack('>I', len(value)) + kind + value + struct.pack('>I', zlib.crc32(kind + value))
-    assert zlib.decompress(packed) == zlib.decompress(original)
-    return result
-
-path = Path(sys.argv[1])
-data = path.read_bytes()
-assert data[:4] == b'icns' and struct.unpack_from('>I', data, 4)[0] == len(data)
-offset = 8
-result = b''
-while offset < len(data):
-    kind, size = struct.unpack_from('>4sI', data, offset)
-    value = compact_png(data[offset + 8:offset + size])
-    result += struct.pack('>4sI', kind, len(value) + 8) + value
-    offset += size
-path.write_bytes(b'icns' + struct.pack('>I', len(result) + 8) + result)
-PY
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -97,8 +50,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>HeyBuds</string>
 <key>CFBundleDisplayName</key><string>HeyBuds</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
-<key>CFBundleVersion</key><string>1100</string>
+<key>CFBundleShortVersionString</key><string>1.2-dev</string>
+<key>CFBundleVersion</key><string>1101</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 <key>CFBundleIconFile</key><string>HeyBuds.icns</string>
@@ -118,6 +71,23 @@ HeyBuds uses Bluetooth to read earbud battery levels and control noise cancellat
 <key>NSHumanReadableCopyright</key><string>HeyBuds contributors. GPL-3.0-or-later. Includes attributed third-party code.</string>
 </dict></plist>
 PLIST
+# Compile the layered icon when Xcode is installed. A compilation failure
+# must stop the build instead of silently replacing the icon with an ICNS.
+resources="$app/Contents/Resources"
+if xcrun --find actool >/dev/null 2>&1; then
+  mkdir "$stage/icon"
+  xcrun --sdk macosx actool "$PWD/scripts/icons/HeyBuds.icon" \
+    --compile "$stage/icon" --platform macosx --target-device mac \
+    --minimum-deployment-target 26.0 --app-icon HeyBuds \
+    --output-partial-info-plist "$stage/icon.plist" --warnings --notices
+  test "$(plutil -extract CFBundleIconName raw "$stage/icon.plist")" = HeyBuds
+  cp "$stage/icon/Assets.car" "$stage/icon/HeyBuds.icns" "$resources/"
+  plutil -insert CFBundleIconName -string HeyBuds "$app/Contents/Info.plist"
+else
+  echo "Command Line Tools build: rendering the static HeyBuds icon."
+  xcrun swift scripts/make-icon.swift "$stage/HeyBuds.iconset"
+  iconutil -c icns "$stage/HeyBuds.iconset" -o "$resources/HeyBuds.icns"
+fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign "${HEYBUDS_SIGN_IDENTITY:--}" --identifier local.heybuds.app "$app"
 codesign --verify --strict "$app"

@@ -30,6 +30,21 @@ allowed = {
     'Contents/Resources/HeyBuds_HeyBuds.bundle/Contents/Resources/GitHub.pdf',
     'Contents/Resources/HeyBuds_HeyBudsProtocol.bundle/Contents/Info.plist',
 } | {p.relative_to(app).as_posix() for p in actual.values()} | {'Contents/Resources/' + name for name in license_files}
+info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+assert info['CFBundleIconFile'] == 'HeyBuds.icns'
+icon = (resources / 'HeyBuds.icns').read_bytes()
+assert icon[:4] == b'icns' and int.from_bytes(icon[4:8], 'big') == len(icon) > 8
+if 'CFBundleIconName' in info:
+    assert info['CFBundleIconName'] == 'HeyBuds'
+    allowed.add('Contents/Resources/Assets.car')
+    catalog = json.loads(subprocess.check_output(['xcrun', 'assetutil', '--info', resources / 'Assets.car']))
+    stacks = [entry for entry in catalog if entry.get('AssetType') == 'IconImageStack'
+              and entry.get('Name') == info['CFBundleIconName'] and entry.get('LayerCount', 0) >= 2]
+    appearances = {item.get('Appearance', '') for item in stacks}
+    assert {'NSAppearanceNameAqua', 'NSAppearanceNameDarkAqua', 'ISAppearanceTintable'} <= appearances, appearances
+    print('Layered HeyBuds icon:', sorted(appearances), 'layers:', [item['LayerCount'] for item in stacks])
+
+
 def entries(directory):
     return {p.relative_to(directory).as_posix(): p for p in directory.rglob('*') if p.is_symlink() or p.is_file()}
 
@@ -52,8 +67,6 @@ allowed |= {'Contents/Frameworks/Sparkle.framework/' + name for name in embedded
 files = entries(app)
 assert set(files) == allowed, f'Unexpected app contents: {set(files) ^ allowed}'
 assert (resources / 'HeyBuds_HeyBuds.bundle/Contents/Resources/GitHub.pdf').read_bytes() == (ROOT / 'Sources/HeyBuds/Resources/GitHub.pdf').read_bytes()
-with (app / 'Contents/Info.plist').open('rb') as stream:
-    info = plistlib.load(stream)
 assert info['CFBundleIdentifier'] == 'local.heybuds.app'
 version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBuds/AppIdentity.swift').read_text()).group(1)
 assert info['CFBundleShortVersionString'] == version

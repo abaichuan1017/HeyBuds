@@ -1,62 +1,86 @@
 import AppKit
-import Foundation
 
-// Reuse the exact system asset used by EarbudIcon.pair in the menu bar.
-// Usage: xcrun swift make-icon.swift <iconset-directory> [--export <review-directory>]
-let args = CommandLine.arguments
-precondition(args.count >= 2, "Expected an iconset output directory")
-let output = URL(fileURLWithPath:args[1],isDirectory:true)
-try FileManager.default.createDirectory(at:output,withIntermediateDirectories:true)
-let symbolName = "airpods.pro"
-guard let original = NSImage(systemSymbolName:symbolName,accessibilityDescription:"HeyBuds") else {
-    fatalError("The menu bar asset airpods.pro is unavailable; no replacement artwork will be drawn")
+// Static rendition for Command Line Tools builds and the README. Xcode uses
+// the same SVGs directly, with lighting and refraction supplied by macOS.
+let arguments = CommandLine.arguments
+guard arguments.count == 2 || (arguments.count == 4 && arguments[2] == "--export") else {
+    fatalError("Usage: swift scripts/make-icon.swift output.iconset [--export output.png]")
 }
-let configuration = NSImage.SymbolConfiguration(pointSize:512,weight:.regular)
-    .applying(NSImage.SymbolConfiguration(paletteColors:[.white]))
-guard let symbol=original.withSymbolConfiguration(configuration) else { fatalError("Cannot configure menu bar asset") }
-symbol.isTemplate=false
-func bitmap(_ size:Int, foregroundOnly:Bool=false, backgroundOnly:Bool=false) -> NSBitmapImageRep {
-    let rep=NSBitmapImageRep(bitmapDataPlanes:nil,pixelsWide:size,pixelsHigh:size,bitsPerSample:8,samplesPerPixel:4,hasAlpha:true,isPlanar:false,colorSpaceName:.deviceRGB,bytesPerRow:size*4,bitsPerPixel:32)!
+let destination = URL(fileURLWithPath: arguments[1], isDirectory: true)
+try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+let artwork = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("icons/HeyBuds.icon/Assets")
+
+func color(_ hex: Int, alpha: CGFloat = 1) -> NSColor {
+    NSColor(srgbRed: CGFloat(hex >> 16) / 255, green: CGFloat((hex >> 8) & 255) / 255,
+            blue: CGFloat(hex & 255) / 255, alpha: alpha)
+}
+
+func bitmap(_ size: Int) -> NSBitmapImageRep {
+    NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
+                     bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                     colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+}
+
+let bounds = NSRect(x: 0, y: 0, width: 1024, height: 1024)
+let tile = bounds.insetBy(dx: 72, dy: 72)
+let output = bitmap(1024)
+NSGraphicsContext.saveGraphicsState()
+NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: output)!
+let background = NSBezierPath(roundedRect: tile, xRadius: 218, yRadius: 218)
+NSGradient(colors: [color(0x63D5FF), color(0x2387FD), color(0x133ADA)])!.draw(in: background, angle: -62)
+
+// Keep a narrow rim on the upper and lower faces of each glass shape.
+func drawLayer(_ file: String, _ palette: [Int], _ y: ClosedRange<CGFloat>, shadow: CGFloat) {
+    let url = artwork.appendingPathComponent(file + ".svg")
+    guard let shape = NSImage(contentsOf: url) else { fatalError("Missing artwork: \(url.lastPathComponent)") }
+    let mask = bitmap(1024)
     NSGraphicsContext.saveGraphicsState()
-    let context=NSGraphicsContext(bitmapImageRep:rep)!
-    NSGraphicsContext.current=context
-    context.imageInterpolation = .high
-    context.cgContext.clear(CGRect(x:0,y:0,width:size,height:size))
-    let s=CGFloat(size)
-    if !foregroundOnly {
-        // Keep the original background geometry, colors and gradient angle verbatim.
-        let box=NSRect(x:s*0.07,y:s*0.07,width:s*0.86,height:s*0.86)
-        let path=NSBezierPath(roundedRect:box,xRadius:s*0.20,yRadius:s*0.20)
-        NSGradient(starting:NSColor(calibratedRed:0.24,green:0.57,blue:1,alpha:1),ending:NSColor(calibratedRed:0.10,green:0.25,blue:0.73,alpha:1))!.draw(in:path,angle:-60)
-    }
-    if !backgroundOnly {
-        let ratio=symbol.size.width/symbol.size.height
-        let width=s*0.57
-        let height=width/ratio
-        let frame=NSRect(x:(s-width)/2,y:(s-height)/2,width:width,height:height)
-        symbol.draw(in:frame,from:.zero,operation:.sourceOver,fraction:1,respectFlipped:false,hints:[.interpolation:NSImageInterpolation.high])
-    }
-    context.cgContext.flush()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: mask)!
+    shape.draw(in: tile)
     NSGraphicsContext.restoreGraphicsState()
-    return rep.retagging(with:.sRGB)!
+    let context = NSGraphicsContext.current!.cgContext
+    context.saveGState()
+    context.setShadow(offset: CGSize(width: 0, height: -8), blur: 17, color: color(0x002C9D, alpha: shadow).cgColor)
+    context.beginTransparencyLayer(auxiliaryInfo: nil)
+    context.clip(to: bounds, mask: mask.cgImage!)
+    let band = CGRect(x: 0, y: y.lowerBound, width: 1024, height: y.upperBound - y.lowerBound)
+    NSGradient(colors: palette.map { color($0) })!.draw(in: band, angle: -90)
+    if shadow > 0 {
+        for offset in [-4.0, 2.5] {
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            context.setFillColor(color(0xFFFFFF, alpha: offset < 0 ? 0.88 : 0.60).cgColor)
+            context.fill(bounds)
+            context.setBlendMode(.destinationOut)
+            context.draw(mask.cgImage!, in: bounds.offsetBy(dx: 0, dy: offset))
+            context.endTransparencyLayer()
+        }
+    }
+    context.endTransparencyLayer()
+    context.restoreGState()
 }
-func save(_ rep:NSBitmapImageRep,_ url:URL) throws {
-    guard let png=rep.representation(using:.png,properties:[:]) else { fatalError("PNG encoding failed") }
-    try png.write(to:url,options:.atomic)
-}
-for base in [16,32,128,256,512] {
-    for scale in [1,2] {
-        let name="icon_\(base)x\(base)\(scale == 2 ? "@2x" : "").png"
-        try save(bitmap(base*scale),output.appendingPathComponent(name))
+
+drawLayer("01-Stems", [0x69ABFF, 0xA5D0FF, 0xC9E8FF, 0xA9DCFF], 282...560, shadow: 0.30)
+drawLayer("02-Shells", [0xFFFFFF, 0xDCEEFF, 0xAAD0FF, 0xC2E9FF], 462...745, shadow: 0.24)
+drawLayer("03-Tips", [0xFFFFFF, 0xDAEFFF, 0xB5D5FF, 0xD1F6FF], 460...658, shadow: 0.30)
+drawLayer("04-Ports", [0x0061DD, 0x00339C], 485...719, shadow: 0)
+NSGraphicsContext.restoreGraphicsState()
+
+let master = output.retagging(with: .sRGB)!
+for base in [16, 32, 128, 256, 512] {
+    for scale in [1, 2] {
+        let size = base * scale
+        let filename = "icon_\(base)x\(base)\(scale == 2 ? "@2x" : "").png"
+        let rep = bitmap(size)
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)!
+        NSGraphicsContext.current!.imageInterpolation = .high
+        NSGraphicsContext.current!.cgContext.draw(master.cgImage!, in: CGRect(x: 0, y: 0, width: size, height: size))
+        NSGraphicsContext.restoreGraphicsState()
+        let png = rep.retagging(with: .sRGB)!.representation(using: .png, properties: [:])!
+        try png.write(to: destination.appendingPathComponent(filename), options: .atomic)
+        if arguments.count == 4 && size == 512 {
+            try png.write(to: URL(fileURLWithPath: arguments[3]), options: .atomic)
+        }
     }
 }
-if let i=args.firstIndex(of:"--export"), i+1<args.count {
-    let review=URL(fileURLWithPath:args[i+1],isDirectory:true)
-    try FileManager.default.createDirectory(at:review,withIntermediateDirectories:true)
-    try save(bitmap(1024),review.appendingPathComponent("HeyBuds-1024.png"))
-    try save(bitmap(512),review.appendingPathComponent("HeyBuds-512.png"))
-    try save(bitmap(1024,foregroundOnly:true),review.appendingPathComponent("menu-bar-asset-1024.png"))
-    try save(bitmap(1024,backgroundOnly:true),review.appendingPathComponent("original-background-1024.png"))
-    try "{\n  \"source\": \"NSImage(systemSymbolName: airpods.pro)\",\n  \"sameAs\": \"Sources/HeyBuds/PanelView.swift EarbudIcon.pair\",\n  \"redrawn\": false,\n  \"symbolAspectRatio\": \(symbol.size.width/symbol.size.height),\n  \"foregroundCanvasWidthFraction\": 0.57,\n  \"background\": \"original geometry, calibrated RGB colors and -60 degree gradient\"\n}\n".write(to:review.appendingPathComponent("source.json"),atomically:true,encoding:.utf8)
-}
-print("Generated 10 icon representations using the exact menu bar system asset: \(symbolName), aspect \(symbol.size.width/symbol.size.height)")

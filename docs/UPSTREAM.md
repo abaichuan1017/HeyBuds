@@ -15,7 +15,7 @@ The retained OPPO model/EQ resources and [`docs/reference/VivoDeviceModels.json`
 
 For X4, `docs/reference/EncoDeck-X4.cs` preserves the exact `06EC10` entry and source version (`117006008`) from [EncoDeck's generated catalog](https://github.com/TIANLI0/EncoDeck/blob/ba5db26753eceacaa4ba48ab3b87067cc0ec7da4/src/EncoDeck.Protocol/Oppo/Models/OppoCatalog.g.cs). The excerpt header identifies the extraction; unrelated model entries are omitted. Run `python3 scripts/import-encodeck-x4.py` to reproduce `EncoDeckModels.json`. File hashes and the frozen commit are recorded in `upstream-sources.json`; the original OPPO/EQ resources remain unchanged. The upstream Windows hardware report is separate from HeyBuds macOS validation.
 
-The `airpods.pro` icon and system materials are provided by macOS; the generator and full third-party notice are included. Brand names identify interoperability, not endorsement or affiliation.
+HeyBuds uses its own layered app icon. macOS provides the `airpods.pro` menu bar symbol and system materials. Brand names identify interoperability, not endorsement or affiliation.
 
 ## 0.5.0 protocol references
 

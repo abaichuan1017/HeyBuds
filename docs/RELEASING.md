@@ -15,6 +15,12 @@ python3 scripts/audit-app.py
 
 Keep `AppIdentity.version`, `CFBundleShortVersionString` in `scripts/build.sh` and the changelog aligned. Increase `CFBundleVersion` for every release. Forks must use their own update feed and signing key.
 
+## Application icon
+
+Use Xcode 27 to compile `scripts/icons/HeyBuds.icon` for distribution. The build includes the layered asset catalog and the matching static ICNS before code signing. CI requires the layered catalog. Check the default, dark and mono appearances in Icon Composer for both macOS 26 and 27.
+
+With Command Line Tools alone, the build renders a static ICNS from the same SVG layers. To regenerate the README artwork, run `swift scripts/make-icon.swift .build/HeyBuds.iconset --export docs/HeyBuds.png`. The template symbol in the menu bar is independent.
+
 ## Signed updates
 
 The application uses Sparkle's standard native interface and downloads the same DMG used for direct installation. Update checks start when the user requests them. Automatic checks, automatic installation and system-profile reporting are disabled by default. The HTTPS feed and each archive require Ed25519 signatures, and archive verification happens before extraction.
