@@ -38,6 +38,31 @@ struct LaunchFailure: LocalizedError {
     init(_ message: String) { errorDescription = message }
 }
 
+// Check the rendered image as well as the asset catalog. A reversed layer
+// stack still compiles, but the white earbuds cover all four sound ports.
+func checkAppIcon(_ app: URL) throws {
+    let image = NSWorkspace.shared.icon(forFile: app.path)
+    let pixels = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 256, pixelsHigh: 256,
+                                  bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                  isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: pixels)
+    image.draw(in: NSRect(x: 0, y: 0, width: 256, height: 256))
+    func brightness(_ x: Int, _ y: Int) -> CGFloat {
+        pixels.colorAt(x: x, y: y)!.usingColorSpace(.genericGray)!.whiteComponent
+    }
+    // Sample the two openings and adjacent faces on each side at Finder size.
+    for mirror in [false, true] {
+        func x(_ left: Int) -> Int { mirror ? 255 - left : left }
+        let tip = brightness(x(78), 113) - brightness(x(69), 118)
+        let shell = brightness(x(96), 94) - brightness(x(109), 94)
+        print("Earbud port contrast: \(tip), \(shell)")
+        guard tip > 0.2 && shell > 0.2 else { throw LaunchFailure("Earbud ports are obscured") }
+    }
+}
+try checkAppIcon(app)
+
 func hasMenuItem(_ frames: [CGRect]) -> Bool {
     frames.contains { (12...120).contains($0.width) && (16...40).contains($0.height) }
 }

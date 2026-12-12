@@ -33,93 +33,43 @@
   ],
   "groups": [
     {
-      "name": "Stems",
+      "name": "Ports",
       "layers": [
         {
-          "image-name": "01-Stems.svg",
-          "name": "Stems",
-          "glass": true,
+          "image-name": "04-Ports.svg",
+          "name": "Ports",
+          "glass": false,
           "hidden": false,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.80784,0.91765,1.00000,1.00000"
+                "solid": "srgb:0.06667,0.29412,0.74510,1.00000"
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.37647,0.58039,0.81961,1.00000"
+                "solid": "srgb:0.01176,0.06275,0.12941,1.00000"
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "solid": "srgb:0.74510,0.74510,0.74510,1.00000"
+                "solid": "srgb:0.07843,0.07843,0.07843,1.00000"
               }
             }
           ]
         }
       ],
       "lighting": "individual",
-      "specular": "inside",
+      "specular": false,
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.23
-      },
-      "refractivity": {
-        "enabled": true,
-        "strength": 0.08,
-        "depth": 0.14
+        "opacity": 0
       },
       "translucency": {
-        "enabled": true,
-        "value": 0.05
-      }
-    },
-    {
-      "name": "Shells",
-      "layers": [
-        {
-          "image-name": "02-Shells.svg",
-          "name": "Shells",
-          "glass": true,
-          "hidden": false,
-          "fill-specializations": [
-            {
-              "value": {
-                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance": "dark",
-              "value": {
-                "solid": "srgb:0.56471,0.84314,1.00000,1.00000"
-              }
-            },
-            {
-              "appearance": "tinted",
-              "value": {
-                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
-              }
-            }
-          ]
-        }
-      ],
-      "lighting": "individual",
-      "specular": "inside",
-      "shadow": {
-        "kind": "neutral",
-        "opacity": 0.23
-      },
-      "refractivity": {
-        "enabled": true,
-        "strength": 0.18,
-        "depth": 0.17
-      },
-      "translucency": {
-        "enabled": true,
-        "value": 0.09
+        "enabled": false,
+        "value": 0
       }
     },
     {
@@ -133,7 +83,10 @@
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.90196,0.97647,1.00000,1.00000"
+                "linear-gradient": [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:0.72549,0.87059,1.00000,1.00000"
+                ]
               }
             },
             {
@@ -168,39 +121,99 @@
       }
     },
     {
-      "name": "Ports",
+      "name": "Shells",
       "layers": [
         {
-          "image-name": "04-Ports.svg",
-          "name": "Ports",
-          "glass": false,
+          "image-name": "02-Shells.svg",
+          "name": "Shells",
+          "glass": true,
           "hidden": false,
           "fill-specializations": [
             {
               "value": {
-                "solid": "srgb:0.06667,0.29412,0.74510,1.00000"
+                "linear-gradient": [
+                  "srgb:1.00000,1.00000,1.00000,1.00000",
+                  "srgb:0.74902,0.86667,1.00000,1.00000"
+                ]
               }
             },
             {
               "appearance": "dark",
               "value": {
-                "solid": "srgb:0.01176,0.06275,0.12941,1.00000"
+                "solid": "srgb:0.56471,0.84314,1.00000,1.00000"
               }
             },
             {
               "appearance": "tinted",
               "value": {
-                "solid": "srgb:0.07843,0.07843,0.07843,1.00000"
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
               }
             }
           ]
         }
       ],
       "lighting": "individual",
-      "specular": false,
+      "specular": "inside",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0
+        "opacity": 0.23
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.18,
+        "depth": 0.17
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.09
+      }
+    },
+    {
+      "name": "Stems",
+      "layers": [
+        {
+          "image-name": "01-Stems.svg",
+          "name": "Stems",
+          "glass": true,
+          "hidden": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "linear-gradient": [
+                  "srgb:0.59608,0.77647,1.00000,1.00000",
+                  "srgb:0.84706,0.95686,1.00000,1.00000"
+                ]
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.37647,0.58039,0.81961,1.00000"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "srgb:0.74510,0.74510,0.74510,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "lighting": "individual",
+      "specular": "inside",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.23
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.08,
+        "depth": 0.14
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.05
       }
     }
   ],
