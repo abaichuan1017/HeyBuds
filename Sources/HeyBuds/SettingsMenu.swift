@@ -60,3 +60,14 @@ struct SettingsMenu<Value:Hashable>:NSViewRepresentable {
         }
     }
 }
+
+extension AppModel {
+    var modelChoices: [SettingsChoice<String>] {
+        let models = overrideModels
+        let byName = Dictionary(grouping:models,by:\.name)
+        return models.map { model in
+            let duplicate = (byName[model.name]?.count ?? 0) > 1
+            return SettingsChoice(model.id,duplicate ? "\(model.name) · \(model.id)" : model.name)
+        }
+    }
+}

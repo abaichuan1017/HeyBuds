@@ -428,17 +428,29 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     public func saveEQ(_ entry:CustomEQEntry) async throws -> WriteOutcome {
         if let additionalSession { return try await additionalSession.saveEQ(entry) }
         if let brandSession { return try await brandSession.saveEQ(entry) }
-        guard let model, entry.frequencies == model.customEQFrequencies,
-              entry.id != 0 || state.customEQ.count < model.customEQMax else { throw ProtocolError.unsupported }
+        guard let model, entry.frequencies == model.customEQFrequencies else { throw ProtocolError.unsupported }
+        let previous=state.customEQ
+        let previousIDs=Set(previous.map(\.id))
+        guard previousIDs.count == previous.count else { throw ProtocolError.invalidPayload }
         if entry.id == 0 {
-            guard entry.minimum == -6, entry.maximum == 6 else { throw ProtocolError.unsupported }
+            guard previous.count < model.customEQMax,entry.minimum == -6,entry.maximum == 6 else { throw ProtocolError.unsupported }
         } else {
-            guard let existing=state.customEQ.first(where:{$0.id == entry.id}),
+            guard let existing=previous.first(where:{$0.id == entry.id}),
                   existing.minimum == entry.minimum, existing.maximum == entry.maximum else { throw ProtocolError.unsupported }
         }
-        let p=try FeatureCodec.customPayload(entry)
-        return try await write(Command.setCustomEQ,payload:p,read:Command.customEQ) { sample in
-            sample.customEQ.contains { $0.name == entry.name && $0.frequencies == entry.frequencies && $0.gains == entry.gains }
+        let payload=try FeatureCodec.customPayload(entry)
+        return try await write(Command.setCustomEQ,payload:payload,read:Command.customEQ) { sample in
+            let ids=Set(sample.customEQ.map(\.id))
+            guard ids.count == sample.customEQ.count else { return false }
+            var target=entry.id
+            if target == 0 {
+                // Zero requests creation. Only the device can assign the new slot.
+                guard ids.count == previousIDs.count+1, ids.isSuperset(of:previousIDs),
+                      let added=ids.subtracting(previousIDs).first, added != 0 else { return false }
+                target=added
+            }
+            guard let saved=sample.customEQ.first(where:{$0.id == target}) else { return false }
+            return saved.name == entry.name && saved.frequencies == entry.frequencies && saved.gains == entry.gains
         }
     }
     public func canOperateHost(_ operation:FeatureCodec.HostOperation, host:RemoteHost?=nil) -> Bool {

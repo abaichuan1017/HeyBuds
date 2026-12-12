@@ -2,12 +2,12 @@ import Foundation
 import HeyBudsProtocol
 
 struct LowBatteryAlerts {
-    private struct Key:Hashable { let device:String; let slot:BatterySlot }
+    private struct Key:Hashable { let device:String; let slot:BatteryDisplay.Part }
     private var alerted:Set<Key>=[]
     private var identifiers:[Key:String]=[:]
 
-    mutating func notificationID(device:String,slot:BatterySlot,reading:BatteryReading,threshold:Int,now:Date=Date()) -> String? {
-        guard now.timeIntervalSince(reading.updatedAt) < 120 else { return nil }
+    mutating func notificationID(device:String,slot:BatteryDisplay.Part,reading:BatteryReading,threshold:Int,now:Date=Date()) -> String? {
+        guard reading.isCurrent(at:now) else { return nil }
         let key=Key(device:device,slot:slot)
         if reading.charging || reading.percent > threshold+5 {
             alerted.remove(key);return nil

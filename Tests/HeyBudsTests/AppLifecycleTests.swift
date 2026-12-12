@@ -18,6 +18,9 @@ import HeyBudsProtocol
     var active=false
     var lastCommand:UInt16?
     var delayBattery:Latch?
+    var delayNoise:Latch?
+    var noiseWrites=0
+    var noiseMask:UInt8=8
     func open() async throws { active=true }
     func close() { active=false }
     func send(_ bytes:Data) async throws {
@@ -26,12 +29,17 @@ import HeyBudsProtocol
         for frame in codec.feed(bytes) {
             lastCommand=frame.command
             if frame.command == Command.battery,let delayBattery { await delayBattery.wait() }
+            if frame.command == Command.setNoise {
+                noiseWrites += 1
+                if let delayNoise { await delayNoise.wait() }
+            }
             guard active else { throw ProtocolError.disconnected }
             let payload:[UInt8]
             switch frame.command {
             case Command.capabilities:payload=[0]+Array(repeating:255,count:9)
             case Command.product:payload=[0,0x10,0xC4,6]
             case Command.battery:payload=[0,1,1,70]
+            case Command.noise:payload=[0,1,1,noiseMask,0]
             default:payload=[0]
             }
             onEvent?(.data(try OPOFrameCodec.encode(OPOFrame(command:frame.command | 0x8000,sequence:frame.sequence,payload:payload))))
@@ -82,7 +90,7 @@ import HeyBudsProtocol
     }
     func cleanup() {
         app.stop();retry.release()
-        for radio in radios { radio.delayBattery?.release() }
+        for radio in radios { radio.delayBattery?.release(); radio.delayNoise?.release() }
         defaults.removePersistentDomain(forName:suite)
     }
 }
@@ -506,4 +514,71 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(f.app.model?.id == "xiaomi:redmi8pro")
     f.app.candidates=[DeviceCandidate(id:"fixture-a",name:"Redmi Buds legacy",audioConnected:true,classicAddress:nil,family:.xiaomi)]
     #expect(f.app.modelOverrideAllowed == true && f.app.overrideModels.map(\.id) == ["xiaomi:family"])
+}
+
+@Test @MainActor func noiseSelectionFollowsReadbackAndIgnoresDuplicateClicks() async throws {
+    let f=try AppFixture()
+    defer { f.cleanup() }
+    try await f.open()
+    let radio=try #require(f.radios.first)
+    try #require(f.app.state.noise == .off)
+    f.app.selectNoise(.off)
+    #expect(!f.app.operationBusy)
+    let delay=Latch()
+    radio.delayNoise=delay
+    f.app.selectNoise(.deep)
+    f.app.selectNoise(.smart)
+    try await eventually { delay.entered }
+    #expect(radio.noiseWrites == 1 && f.app.pendingNoise == .deep && f.app.state.noise == .off)
+    delay.release()
+    try await eventually { !f.app.operationBusy }
+    #expect(f.app.state.noise == .off && f.app.error != nil && f.app.pendingNoise == nil)
+    radio.delayNoise=nil
+    radio.noiseMask=16
+    f.app.selectNoise(.deep)
+    try await eventually { !f.app.operationBusy }
+    #expect(radio.noiseWrites == 2 && f.app.state.noise == .deep && f.app.error == nil)
+}
+
+@Test @MainActor func unchangedReportsDoNotRedrawMenuOrRepeatConnectionTips() async throws {
+    let f=try AppFixture()
+    defer { f.cleanup() }
+    try await f.open()
+    let radio=try #require(f.radios.first)
+    var updates=0, tips=0
+    f.app.onStatusChange={ updates += 1 }
+    f.app.onDeviceConnected={ _ in tips += 1 }
+    func send(_ payload:[UInt8]) throws {
+        radio.onEvent?(.data(try OPOFrameCodec.encode(OPOFrame(command:0x0204,payload:payload))))
+    }
+    #expect(f.app.batteryDisplay.menuText == "70%")
+    for _ in 0..<10 {
+        try send([1,1,1,70])
+        try send([3,1,1,16,0])
+    }
+    #expect(updates == 0 && tips == 0 && f.app.state.noise == .deep)
+    try send([1,1,2,0])
+    #expect(updates == 1 && tips == 0 && f.app.batteryDisplay.menuText == "70% 0%")
+    f.app.disconnect(audio:false)
+    #expect(f.app.batteryDisplay.menuText.isEmpty && f.app.batteryDisplay.nextExpiry == nil)
+}
+
+@Test @MainActor func modelChoicesOnlyDisambiguateDuplicateNames() throws {
+    let f=try AppFixture()
+    defer { f.cleanup() }
+    let choices=f.app.modelChoices
+    #expect(choices.map(\.value) == f.app.overrideModels.map(\.id))
+    #expect(Set(choices.map(\.title)).count == choices.count)
+    #expect(choices.first { $0.value == "060414" }?.title == "OnePlus Buds · 060414")
+    #expect(choices.first { $0.value == "06C410" }?.title == "OPPO Enco Air5 Pro")
+}
+
+@Test @MainActor func selectingTheSameModelPreservesTheControlSession() async throws {
+    let f=try AppFixture()
+    defer { f.cleanup() }
+    f.app.overrideID="06C410"
+    try await f.open()
+    let session=f.app.sessionID
+    f.app.overrideID="06C410"
+    #expect(f.app.ready && f.app.sessionID == session && f.radios.count == 1)
 }

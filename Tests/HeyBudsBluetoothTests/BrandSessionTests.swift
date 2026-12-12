@@ -313,6 +313,16 @@ private func huaweiHostFrame(count:UInt8,index:UInt8,device:UInt8,preferred:Bool
         catch { #expect(error as? ProtocolError == .invalidPayload) }
         #expect(s.state.customEQ == [entry])
     }
+    var renamed=entry
+    let fullName=String(repeating:"声",count:8)
+    renamed.name=fullName+"A"
+    let before=radio.commands.count
+    await #expect(throws:ProtocolError.unsupported) { try await s.saveEQ(renamed) }
+    #expect(radio.commands.count == before)
+    renamed.name=fullName
+    custom=Array(row.prefix(12))+Array(fullName.utf8)
+    #expect(try await s.saveEQ(renamed) == .confirmed)
+
     custom=[];await s.refresh()
     #expect(s.state.customEQ.isEmpty)
 }

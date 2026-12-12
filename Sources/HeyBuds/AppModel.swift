@@ -21,7 +21,13 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     var error:String?
     var notice:String?
     var noiseControlHint:String?
-    var operationBusy=false
+    enum Operation: Equatable { case write, refresh, noise(NoiseMode) }
+    private(set) var operation: Operation?
+    var operationBusy: Bool { operation != nil }
+    var pendingNoise: NoiseMode? {
+        if case .noise(let target) = operation { return target }
+        return nil
+    }
     let updater=NativeUpdater()
     var revision=0
     var onStatusChange:(() -> Void)?
@@ -35,7 +41,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         didSet { defaults.set(connectionTips,forKey:"connectionTips"); onStatusChange?() }
     }
     var language:String {
-        didSet { defaults.set(language,forKey:"language"); revision += 1; onStatusChange?() }
+        didSet { defaults.set(language,forKey:"language"); revision += 1; updateBatteries(); onStatusChange?() }
     }
     var menuBattery:Bool {
         didSet { defaults.set(menuBattery,forKey:"menuBattery"); onStatusChange?() }
@@ -44,16 +50,24 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         didSet { defaults.set(autoReconnect,forKey:"autoReconnect") }
     }
     var notifyLow:Bool {
-        didSet { defaults.set(notifyLow,forKey:"notifyLow") }
+        didSet {
+            defaults.set(notifyLow,forKey:"notifyLow")
+            if notifyLow && !oldValue { maybeNotify(batteryDisplay) }
+        }
     }
     var lowThreshold:Int {
-        didSet { defaults.set(lowThreshold,forKey:"lowThreshold") }
+        didSet {
+            defaults.set(lowThreshold,forKey:"lowThreshold")
+            if oldValue != lowThreshold { maybeNotify(batteryDisplay) }
+        }
     }
     var appearance:String {
         didSet { defaults.set(appearance,forKey:"appearance") }
     }
     var launchAtLogin=false
     @ObservationIgnored private(set) var session:DeviceSession?
+    @ObservationIgnored private var batteryExpiryTask: Task<Void,Never>?
+    private(set) var batteryDisplay = BatteryDisplay(model:nil)
     @ObservationIgnored private var connectTask:Task<Void,Never>?
     @ObservationIgnored private var operationTask:Task<Void,Never>?
     @ObservationIgnored private var startupTask:Task<Void,Never>?
@@ -97,6 +111,9 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     }
     var ready:Bool { phase == "ready" && session?.ready == true }
     var connecting:Bool { phase == "connecting" }
+    var showsBattery: Bool {
+        !ready || session?.canQuery(Command.battery) == true || batteryDisplay.items.contains { $0.reading != nil }
+    }
     // The header and connection card use the macOS Bluetooth name, which may be
     // a personal nickname. The protocol model name belongs in Device info.
     var title:String { candidate?.name ?? "HeyBuds" }
@@ -152,7 +169,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             return catalog.validOverride(stored,family:family)
         }
         set {
-            guard let selectedID else { return }
+            guard let selectedID, storedOverrideID != newValue else { return }
             guard connectionFamily != .xiaomi || modelOverrideAllowed != false || newValue == nil else { return }
             guard newValue == nil || catalog.validOverride(newValue,family:connectionFamily) != nil else {
                 error=L("请选择同一协议家族的型号。","Choose a model from the same protocol family.");return
@@ -227,7 +244,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             let devices=await services.discover(catalog)
             guard !Task.isCancelled, let self else { return false }
             self.scanTask=nil
-            self.candidates=devices
+            if self.candidates != devices { self.candidates=devices }
             self.services.monitor?.watch(devices)
             if !self.ready, !self.connecting {
                 let connected=self.knownConnectedDevices
@@ -257,7 +274,10 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     }
     func select(_ id:String) {
         guard id != selectedID else { return }
-        disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0; connect()
+        disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0
+        error=nil
+        if candidate?.systemAudioOnly == true { onStatusChange?() }
+        else { connect() }
     }
     func connect() {
         guard !connecting, !sleeping else { return }
@@ -285,21 +305,35 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                     let s=try self.services.makeSession(candidate,family,kind,override,self.catalog)
                     self.session=s
                     s.interactive=self.interactive
+                    var previousModel = s.model?.id
                     s.onChange = { [weak self,weak s] in
-                        guard let self, self.session === s else { return }
-                        self.revision += 1; self.maybeNotify(); self.updateConnectionPresence()
+                        guard let self, let s, self.session === s else { return }
+                        self.revision += 1
+                        if self.noiseControlHint != nil, s.state.placement.values.contains(where:{
+                            $0 == 3 || ($0 == 7 && s.model?.isT500 != true)
+                        }) { self.noiseControlHint=nil }
+                        // Only recompute device presence if the resolved model changes.
+                        let changed = self.updateBatteries()
+                        if previousModel != s.model?.id {
+                            previousModel = s.model?.id
+                            self.updateConnectionPresence()
+                        } else if changed { self.onStatusChange?() }
                     }
                     s.onClose = { [weak self,weak s] reason in
                         guard let self, self.session === s else { return }
                         self.invalidateOperation();self.sessionID=UUID()
-                        self.phase="idle"; self.error=reason; self.revision += 1; self.onStatusChange?()
+                        self.phase="idle"; self.error=reason; self.revision += 1
+                        self.updateBatteries()
+                        self.onStatusChange?()
                         // The connection loop owns fallback while open() is in progress.
                         if self.connectTask == nil { self.scheduleReconnect() }
                     }
                     s.onDiagnostic = { [weak self] line in self?.recordDiagnostic(line) }
                     try await s.open()
                     guard !Task.isCancelled, self.connectionToken == token else { s.close(); return }
-                    self.cancelRetry();self.phase="ready"; self.retry=0; self.revision += 1; self.onStatusChange?()
+                    self.cancelRetry();self.phase="ready"; self.retry=0; self.revision += 1
+                    self.updateBatteries()
+                    self.updateConnectionPresence()
                     await s.initialize()
                     if self.connectionToken == token,!self.ready { self.scheduleReconnect() }
                     return
@@ -339,13 +373,15 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         }
     }
     private func invalidateOperation() {
-        operationToken=UUID();operationTask?.cancel();operationTask=nil;operationBusy=false
+        operationToken=UUID();operationTask?.cancel();operationTask=nil;operation=nil
     }
     func disconnect(audio:Bool=true) {
         manualDisconnect=true;cancelRetry();connectTask?.cancel();connectTask=nil
         connectionToken=UUID()
         invalidateOperation();sessionID=UUID()
-        session?.close(); session=nil; phase="idle"; revision += 1; notice=nil; noiseControlHint=nil; onStatusChange?()
+        session?.close(); session=nil; phase="idle"; revision += 1; notice=nil; noiseControlHint=nil
+        updateBatteries()
+        onStatusChange?()
         if audio, let address=candidate?.classicAddress {
             audioCloseTask=Task { [services] in await services.closeAudio(address) }
         }
@@ -383,19 +419,29 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         stopObservingOutputs?(); stopObservingOutputs=nil
         disconnect(audio:false)
     }
-    func perform(noiseControl:Bool=false,_ operation:@escaping (DeviceSession) async throws -> WriteOutcome) {
+    func selectNoise(_ mode: NoiseMode) {
+        guard mode != state.noise, model?.noiseOptions.contains(where:{ $0.mode == mode }) == true else { return }
+        run(.noise(mode)) { try await $0.setNoise(mode) }
+    }
+    func performRefresh() {
+        run(.refresh) { session in await session.refresh(); return nil }
+    }
+    func perform(_ action:@escaping (DeviceSession) async throws -> WriteOutcome) {
+        run(.write) { try await action($0) }
+    }
+    private func run(_ kind: Operation, _ action:@escaping (DeviceSession) async throws -> WriteOutcome?) {
         guard !operationBusy, ready, let session else { return }
         let token=UUID();operationToken=token
-        operationBusy=true; error=nil; notice=nil; noiseControlHint=nil
+        operation=kind; error=nil; notice=nil; noiseControlHint=nil
         operationTask=Task { [weak self,weak session] in
             guard let self else { return }
-            defer { if self.operationToken == token { self.operationBusy=false;self.operationTask=nil } }
+            defer { if self.operationToken == token { self.operation=nil;self.operationTask=nil } }
             guard let session,!Task.isCancelled,self.operationToken == token,self.session === session else { return }
             do {
-                let result=try await operation(session)
+                guard let result=try await action(session) else { return }
                 guard self.session === session,self.operationToken == token,!Task.isCancelled else { return }
                 let feedback=result == .confirmed ? L("已从耳机确认","Confirmed by earbuds") : L("请求已发送，设备未提供状态回读","Request sent; device provides no readback")
-                if noiseControl {
+                if case .noise = kind {
                     // The confirmed selection already conveys success. Keep any ACK-only
                     // feedback in the reserved noise caption instead of resizing the footer.
                     self.noiseControlHint=result == .confirmed ? nil : feedback
@@ -403,7 +449,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             } catch is CancellationError { }
             catch {
                 guard self.session === session,self.operationToken == token,!Task.isCancelled else { return }
-                if noiseControl, let hint=self.noiseWearHint(for:error) {
+                if case .noise = kind, let hint=self.noiseWearHint(for:error) {
                     self.noiseControlHint=hint
                 } else {
                     self.error=L("操作未确认：","Operation unconfirmed: ")+error.localizedDescription
@@ -421,16 +467,6 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
               [UInt8(1),4,5].contains(left), [UInt8(1),4,5].contains(right) else { return nil }
         return L("请佩戴耳机后使用降噪或通透。","Wear your earbuds to use noise cancellation or transparency.")
     }
-    func performRefresh() {
-        guard let session, ready, !operationBusy else { return }
-        let token=UUID();operationToken=token;operationBusy=true
-        operationTask=Task { [weak self] in
-            guard let self else { return }
-            defer { if self.operationToken == token { self.operationBusy=false;self.operationTask=nil } }
-            guard !Task.isCancelled,self.operationToken == token,self.session === session else { return }
-            await session.refresh()
-        }
-    }
     func canWrite(_ command:UInt16, reading:UInt16?=nil) -> Bool { !operationBusy && session?.canWrite(command,reading:reading) == true }
     func setNotifications(_ enabled:Bool) {
         if !enabled { notifyLow=false; return }
@@ -441,14 +477,35 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             }
         }
     }
-    private func maybeNotify() {
+    // Recheck the earliest expiration without polling or asking the device for data.
+    @discardableResult private func updateBatteries() -> Bool {
+        let display = BatteryDisplay(model:model,state:ready ? state : DeviceState())
+        let previous = batteryDisplay
+        guard display != previous else { return false }
+        batteryDisplay = display
+        if display.nextExpiry != previous.nextExpiry {
+            batteryExpiryTask?.cancel()
+            batteryExpiryTask = nil
+            if let next = display.nextExpiry {
+                batteryExpiryTask = Task { [weak self] in
+                    do { try await Task.sleep(for:.seconds(max(0,next.timeIntervalSinceNow))) }
+                    catch { return }
+                    guard !Task.isCancelled, let self else { return }
+                    if self.updateBatteries() { self.onStatusChange?() }
+                }
+            }
+        }
+        maybeNotify(display)
+        return display.menuText != previous.menuText || display.hasEarbudReading != previous.hasEarbudReading
+    }
+    private func maybeNotify(_ display: BatteryDisplay) {
         guard ready,notifyLow,let device=selectedID else { return }
-        for (slot,value) in state.batteries {
-            guard let identifier=lowAlerts.notificationID(device:device,slot:slot,reading:value,threshold:lowThreshold) else { continue }
+        for item in display.items {
+            guard let reading = item.reading,
+                  let identifier = lowAlerts.notificationID(device:device,slot:item.id,reading:reading,threshold:lowThreshold) else { continue }
             let content=UNMutableNotificationContent()
             content.title="HeyBuds"
-            let part=model?.singleBattery == true ? L("耳机","Headphones") : slot == .left ? L("左耳","Left earbud") : slot == .right ? L("右耳","Right earbud") : L("充电盒","Case")
-            content.body="\(part) · \(value.percent)%"; content.sound = .default
+            content.body="\(item.id.name) · \(reading.percent)%"; content.sound = .default
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:identifier,content:content,trigger:nil))
         }
     }

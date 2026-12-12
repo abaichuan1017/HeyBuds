@@ -349,7 +349,11 @@ import HeyBudsProtocol
         return try await confirmedWrite(command:command,payload:(family == .huawei ? [1,1] : [])+[enabled ? 1 : 0],read:Command.switches) { $0.switches[feature.switchID] == enabled }
     }
     func saveEQ(_ entry:CustomEQEntry) async throws -> WriteOutcome {
-        guard family == .huawei,canWrite(Command.setCustomEQ,reading:Command.customEQ),entry.frequencies == model.customEQFrequencies,entry.gains.count == 10,entry.gains.allSatisfy({(-60...60).contains($0)}),FeatureCodec.validEQName(entry.name),entry.name.utf8.count <= 32 else { throw ProtocolError.unsupported }
+        // A 36-byte readback row reserves its last 24 bytes for the UTF-8 name.
+        guard family == .huawei,canWrite(Command.setCustomEQ,reading:Command.customEQ),
+              entry.frequencies == model.customEQFrequencies,entry.gains.count == 10,
+              entry.gains.allSatisfy({(-60...60).contains($0)}),
+              FeatureCodec.validEQName(entry.name),entry.name.utf8.count <= 24 else { throw ProtocolError.unsupported }
         let id:UInt8
         if entry.id == 0 { guard let free=(UInt8(0x64)...0x66).first(where:{id in !state.customEQ.contains(where:{$0.id == id})}) else { throw ProtocolError.unsupported };id=free }
         else { guard (0x64...0x66).contains(entry.id) else { throw ProtocolError.unsupported };id=entry.id }

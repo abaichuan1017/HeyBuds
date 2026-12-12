@@ -57,3 +57,18 @@ func reducedTransparencyKeepsSelectedNoiseModeOpaque() throws {
     #expect(center.greenComponent > center.redComponent + 0.1)
     #expect((bitmap.colorAt(x:0,y:0)?.alphaComponent ?? 1) < 0.01)
 }
+
+@Test func navigationReturnsToTheActualParentAndResetsOnDeviceChange() {
+    var navigation=PanelNavigation()
+    navigation.open(.advanced)
+    navigation.open(.settings)
+    navigation.open(.device)
+    #expect(navigation.page == .device && !navigation.goingBack)
+    navigation.back()
+    #expect(navigation.page == .settings && navigation.goingBack)
+    navigation.back()
+    #expect(navigation.page == .advanced && navigation.goingBack)
+    navigation.open(.home)
+    navigation.back()
+    #expect(navigation.page == .home)
+}

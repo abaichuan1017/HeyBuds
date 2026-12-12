@@ -193,10 +193,7 @@ import HeyBudsBluetooth
             explicitAccess:explicitAccess || popover.isShown || connectionToast.isShown)
         if statusItem.isVisible != visible { statusItem.isVisible=visible }
         guard let button=statusItem.button else { return }
-        var battery=""
-        if model.menuBattery, model.ready {
-            battery=(model.state.batteries.sorted(by:{$0.key.rawValue < $1.key.rawValue}).map { $0.value } + model.state.unassignedBatteries.sorted(by:{$0.key < $1.key}).map { $0.value }).map { "\($0.percent)%" }.joined(separator:" ")
-        }
+        let battery = model.menuBattery && model.ready ? model.batteryDisplay.menuText : ""
         configureStatusButton(button,connected:hasConnection,battery:battery)
         button.toolTip="HeyBuds · \(model.status)"
         button.setAccessibilityLabel("HeyBuds · \(model.status)")

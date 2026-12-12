@@ -38,6 +38,44 @@ import HeyBudsProtocol
     catch { #expect(error as? ProtocolError == .invalidPayload) }
 }
 
+@Test @MainActor func oppoCustomEQConfirmsOnlyTheEditedOrNewlyAssignedSlot() async throws {
+    let radio=MockTransport()
+    let session=DeviceSession(transport:radio,name:"OPPO Enco Air5 Pro",catalog:try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    let frequencies=try #require(session.model?.customEQFrequencies)
+    let requested=CustomEQEntry(name:"Mix",frequencies:frequencies,gains:Array(repeating:2,count:frequencies.count))
+    func row(_ id:UInt8,gain:UInt8=2,selected:UInt8=0) -> [UInt8] {
+        var bytes:[UInt8]=[selected,0xFA,6,id,3,77,105,120,UInt8(frequencies.count)]
+        for hz in frequencies { bytes += [UInt8(truncatingIfNeeded:hz),UInt8(hz>>8),gain] }
+        return bytes
+    }
+    var response:[UInt8]=[0,2]+row(4,gain:1)+row(8)
+    radio.handler={ $0.command == Command.customEQ ? response : [0] }
+    _ = try await session.query(Command.customEQ)
+
+    // Slot 8 already matches. It cannot confirm an edit to slot 4 or a new preset.
+    var edit=requested
+    edit.id=4
+    await #expect(throws:ProtocolError.readbackMismatch) { try await session.saveEQ(edit) }
+    await #expect(throws:ProtocolError.readbackMismatch) { try await session.saveEQ(requested) }
+    response=[0,2]+row(8)+row(4,selected:1)
+    #expect(try await session.saveEQ(edit) == .confirmed)
+
+    let previous=response
+    for invalid in [row(0),row(8),row(12,gain:1)] {
+        response=[0,3]+row(4)+row(8)+invalid
+        await #expect(throws:ProtocolError.readbackMismatch) { try await session.saveEQ(requested) }
+        response=previous
+        _ = try await session.query(Command.customEQ)
+    }
+    let before=radio.commands.count
+    response=[0,3]+row(12)+row(8)+row(4,selected:1)
+    #expect(try await session.saveEQ(requested) == .confirmed)
+    #expect(radio.commands.dropFirst(before).map(\.command) == [Command.setCustomEQ,Command.customEQ])
+    #expect(session.state.customEQ.map(\.id) == [12,8,4])
+}
+
 @Test @MainActor func t500ConfirmationRequiresReportAfterWrite() async throws {
     let radio=MockTransport(),s=DeviceSession(transport:radio,name:"T500",catalog:try ModelCatalog(),overrideID:"066452",family:.oppo)
     defer { s.close() };try await s.open()

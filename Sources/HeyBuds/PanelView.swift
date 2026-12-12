@@ -5,7 +5,24 @@ import HeyBudsBluetooth
 
 typealias ViewState<Value> = SwiftUI.State<Value>
 
-private enum Page: Hashable { case home,hosts,device,advanced,settings }
+struct PanelNavigation {
+    enum Page: Hashable { case home,hosts,device,advanced,settings }
+    private var path: [Page] = []
+    var page: Page { path.last ?? .home }
+    private(set) var goingBack = false
+
+    mutating func open(_ destination: Page) {
+        guard destination != page else { return }
+        goingBack = destination == .home
+        if goingBack { path.removeAll() }
+        else { path.append(destination) }
+    }
+    mutating func back() {
+        goingBack = true
+        _ = path.popLast()
+    }
+}
+
 private struct Card: ViewModifier {
     var verticalPadding:CGFloat=12
     func body(content:Content) -> some View {
@@ -27,12 +44,14 @@ struct PanelView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     // A type alias selects the native State property wrapper rather than SDK 27 macros.
-    @ViewState<Page> private var page = .home
+    @ViewState private var navigation = PanelNavigation()
+    private var page: PanelNavigation.Page { navigation.page }
     @ViewState<CGFloat> private var contentHeight=300
     @ViewState<EQEditingContext?> private var editEQ:EQEditingContext? = nil
-    @ViewState<Bool> private var findConfirmation=false
+    @ViewState private var findSession:UUID?
     private var maxHeight:CGFloat { max(280,(NSScreen.main?.visibleFrame.height ?? 800)-100) }
     var body:some View {
+        let offset: CGFloat = reduceMotion ? 0 : (navigation.goingBack ? -8 : 8)
         ScrollView {
             VStack(alignment:.leading,spacing:14) {
                 if page == .home { header; home }
@@ -55,28 +74,36 @@ struct PanelView: View {
                 }
             }
         }
-        .scrollIndicators(.never)
+        .id(page)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollIndicators(.automatic)
         .frame(width:360,height:min(contentHeight,maxHeight))
+        // Move only the incoming content. Fading native switches during insertion makes them flash.
+        .keyframeAnimator(initialValue:CGFloat.zero,trigger:reduceMotion ? .home : page) { content, x in
+            content.offset(x:x)
+        } keyframes: { _ in
+            MoveKeyframe(offset)
+            CubicKeyframe(0.0,duration:0.18)
+        }
         .background(reduceTransparency ? Color(nsColor:.windowBackgroundColor) : Color.clear)
         .preferredColorScheme(app.appearance == "dark" ? .dark : app.appearance == "light" ? .light : nil)
-        // Keep page replacement immediate to avoid flashing newly inserted switches.
-        .animation(reduceMotion ? nil : .smooth(duration:0.25),value:app.ready)
         .sheet(item:$editEQ) { context in EQEditor(app:app,context:context) { if editEQ?.id == context.id { editEQ=nil } } }
-        .alert(L("查找耳机","Find earbuds"),isPresented:$findConfirmation) {
-            Button(L("开始响铃","Start ringing")) { app.perform { try await $0.find(true) } }
+        .alert(L("查找耳机","Find earbuds"),isPresented:Binding(
+            get:{ findSession != nil },set:{ if !$0 { findSession=nil } }),presenting:findSession) { sessionID in
+            Button(L("开始响铃","Start ringing")) {
+                guard app.sessionID == sessionID, canFind else { return }
+                app.perform { try await $0.find(true) }
+            }
             Button(L("取消","Cancel"),role:.cancel) { }
-        } message: { Text(L("请先摘下耳机。可随时点“停止响铃”结束。","Remove the earbuds first. Use Stop ringing to end the sound.")) }
+        } message: { _ in Text(L("请先摘下耳机。可随时点“停止响铃”结束。","Remove the earbuds first. Use Stop ringing to end the sound.")) }
         .font(.system(size:13))
-        .onChange(of:app.selectedID) { _,_ in page = .home;editEQ=nil }
-        .onChange(of:app.sessionID) { _,_ in editEQ=nil }
-        .onChange(of:app.state.placement) { _,placement in
-            let worn:[UInt8]=app.model?.isT500 == true ? [3] : [3,7]
-            if placement.values.contains(where:{worn.contains($0)}) { app.noiseControlHint=nil }
-        }
+        .onChange(of:app.selectedID) { _,_ in navigation.open(.home);editEQ=nil;findSession=nil }
+        .onChange(of:app.sessionID) { _,_ in editEQ=nil;findSession=nil }
     }
     private var header:some View {
         HStack(spacing:10) {
-            Image(systemName:EarbudIcon.pair).font(.system(size:24)).foregroundStyle(.primary)
+            Image(systemName:app.model?.singleBattery == true || app.candidate?.systemAudioOnly == true ? "headphones" : EarbudIcon.pair)
+                .font(.system(size:24)).foregroundStyle(.primary).accessibilityHidden(true)
                 .frame(width:36,height:40)
             DeviceMenu(title:app.candidate == nil ? L("未连接","Not connected") : app.title) {
                 ForEach(app.candidates) { candidate in
@@ -93,7 +120,10 @@ struct PanelView: View {
             .help(L("选择已配对的耳机","Select paired earbuds"))
             Spacer(minLength:0)
             ZStack {
-                if app.connecting || app.operationBusy { ProgressView().controlSize(.small) }
+                if app.connecting || app.operation == .write {
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel(app.connecting ? app.status : L("正在更新","Updating"))
+                }
             }.frame(width:16,height:16)
             bluetoothButton
         }
@@ -103,11 +133,11 @@ struct PanelView: View {
         let state = connected ? L("蓝牙已连接","Bluetooth connected") : L("蓝牙未连接","Bluetooth disconnected")
         let action: () -> Void
         let actionLabel: String
-        if app.candidate?.systemAudioOnly == true {
+        if app.candidate == nil || app.candidate?.systemAudioOnly == true {
             action = app.bluetoothSettings
             actionLabel = L("打开系统蓝牙设置","Open Bluetooth Settings")
         } else if app.ready || app.connecting {
-            action = { app.disconnect() }
+            action = { app.disconnect(audio:!app.connecting) }
             actionLabel = app.connecting ? L("取消连接","Cancel connection") : L("断开耳机","Disconnect earbuds")
         } else {
             action = app.connect
@@ -125,33 +155,33 @@ struct PanelView: View {
             if let device=app.candidate, device.audioConnected, app.usesSystemAudioControls(device) {
                 OutputVolumeView(route:device.audioRoute,service:app.volume).card()
             }
-            HStack(alignment:.top,spacing:8) {
-                if app.model?.unassignedEarbudBatteries == true {
-                    ForEach([UInt8(1),2],id:\.self) { id in
-                        BatteryCell(title:L("耳机电量 ","Earbud battery ")+String(id),symbol:"earbuds",reading:app.state.unassignedBatteries[id],placement:nil,t500:false)
-                    }
-                    BatteryCell(title:L("充电盒","Case"),symbol:EarbudIcon.enclosure,reading:app.state.batteries[.enclosure],placement:nil,t500:false)
-                } else {
-                BatteryCell(title:app.model?.singleBattery == true ? L("耳机","Headphones") : L("左耳","Left"),symbol:app.model?.singleBattery == true ? "headphones" : "airpods.pro.left",sideLabel:app.model?.singleBattery == true ? nil : "L",reading:app.state.batteries[.left],placement:app.state.placement[.left],t500:app.model?.isT500 == true)
-                if app.model?.singleBattery != true {
-                BatteryCell(title:L("右耳","Right"),symbol:"airpods.pro.right",sideLabel:"R",reading:app.state.batteries[.right],placement:app.state.placement[.right],t500:app.model?.isT500 == true)
-                BatteryCell(title:L("充电盒","Case"),symbol:EarbudIcon.enclosure,reading:app.state.batteries[.enclosure],placement:nil,t500:false)
-                }
-                }
-            }.padding(.vertical,6)
+            if app.showsBattery {
+                BatteryRow(display:app.batteryDisplay,threshold:app.lowThreshold).padding(.vertical,6)
+            }
             if app.model?.noiseOptions.isEmpty == false { noiseCard }
             if app.session?.canQuery(Command.hosts) == true || app.features.contains(where:{$0.key == "dual"}) {
-                navRow(L("多设备连接","Connected devices"),symbol:"laptopcomputer.and.iphone",target:.hosts).card()
+                navRow(L("多设备连接","Connected devices"),symbol:"laptopcomputer.and.iphone",target:.hosts)
             }
-            navRow(L("高级功能","Advanced features"),symbol:"slider.horizontal.3",target:.advanced).card()
+            navRow(L("高级功能","Advanced features"),symbol:"slider.horizontal.3",target:.advanced)
         } else {
-            VStack(alignment:.leading,spacing:12) {
-                Text(L("你的耳机，随手可控。","Your earbuds, a click away."))
-                    .font(.system(size:18,weight:.semibold))
-                HStack {
-                    Button(L("蓝牙设置","Bluetooth Settings")) { app.bluetoothSettings() }
-                    Spacer()
-                    Button(L("连接","Connect")) { app.connect() }.buttonStyle(.glassProminent).disabled(app.connecting || app.candidates.isEmpty)
+            VStack(alignment:.leading,spacing:10) {
+                if app.candidate == nil {
+                    Text(L("请先在蓝牙设置中配对耳机。","Pair your headphones in Bluetooth Settings."))
+                        .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+                    Button(L("打开蓝牙设置…","Open Bluetooth Settings…"),action:app.bluetoothSettings)
+                        .buttonStyle(.glassProminent)
+                } else {
+                    Text(app.status).font(.system(size:14,weight:.semibold))
+                    HStack {
+                        Button(L("蓝牙设置…","Bluetooth Settings…"),action:app.bluetoothSettings)
+                        Spacer()
+                        if app.connecting {
+                            Button(L("取消","Cancel")) { app.disconnect(audio:false) }.buttonStyle(.glass)
+                        } else {
+                            Button(app.bluetoothConnected ? L("连接控制通道","Enable controls") : L("连接","Connect"),
+                                   action:app.connect).buttonStyle(.glassProminent)
+                        }
+                    }
                 }
             }.card()
         }
@@ -207,57 +237,17 @@ struct PanelView: View {
         }
     }
     private var noiseModeButtons:some View {
-        let options=app.model?.noiseOptions ?? []
-        let hasStrengths=options.filter { $0.mode.group == .anc }.count > 1
-        let groups:[NoiseMode]=[.off,.anc,.transparency,.adaptive].filter { group in options.contains { $0.mode.group == group } }
-        return GlassEffectContainer(spacing:8) {
-            HStack(spacing:0) {
-                ForEach(groups,id:\.self) { group in
-                    let active=app.state.noise?.group == group
-                    Button {
-                        let target=options.first(where:{$0.mode == app.state.noise && $0.mode.group == group})?.mode
-                            ?? options.first(where:{$0.mode == .smart && group == .anc})?.mode
-                            ?? options.first(where:{$0.mode.group == group})!.mode
-                        app.perform(noiseControl:true) { try await $0.setNoise(target) }
-                    } label: {
-                        VStack(spacing:8) {
-                            Image(systemName:noiseSymbol(group)).font(.system(size:22))
-                                .foregroundStyle(active ? Color.white : Color.primary)
-                                .frame(width:54,height:54)
-                                .modifier(ListeningSurface(selected:active,shape:Circle()))
-                                .animation(reduceMotion ? nil : .easeOut(duration:0.18),value:active)
-                            Text(noiseLabel(group)).font(.system(size:11,weight:active ? .medium : .regular))
-                                .foregroundStyle(active ? .primary : .secondary)
-                                .lineLimit(1).minimumScaleFactor(0.8).frame(height:16)
-                                .opacity(group == .anc && active && hasStrengths ? 0 : 1)
-                        }.frame(maxWidth:.infinity).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .disabled(!app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise))
-                        .help(group == .off ? L("关闭降噪与通透，音频保持正常播放。","Turns off noise cancellation and transparency. Audio continues playing.") : noiseLabel(group))
-                        .accessibilityLabel(group == .off ? L("关闭降噪","Noise control off") : noiseLabel(group))
-                        .accessibilityAddTraits(active ? .isSelected : [])
-                        .overlay(alignment:.bottom) {
-                            if group == .anc { noiseStrengthMenu }
-                        }
-                }
-            }
-        }
-    }
-    private var noiseStrengthMenu:some View {
-        let levels=(app.model?.noiseOptions ?? []).filter { $0.mode.group == .anc }
-        let visible=app.state.noise?.group == .anc && levels.count > 1
-        return NoiseStrengthMenu(options:levels,selection:app.state.noise,
-            enabled:visible && app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise)) { mode in
-                app.perform(noiseControl:true) { try await $0.setNoise(mode) }
-            }.frame(maxWidth:.infinity).frame(height:16)
-            .opacity(visible ? 1 : 0).allowsHitTesting(visible).accessibilityHidden(!visible)
-            .disabled(!visible || !app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise))
-            .accessibilityLabel(L("降噪强度","ANC strength"))
-            .accessibilityValue(noiseLabel(app.state.noise ?? .smart))
+        NoiseControls(options:app.model?.noiseOptions ?? [],selection:app.state.noise,pending:app.pendingNoise,
+                      enabled:app.canWrite(Command.setNoise,reading:app.model?.isT500 == true ? nil : Command.noise),
+                      select:app.selectNoise)
     }
     private var footerHintText:String? {
         if page == .home {
             if let hint=app.noiseControlHint { return hint }
+            if let target=app.pendingNoise {
+                let label=noiseLabel(target) + (target.group == .anc && target != .anc ? L("降噪"," ANC") : "")
+                return L("正在切换至","Switching to ") + label + "…"
+            }
             if app.ready, app.model?.noiseOptions.isEmpty == false, app.state.noise == nil {
                 return L("等待耳机报告当前模式","Waiting for the current mode")
             }
@@ -273,7 +263,7 @@ struct PanelView: View {
                 Menu {
                     ForEach(app.presets) { p in eqChoice(p.id,name:app.language == "en" ? p.english : p.chinese) }
                     if !app.presets.isEmpty, !app.state.customEQ.isEmpty { Divider() }
-                    ForEach(app.state.customEQ) { p in eqChoice(p.id,name:p.name) }
+                    ForEach(app.state.customEQ) { p in eqChoice(p.id,name:EQEditingContext.displayName(p,family:app.model?.family)) }
                 } label: {
                     HStack(spacing:6) {
                         Text(selectedEQName).lineLimit(1).truncationMode(.tail)
@@ -290,12 +280,15 @@ struct PanelView: View {
     private var selectedEQName:String {
         guard let id=app.state.eq else { return L("未知","Unknown") }
         if let preset=app.presets.first(where:{$0.id == id}) { return app.language == "en" ? preset.english : preset.chinese }
-        if let preset=app.state.customEQ.first(where:{$0.id == id}) { return preset.name }
+        if let preset=app.state.customEQ.first(where:{$0.id == id}) { return EQEditingContext.displayName(preset,family:app.model?.family) }
         if app.model?.family == .google && id == 255 { return L("自定义","Custom") }
         return L("预设 ","Preset ")+String(id)
     }
     private func eqChoice(_ id:UInt8,name:String) -> some View {
-        Button { app.perform { try await $0.setEQ(id) } } label: {
+        Button {
+            guard app.state.eq != id || (app.model?.gameBlocksEQ == true && (app.state.gameSound ?? 0) > 0) else { return }
+            app.perform { try await $0.setEQ(id) }
+        } label: {
             if app.state.eq == id { Label(name,systemImage:"checkmark") }
             else { Text(name) }
         }
@@ -304,7 +297,10 @@ struct PanelView: View {
         VStack(alignment:.leading,spacing:9) {
             Text(L("空间音频","Spatial audio")).fontWeight(.semibold)
             ForEach(app.model?.spatialModes ?? [],id:\.self) { mode in
-                Button { app.perform { try await $0.setSpatial(mode) } } label: {
+                Button {
+                    guard app.state.spatial != mode || (mode > 0 && app.model?.gameBlocksSpatial == true && (app.state.gameSound ?? 0) > 0) else { return }
+                    app.perform { try await $0.setSpatial(mode) }
+                } label: {
                     HStack(spacing:10) {
                         Image(systemName:mode == 0 ? "headphones" : mode == 1 ? "hifispeaker.2" : "person.fill.viewfinder")
                             .frame(width:22)
@@ -316,7 +312,7 @@ struct PanelView: View {
         }.padding(.vertical,6)
     }
     private var navigationHeader:some View {
-        PanelNavigationHeader(title:pageTitle) { page = page == .device ? .settings : .home }
+        PanelNavigationHeader(title:pageTitle) { navigation.back() }
     }
     private var pageTitle:String {
         switch page {
@@ -372,24 +368,26 @@ struct PanelView: View {
             VStack(alignment:.leading,spacing:8) {
                 ForEach(app.state.customEQ) { entry in
                     HStack {
-                        Text(entry.name); Spacer()
-                        Button(L("编辑","Edit")) { editEQ=EQEditingContext(app:app,entry:entry) }
+                        Text(EQEditingContext.displayName(entry,family:app.model?.family)).lineLimit(1); Spacer()
+                        Button(L("编辑","Edit")) { editEQ=EQEditingContext(app:app,entry:entry) }.disabled(app.operationBusy)
                     }
                 }
-                Button {
-                    guard let model=app.model else { return }
-                    editEQ=EQEditingContext(app:app,entry:CustomEQEntry(name:"HeyBuds",minimum:model.customEQMinimum,maximum:model.customEQMaximum,frequencies:model.customEQFrequencies,gains:Array(repeating:0,count:model.customEQFrequencies.count)))
-                } label: {
-                    Label(L("新建自定义 EQ","Create custom EQ"),systemImage:"plus")
-                }.disabled(app.operationBusy || app.state.customEQ.count >= (app.model?.customEQMax ?? 0))
+                if let model=app.model, EQEditingContext.supportsNaming(model.family),
+                   app.state.customEQ.count < model.customEQMax {
+                    Button {
+                        let frequencies=model.customEQFrequencies
+                        let entry=CustomEQEntry(name:"HeyBuds",minimum:model.customEQMinimum,maximum:model.customEQMaximum,
+                                                frequencies:frequencies,gains:Array(repeating:0,count:frequencies.count))
+                        editEQ=EQEditingContext(app:app,entry:entry)
+                    } label: {
+                        Label(L("新建自定义 EQ","Create custom EQ"),systemImage:"plus")
+                    }.disabled(app.operationBusy)
+                }
             }.padding(.vertical,8)
         }
         if canAdjustBass, let bass=app.state.bass {
             if canAdjustEQ || canCustomizeEQ { Divider() }
-            VStack(alignment:.leading,spacing:8) {
-                HStack { Text(L("低音引擎","Bass engine")); Spacer(); Text(String(bass.current)).monospacedDigit() }
-                BassSlider(app:app,state:bass)
-            }.padding(.vertical,8)
+            BassSlider(app:app,state:bass).padding(.vertical,8)
         }
         if canAdjustSpatial || availableFeature("spatialSound") != nil {
             if canAdjustEQ || canCustomizeEQ || canAdjustBass { Divider() }
@@ -440,7 +438,7 @@ struct PanelView: View {
         if canFind {
             if availableFeature("wear") != nil || !configurableGestures.isEmpty { Divider() }
             HStack {
-                Button(L("查找耳机","Find earbuds")) { findConfirmation=true }
+                Button(L("查找耳机","Find earbuds")) { findSession=app.sessionID }
                 Spacer()
                 Button(L("停止响铃","Stop ringing")) { app.perform { try await $0.find(false) } }
             }.padding(.vertical,8).disabled(app.operationBusy)
@@ -582,11 +580,11 @@ struct PanelView: View {
                     .disabled(!app.notifyLow)
             }
             settingsGroup(L("设备","Device")) {
-                settingAction(L("设备信息","Device info"),symbol:"chevron.right") { page = .device }
+                settingAction(L("设备信息","Device info"),symbol:"chevron.right") { navigation.open(.device) }
                 Divider()
                 settingPicker(L("设备型号","Device model"),helpText:app.modelOverrideAllowed == false ? L("此品牌按型号自动识别协议，不能手动切换型号。","This brand selects its protocol automatically by model; manual overrides are unavailable.") : L("仅在自动识别错误时手动指定。功能仍需耳机响应确认。","Override only if automatic identification is incorrect. Features still require device responses."),isDisabled:app.modelOverrideAllowed != true || app.operationBusy,
                     selection:Binding(get:{app.overrideID ?? "auto"},set:{app.overrideID=$0 == "auto" ? nil : $0}),
-                    choices:[.init("auto",L("自动识别","Automatic"))]+app.overrideModels.map { .init($0.id,$0.name) })
+                    choices:[.init("auto",L("自动识别","Automatic"))]+app.modelChoices)
             }
             if let warning=app.overrideWarning {
                 Text(warning).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
@@ -640,23 +638,19 @@ struct PanelView: View {
         }
     }
     private var standardFooter:some View {
-        HStack(spacing:14) {
-            Button { page = .settings } label: {
-                Image(systemName:"gearshape").font(.system(size:12))
-                    .frame(width:16,height:22).contentShape(Rectangle())
+        HStack(spacing:8) {
+            Button { navigation.open(.settings) } label: {
+                Image(systemName:"gearshape").font(.system(size:13))
+                    .frame(width:24,height:28).contentShape(Rectangle())
             }
                 .help(L("HeyBuds 设置","HeyBuds Settings")).accessibilityLabel(L("HeyBuds 设置","HeyBuds Settings"))
             if app.ready {
-                Button { app.performRefresh() } label: {
-                    Image(systemName:"arrow.clockwise").font(.system(size:11))
-                        .frame(width:16,height:22).contentShape(Rectangle())
-                }
-                    .disabled(app.operationBusy).help(L("刷新状态","Refresh state")).accessibilityLabel(L("刷新状态","Refresh state"))
+                RefreshButton(app:app)
             }
             Spacer()
             Button { NSApplication.shared.terminate(nil) } label: {
                 Text(L("退出","Quit")).font(.system(size:11))
-                    .frame(minWidth:28,minHeight:22).contentShape(Rectangle())
+                    .frame(minWidth:28,minHeight:28).contentShape(Rectangle())
             }
         }.frame(height:30)
             .overlay(alignment:.center) {
@@ -667,16 +661,21 @@ struct PanelView: View {
                     .frame(width:196,height:30)
                     .opacity(footerHintText == nil ? 0 : 1)
                     .accessibilityHidden(footerHintText == nil).allowsHitTesting(false)
-                    .animation(reduceMotion ? nil : .easeOut(duration:0.15),value:footerHintText != nil)
+                    .contentTransition(reduceMotion ? .identity : .opacity)
+                    .animation(reduceMotion ? nil : .easeOut(duration:0.15),value:footerHintText)
             }
             .buttonStyle(.plain).foregroundStyle(.secondary).padding(.top,3)
     }
     private var offlineNote:some View { Text(L("控制通道未连接。","Control channel is disconnected.")).foregroundStyle(.secondary) }
-    private func navRow(_ title:String,symbol:String,target:Page) -> some View {
-        Button { page=target } label: {
-            HStack(spacing:9) { Image(systemName:symbol).frame(width:18); Text(title); Spacer(); Image(systemName:"chevron.right").font(.system(size:10,weight:.semibold)).foregroundStyle(.tertiary) }
-                .padding(.vertical,4).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+    private func navRow(_ title:String,symbol:String,target:PanelNavigation.Page) -> some View {
+        Button { navigation.open(target) } label: {
+            HStack(spacing:10) {
+                Image(systemName:symbol).frame(width:18).foregroundStyle(.secondary)
+                Text(title)
+                Spacer()
+                Image(systemName:"chevron.right").font(.system(size:10,weight:.semibold)).foregroundStyle(.secondary)
+            }.padding(.vertical,4).card().contentShape(RoundedRectangle(cornerRadius:16))
+        }.buttonStyle(PanelRowStyle())
     }
     private func featureToggle(_ feature:FeatureDefinition,title:String,detail:String?,symbol:String? = nil) -> some View {
         HStack(spacing:9) {
@@ -756,7 +755,7 @@ struct SettingsActionRow:View {
                 if let detail { Text(detail).font(.system(size:13,weight:.regular)).foregroundStyle(.secondary).monospacedDigit() }
                 Image(systemName:symbol).font(.system(size:11,weight:.medium)).foregroundStyle(.secondary).frame(width:16)
             }.frame(maxWidth:.infinity,minHeight:30,alignment:.leading).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(PanelRowStyle(cornerRadius:8))
     }
 }
 
@@ -803,9 +802,7 @@ struct SettingsFooter:View {
             }.fixedSize()
             Spacer(minLength:0)
             if app.ready {
-                Button { app.performRefresh() } label: {
-                    Image(systemName:"arrow.clockwise").font(.system(size:11)).frame(width:24,height:28)
-                }.disabled(app.operationBusy).help(L("刷新状态","Refresh state")).accessibilityLabel(L("刷新状态","Refresh state"))
+                RefreshButton(app:app)
             }
             Button { NSWorkspace.shared.open(AppIdentity.projectURL) } label: {
                 Image(nsImage:Self.githubImage).resizable().scaledToFit().frame(width:16,height:16).frame(width:24,height:28)
@@ -884,106 +881,6 @@ struct DonationView:View {
     }
 }
 
-// Shared by the main panel and the connection card, with one caption baseline.
-struct BatteryCell:View {
-    let title:String, symbol:String
-    var sideLabel:String?=nil
-    let reading:BatteryReading?
-    let placement:UInt8?
-    let t500:Bool
-    var compact=false
-    private var placementText:String? { placement.flatMap { wearLabel($0,t500:t500) } }
-    private var caption:String { sideLabel == nil ? title : placementText ?? "—" }
-    var body:some View {
-        VStack(spacing:compact ? 5 : 6) {
-            ZStack {
-                Circle().stroke(.quaternary,lineWidth:compact ? 2.5 : 3)
-                if let reading { Circle().trim(from:0,to:CGFloat(reading.percent)/100).stroke(reading.charging ? Color.green : .accentColor,style:StrokeStyle(lineWidth:compact ? 2.5 : 3,lineCap:.round)).rotationEffect(.degrees(-90)) }
-                VStack(spacing:2) {
-                    Image(systemName:symbol).font(.system(size:compact ? 14 : 18))
-                        .frame(height:compact ? 16 : 20)
-                    if let sideLabel {
-                        Text(sideLabel).font(.system(size:compact ? 9 : 10,weight:.medium))
-                            .foregroundStyle(.secondary)
-                    }
-                }.foregroundStyle(reading == nil ? .secondary : .primary)
-            }.frame(width:compact ? 44 : 54,height:compact ? 44 : 54)
-            HStack(spacing:3) {
-                if reading?.charging == true { Image(systemName:"bolt.fill").font(.system(size:9)).foregroundStyle(.green) }
-                Text(reading.map { "\($0.percent)%" } ?? "—").font(.system(size:compact ? 12 : 13,weight:.semibold)).monospacedDigit()
-            }.frame(height:compact ? 18 : 20)
-            Text(caption).font(.system(size:10)).foregroundStyle(.secondary)
-                .lineLimit(1).frame(height:14)
-        }.frame(maxWidth:.infinity)
-            .accessibilityElement(children:.ignore)
-            .accessibilityLabel(title)
-            .accessibilityValue((reading.map { "\($0.percent)%" } ?? L("电量未知","Battery unknown"))
-                + (reading?.charging == true ? L("，充电中",", charging") : "")
-                + (placementText.map { "，"+$0 } ?? ""))
-    }
-}
-private func wearLabel(_ value:UInt8,t500:Bool) -> String? {
-    if t500 { return value == 0 ? L("已入盒","In case") : value == 3 ? L("使用中","In use") : nil }
-    switch value { case 1,5:return L("未佩戴","Not worn"); case 3,7:return L("已佩戴","Worn"); case 4:return L("已入盒","In case"); default:return nil }
-}
-private struct BassSlider:View {
-    @Bindable var app:AppModel
-    let state:BassState
-    @ViewState<Double> private var value=0
-    var body:some View {
-        Slider(value:$value,in:Double(state.minimum)...max(Double(state.minimum)+1,Double(state.maximum)),step:1) { editing in
-            if !editing { let requested=UInt8(value); app.perform { try await $0.setBass(requested) } }
-        }.onAppear { value=Double(state.current) }.onChange(of:state.current) { _,v in value=Double(v) }
-            .disabled(!app.canWrite(Command.setBass,reading:Command.bass) || state.minimum == state.maximum)
-    }
-}
-private struct EQEditor:View {
-    @Bindable var app:AppModel
-    let context:EQEditingContext
-    private var entry:CustomEQEntry { context.entry }
-    let dismiss:() -> Void
-    @ViewState<String> private var name:String
-    @ViewState<[Double]> private var gains:[Double]
-    init(app:AppModel,context:EQEditingContext,dismiss:@escaping () -> Void) {
-        self.app=app; self.context=context; self.dismiss=dismiss
-        _name=State(initialValue:context.entry.name); _gains=State(initialValue:context.entry.gains.map(Double.init))
-    }
-    var body:some View {
-        VStack(alignment:.leading,spacing:14) {
-            Text(L("自定义均衡器","Custom equalizer")).font(.headline)
-            VStack(alignment:.leading,spacing:6) {
-                SettingsLabel(title:L("预设名称","Preset name"),helpText:L("名称仅支持中文、英文字母和数字。","Use Chinese characters, letters and numbers for names."))
-                TextField(L("预设名称","Preset name"),text:$name).labelsHidden()
-            }
-            ScrollView {
-                VStack(spacing:10) {
-                    ForEach(entry.frequencies.indices,id:\.self) { i in
-                        HStack(spacing:8) {
-                            Text("\(entry.frequencies[i]) Hz").font(.caption).frame(width:58,alignment:.leading)
-                            Slider(value:$gains[i],in:Double(entry.minimum)...max(Double(entry.minimum)+1,Double(entry.maximum)),step:1)
-                                .disabled(entry.minimum == entry.maximum || app.operationBusy)
-                            Text(String(format:"%+.0f",gains[i])).font(.caption.monospacedDigit()).frame(width:26)
-                        }
-                    }
-                }
-            }.frame(maxHeight:320)
-            if let error=app.error { Text(error).font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true) }
-            HStack {
-                Button(L("取消","Cancel"),action:dismiss); Spacer()
-                if app.operationBusy { ProgressView().controlSize(.small) }
-                Button(L("保存到耳机","Save to earbuds")) {
-                    guard context.isCurrent(in:app) else { dismiss();return }
-                    var saved=entry; saved.name=name; saved.gains=gains.map { Int8($0.rounded()) }
-                    app.perform { session in
-                        let result=try await session.saveEQ(saved)
-                        if !Task.isCancelled,context.isCurrent(in:app) { dismiss() }
-                        return result
-                    }
-                }.buttonStyle(.glassProminent).disabled(!context.isCurrent(in:app) || !FeatureCodec.validEQName(name) || app.operationBusy)
-            }
-        }.padding(20).frame(width:350)
-    }
-}
 func noiseLabel(_ mode:NoiseMode) -> String {
     switch mode {
     case .off:return L("关闭","Off"); case .transparency:return L("通透","Transparency"); case .anc:return L("降噪","ANC")
@@ -1008,4 +905,36 @@ func gestureLabel(_ value:UInt8) -> String { [1:L("单击","Single press"),2:L("
 func actionLabel(_ value:UInt8,family:EarbudFamily?=nil) -> String {
     if family == .xiaomi,let label=[0x30:L("增大音量","Volume up"),0x31:L("减小音量","Volume down"),0x32:L("切换降噪模式","Cycle noise modes")][Int(value)] { return label }
     return [0:L("无","None"),1:L("播放／暂停","Play / pause"),3:L("语音助手","Voice assistant"),5:L("上一首","Previous track"),6:L("下一首","Next track"),7:L("音量","Volume"),10:L("切换歌曲","Skip track"),17:L("游戏模式","Game mode")][Int(value)] ?? L("操作 ","Action ")+String(value)
+}
+
+private struct PanelRowStyle: ButtonStyle {
+    var cornerRadius: CGFloat = 16
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewState private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(Color.primary.opacity(configuration.isPressed ? 0.1 : hovering ? 0.05 : 0),
+                        in:RoundedRectangle(cornerRadius:cornerRadius,style:.continuous))
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.985 : 1)
+            .onHover { hovering = $0 }
+            .animation(reduceMotion ? nil : .easeOut(duration:0.12),value:hovering)
+            .animation(reduceMotion ? nil : .smooth(duration:0.14),value:configuration.isPressed)
+    }
+}
+
+private struct RefreshButton: View {
+    let app: AppModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let active = app.operation == .refresh
+        let label = active ? L("正在刷新…","Refreshing…") : L("刷新状态","Refresh state")
+        Button(action:app.performRefresh) {
+            Image(systemName:"arrow.clockwise").font(.system(size:12,weight:.medium))
+                .symbolEffect(.rotate,isActive:active && !reduceMotion)
+                .foregroundStyle(active ? Color.accentColor : Color.secondary)
+                .frame(width:24,height:28).contentShape(Rectangle())
+        }.disabled(app.operationBusy).help(label).accessibilityLabel(label)
+    }
 }
