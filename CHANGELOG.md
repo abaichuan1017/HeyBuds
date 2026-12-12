@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1 — 2026-12-13
+
+- 面板前进和返回时，画面沿对应方向轻移。连续连接或断开耳机时，提醒依次出现，不再重叠。
+- 菜单栏、连接提醒和低电量通知统一显示左右耳及充电盒电量。过期读数会自动隐藏。
+- 切换降噪模式时可看到正在请求的选项，耳机确认后才更新选中状态。修复部分设备低音滑块与实际设置不一致、均衡器重置后曲线未归零的问题。
+- 改进同名一加耳机的型号选择，补齐头部追踪图标。取消正在建立的控制连接时，不会中断系统音频。
+
+- The panel slides in the direction you navigate. Connection and disconnection alerts appear in sequence without overlapping.
+- The menu bar, connection pop-up and low-battery alerts use the same readings for each earbud and the case. Stale readings disappear automatically.
+- Noise controls show the requested mode while waiting for the earbuds to confirm it. Fixed bass sliders that could show the wrong setting and EQ curves that stayed uneven after a reset.
+- Improved model selection for OnePlus earbuds with the same name and restored the head-tracking icon. Canceling a pending connection to earbud controls keeps system audio playing.
+
 ## 1.0 — 2026-12-03
 
 - HeyBuds 1.0 使用 macOS 原生液态玻璃按钮、降噪控件和连接弹窗，支持运行 macOS Tahoe 26 及后续版本的 Apple Silicon Mac。
