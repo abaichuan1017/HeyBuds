@@ -582,3 +582,31 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     f.app.overrideID="06C410"
     #expect(f.app.ready && f.app.sessionID == session && f.radios.count == 1)
 }
+
+@Test @MainActor func transientScanDoesNotCloseControlsAndHidingDoesNotDisconnectAudio() async throws {
+    var inventory:[DeviceCandidate]=[]
+    let f=try AppFixture(discover:{ _ in inventory })
+    defer { f.cleanup() }
+    try await f.open()
+    let first=f.devices[0], second=f.devices[1]
+    let session=f.app.sessionID
+    await f.app.rescan()
+    #expect(f.radios[0].active && f.app.ready)
+    inventory=f.devices
+    await f.app.rescan()
+    #expect(f.app.sessionID == session && f.app.selectedID == first.id)
+    var events:[String]=[]
+    f.app.onDeviceConnected={ events.append($0.id) }
+    f.app.onDeviceDisconnected={ events.append($0.id) }
+    f.app.setManualVisibility(first.id,visible:false)
+    #expect(!f.radios[0].active && !f.app.ready)
+    #expect(f.app.selectedID == second.id)
+    f.app.select(first.id)
+    #expect(f.app.selectedID == second.id)
+    f.app.autoReconnect=true
+    await f.app.panelOpened()
+    try await eventually { f.app.ready }
+    f.app.resetManualVisibility()
+    #expect(events.isEmpty)
+    #expect(f.app.selectedID == second.id)
+}

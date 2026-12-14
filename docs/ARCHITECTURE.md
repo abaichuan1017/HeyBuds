@@ -34,6 +34,7 @@ OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由
 - `BrandFrameCodec` 增量处理 GAIA、华为 Legacy/MBB、RCSP 和漫步者流；长度、CRC/校验和、完整 TLV 均检查。MBB 未解释的分片不解读为设置状态，且原表所有华为型号仍走 Legacy。
 - `Command.*` 在新后端只作为已有 UI 的能力键。线上的命令由品牌模块产生；OPPO 原始 query 接口拒绝其他品牌。
 - 协议家族依据独立的服务／名称识别；手动型号仅在同家族内选择，不能改变服务或线协议。未知协议不试探连接，跨家族的旧型号覆盖被忽略并在设置中提示。
+- 配对设备按蓝牙主类别筛选。音频设备默认显示，电脑、手机和外设等默认隐藏。类别未知时检查 A2DP Sink、Headset、Hands-Free 或实际系统音频输出。用户可在「管理设备」中覆盖自动结果或恢复自动筛选。隐藏设备不关闭系统音频，手动调整列表不触发连接提醒。
 - 对已配对设备读取 macOS 缓存的主 Device ID 记录，按厂商编号来源、厂商 ID、产品 ID 三者匹配已知 Sony 和 Bose 型号。Sony 连接后还会核对 MDR 返回的型号。经典蓝牙通过设备地址选择耳机，界面显示系统昵称。[Bluetooth Device ID Profile](https://www.bluetooth.com/specifications/specs/device-id-profile-1-3/)
 - 森海塞尔的专用服务提供只读型号查询。Nothing／CMF 同时公布控制服务和 Fast Pair 服务时，先通过 Fast Pair 读取型号再选择解码器。支持原生身份查询的四款还会通过品牌协议核对型号。通用串口、音频服务或 Fast Pair 服务本身都无法区分具体型号。[Fast Pair 型号事件](https://developers.google.com/nearby/fast-pair/specifications/extensions/deviceinformation)
 - 华为多设备列表收集完整计数后再发布；超时保留原列表，不把半张列表当完整列表。只有能识别本机地址时才开放连接操作，并保护当前 Mac。

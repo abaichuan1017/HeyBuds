@@ -49,6 +49,7 @@ struct PanelView: View {
     @ViewState<CGFloat> private var contentHeight=300
     @ViewState<EQEditingContext?> private var editEQ:EQEditingContext? = nil
     @ViewState private var findSession:UUID?
+    @ViewState private var manualDevices=false
     private var maxHeight:CGFloat { max(280,(NSScreen.main?.visibleFrame.height ?? 800)-100) }
     var body:some View {
         let offset: CGFloat = reduceMotion ? 0 : (navigation.goingBack ? -8 : 8)
@@ -87,6 +88,7 @@ struct PanelView: View {
         }
         .background(reduceTransparency ? Color(nsColor:.windowBackgroundColor) : Color.clear)
         .preferredColorScheme(app.appearance == "dark" ? .dark : app.appearance == "light" ? .light : nil)
+        .sheet(isPresented:$manualDevices) { ManualDeviceSheet(app:app) }
         .sheet(item:$editEQ) { context in EQEditor(app:app,context:context) { if editEQ?.id == context.id { editEQ=nil } } }
         .alert(L("查找耳机","Find earbuds"),isPresented:Binding(
             get:{ findSession != nil },set:{ if !$0 { findSession=nil } }),presenting:findSession) { sessionID in
@@ -113,6 +115,8 @@ struct PanelView: View {
                     }
                 }
                 if !app.candidates.isEmpty { Divider() }
+                Button(L("重新查找设备","Refresh devices")) { Task { await app.rescan() } }
+                Button(L("管理设备…","Manage devices…")) { manualDevices=true }
                 Button(L("蓝牙设置…","Bluetooth Settings…")) { app.bluetoothSettings() }
             }
             .accessibilityLabel(L("选择设备","Select device"))
@@ -165,7 +169,13 @@ struct PanelView: View {
             navRow(L("高级功能","Advanced features"),symbol:"slider.horizontal.3",target:.advanced)
         } else {
             VStack(alignment:.leading,spacing:10) {
-                if app.candidate == nil {
+                if app.candidate == nil, !app.hiddenDevices.isEmpty {
+                    Text(L("没有可显示的耳机","No visible headphones")).foregroundStyle(.secondary)
+                    HStack {
+                        Button(L("管理设备…","Manage devices…")) { manualDevices=true }.buttonStyle(.glassProminent)
+                        Button(L("蓝牙设置…","Bluetooth Settings…"),action:app.bluetoothSettings)
+                    }
+                } else if app.candidate == nil {
                     Text(L("请先在蓝牙设置中配对耳机。","Pair your headphones in Bluetooth Settings."))
                         .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
                     Button(L("打开蓝牙设置…","Open Bluetooth Settings…"),action:app.bluetoothSettings)

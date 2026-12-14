@@ -60,6 +60,17 @@ struct BluetoothProductID: Hashable {
     }
 }
 public struct DeviceCandidate: Identifiable, Equatable, Sendable {
+    public enum Visibility: Equatable, Sendable { case automatic, unknown, nonAudio }
+    public var visibility:Visibility = .automatic
+    /// Check after merging Core Audio. A Bluetooth link alone is not an audio route.
+    public var automaticallyVisible:Bool {
+        switch visibility {
+        case .automatic: return true
+        case .unknown: return audioRoute != nil
+        case .nonAudio: return false
+        }
+    }
+
     public let id: String
     public let name: String
     public package(set) var audioConnected: Bool
@@ -72,10 +83,11 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     public var systemAudioOnly:Bool
     public var audioRoute:BluetoothAudioRoute?
     public init(id: String, name: String, audioConnected: Bool, classicAddress: String?, family:EarbudFamily?=nil,controlServiceUUID:String?=nil,
-                protocolName:String?=nil, advertisedModelID:String?=nil, systemAudioOnly:Bool=false, audioRoute:BluetoothAudioRoute?=nil, hasFastPairService:Bool=false) {
+                protocolName:String?=nil, advertisedModelID:String?=nil, systemAudioOnly:Bool=false, audioRoute:BluetoothAudioRoute?=nil, hasFastPairService:Bool=false,
+                visibility:Visibility = .automatic) {
         self.id=id; self.name=name; self.audioConnected=audioConnected; self.classicAddress=classicAddress;self.family=family;self.controlServiceUUID=controlServiceUUID
         self.protocolName=protocolName ?? name; self.advertisedModelID=advertisedModelID; self.systemAudioOnly=systemAudioOnly; self.audioRoute=audioRoute
-        self.hasFastPairService=hasFastPairService
+        self.hasFastPairService=hasFastPairService; self.visibility=visibility
     }
     public func model(in catalog:ModelCatalog, override:String?=nil) -> DeviceModel? {
         guard !systemAudioOnly else { return nil }
@@ -95,6 +107,15 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
         var value=UUID(uuidString:string)!.uuid
         let bytes=withUnsafeBytes(of:&value) { Array($0) }
         return IOBluetoothSDPUUID(bytes:bytes,length:16)
+    }
+    /// Only unknown classes need an SDP lookup. Phones can advertise the Audio
+    /// service bit, so always use the major class before checking sink profiles.
+    nonisolated static func visibility(classOfDevice:UInt32,hasAudioSink:@autoclosure () -> Bool) -> DeviceCandidate.Visibility {
+        switch (classOfDevice >> 8) & 0x1F {
+        case 0x04: return .automatic
+        case 0x00, 0x1F: return hasAudioSink() ? .automatic : .unknown
+        default: return .nonAudio
+        }
     }
     nonisolated static func candidate(name:String,address:String,connected:Bool,catalog:ModelCatalog,
                                       advertised:[EarbudFamily:[String]],samsungID:SamsungProfile.AdvertisedIdentity,
@@ -134,14 +155,17 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                                protocolName:systemOnly ? name : protocolName,advertisedModelID:systemOnly ? nil : hardwareModelID,
                                systemAudioOnly:systemOnly,hasFastPairService:hasFastPairService)
     }
-    public static func paired(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> [DeviceCandidate] {
+    /// Keep every paired identity for manual selection, including devices with
+    /// incomplete service records. Apply visibility only after route enrichment.
+    public static func pairedDevices(catalog:ModelCatalog?=nil) async -> [DeviceCandidate] {
         // IOBluetooth may wait for its CoreBluetooth coordinator to initialize.
         // Keep that synchronous wait off the main actor so AppKit remains responsive.
         await Task.detached(priority:.utility) {
-            guard let catalog=catalog ?? (try? ModelCatalog()) else { return [] }
-            return (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []).compactMap { device in
+            guard let catalog=catalog ?? (try? ModelCatalog()) else { return [DeviceCandidate]() }
+            var devices:[DeviceCandidate]=[]
+            for device in (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []) {
                 let name=device.name ?? "Earbuds"
-                guard let address=device.addressString else { return nil }
+                guard let address=device.addressString else { continue }
                 var advertised:[EarbudFamily:[String]]=[:]
                 for family in EarbudFamily.allCases where family != .huawei {
                     let matches=family.classicServiceUUIDs.filter { device.getServiceRecord(for:uuid($0)) != nil }
@@ -155,14 +179,21 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                             $0.getUUIDValue()?.getWithLength(16).map { Data(referencing:$0) }
                         }
                     })
-                let audio = (includingSystemAudio || !productIDs.isEmpty) && (
-                    (device.deviceClassMajor == kBluetoothDeviceClassMajorAudio && [1,2,5,6,7,8,10,15].contains(Int(device.deviceClassMinor))) ||
+                // Keep a system-audio fallback even when no profile is recognized.
+                guard var deviceInfo=candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,
+                                               advertised:advertised,samsungID:samsungID,isAudio:true,
+                                               includingSystemAudio:true,productIDs:productIDs,
+                                               hasFastPairService:advertised[.nothing] != nil && device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil) else { continue }
+                // A2DP Sink, Headset and Hands-Free. Source/AG profiles don't count.
+                deviceInfo.visibility=visibility(classOfDevice:device.classOfDevice,hasAudioSink:
                     [UInt16(0x110B),0x1108,0x111E].contains { device.getServiceRecord(for:IOBluetoothSDPUUID(uuid16:$0)) != nil })
-                if device.deviceClassMajor == kBluetoothDeviceClassMajorPeripheral && !audio && advertised.isEmpty { return nil }
-                return candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,advertised:advertised,
-                                 samsungID:samsungID,isAudio:audio,includingSystemAudio:includingSystemAudio,productIDs:productIDs,
-                                 hasFastPairService:advertised[.nothing] != nil && device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil)
-            }.sorted { $0.audioConnected == $1.audioConnected ? $0.name < $1.name : $0.audioConnected }
+                devices.append(deviceInfo)
+            }
+            return devices.sorted { $0.audioConnected == $1.audioConnected ? $0.name < $1.name : $0.audioConnected }
         }.value
+    }
+    /// Automatic candidates only. Manual overrides are applied by the app.
+    public static func paired(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> [DeviceCandidate] {
+        await pairedDevices(catalog:catalog).filter { $0.automaticallyVisible && (includingSystemAudio || !$0.systemAudioOnly) }
     }
 }

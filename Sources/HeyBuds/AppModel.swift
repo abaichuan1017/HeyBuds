@@ -16,6 +16,10 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     @ObservationIgnored private let services:AppServices
     private(set) var sessionID=UUID()
     var candidates:[DeviceCandidate]=[]
+    private(set) var hiddenDevices:[DeviceCandidate]=[]
+    @ObservationIgnored private var discovered:[DeviceCandidate]=[]
+    private var manualIncluded:Set<String>
+    private var manualExcluded:Set<String>
     var selectedID:String? { didSet { defaults.set(selectedID,forKey:"selectedDevice") } }
     var phase="idle"
     var error:String?
@@ -100,6 +104,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         notifyLow=defaults.bool(forKey:"notifyLow")
         lowThreshold=defaults.object(forKey:"lowThreshold") as? Int ?? 20
         appearance=defaults.string(forKey:"appearance") ?? "system"
+        manualIncluded=Set(defaults.stringArray(forKey:"manualInclude") ?? [])
+        manualExcluded=Set(defaults.stringArray(forKey:"manualExclude") ?? [])
     }
     var candidate:DeviceCandidate? { candidates.first { $0.id == selectedID } }
     var state:DeviceState { _ = revision; return session?.state ?? DeviceState() }
@@ -241,21 +247,11 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         if let scanTask { return await scanTask.value }
         let task=Task { [weak self] in
             guard !Task.isCancelled, let catalog=self?.catalog, let services=self?.services else { return false }
-            let devices=await services.discover(catalog)
+            let result=await services.discover(catalog)
             guard !Task.isCancelled, let self else { return false }
             self.scanTask=nil
-            if self.candidates != devices { self.candidates=devices }
-            self.services.monitor?.watch(devices)
-            if !self.ready, !self.connecting {
-                let connected=self.knownConnectedDevices
-                if self.candidate?.audioConnected != true,
-                   let next=connected.first(where:{ !$0.systemAudioOnly }) ?? connected.first {
-                    self.selectedID=next.id
-                } else if self.selectedID == nil || !devices.contains(where:{$0.id == self.selectedID}) {
-                    self.selectedID=devices.first?.id
-                }
-            }
-            self.updateConnectionPresence()
+            self.discovered=result
+            self.applyDiscoveredDevices()
             return true
         }
         scanTask=task
@@ -265,15 +261,67 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         scanTask?.cancel()
         scanTask=nil
     }
-    private func updateConnectionPresence() {
+    private func applyDiscoveredDevices(manualChange:Bool=false) {
+        var visible:[DeviceCandidate]=[],hidden:[DeviceCandidate]=[]
+        for device in discovered {
+            if !manualExcluded.contains(device.id), device.automaticallyVisible || manualIncluded.contains(device.id) {
+                visible.append(device)
+            } else {
+                hidden.append(device)
+            }
+        }
+        // Missing discovery records are transient. Only an explicit visibility
+        // change should tear down a live control session, never system audio.
+        if manualChange, let selectedID, hidden.contains(where:{ $0.id == selectedID }) {
+            disconnect(audio:false)
+            self.selectedID=nil
+            manualDisconnect=false
+            retry=0
+            error=nil
+        }
+        if candidates != visible { candidates=visible }
+        if hiddenDevices != hidden { hiddenDevices=hidden }
+        services.monitor?.watch(visible)
+        if !ready, !connecting {
+            let connected=knownConnectedDevices
+            if candidate?.audioConnected != true,
+               let next=connected.first(where:{ !$0.systemAudioOnly }) ?? connected.first {
+                selectedID=next.id
+            } else if candidate == nil {
+                selectedID=visible.first?.id
+            }
+        }
+        updateConnectionPresence(announce:!manualChange)
+    }
+    func setManualVisibility(_ id:String,visible:Bool) {
+        guard discovered.contains(where:{ $0.id == id }), !sleeping, !stopped else { return }
+        if visible { manualIncluded.insert(id); manualExcluded.remove(id) }
+        else { manualExcluded.insert(id); manualIncluded.remove(id) }
+        saveVisibility()
+    }
+    func resetManualVisibility() {
+        guard !sleeping, !stopped else { return }
+        manualIncluded.removeAll()
+        manualExcluded.removeAll()
+        saveVisibility()
+    }
+    private func saveVisibility() {
+        defaults.set(manualIncluded.sorted(),forKey:"manualInclude")
+        defaults.set(manualExcluded.sorted(),forKey:"manualExclude")
+        applyDiscoveredDevices(manualChange:true)
+    }
+    var hasManualVisibility:Bool { !manualIncluded.isEmpty || !manualExcluded.isEmpty }
+    func isManuallyVisible(_ id:String) -> Bool { manualIncluded.contains(id) }
+    func isManuallyHidden(_ id:String) -> Bool { manualExcluded.contains(id) }
+    private func updateConnectionPresence(announce:Bool=true) {
         let changes=connectionPresence.update(knownConnectedDevices.map(tipDevice))
         onStatusChange?()
-        guard !sleeping, !stopped else { return }
+        guard announce, !sleeping, !stopped else { return }
         for device in changes.removed where device.systemAudioOnly { onDeviceDisconnected?(device) }
         for device in changes.added { onDeviceConnected?(device) }
     }
     func select(_ id:String) {
-        guard id != selectedID else { return }
+        guard id != selectedID, candidates.contains(where:{ $0.id == id }) else { return }
         disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0
         error=nil
         if candidate?.systemAudioOnly == true { onStatusChange?() }

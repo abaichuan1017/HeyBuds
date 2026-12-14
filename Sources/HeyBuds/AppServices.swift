@@ -6,7 +6,7 @@ import HeyBudsProtocol
 /// System boundaries are injectable so lifecycle tests never discover or open radios.
 @MainActor struct AppServices {
     var discover:(ModelCatalog) async -> [DeviceCandidate] = { [inventory=SystemAudio.Inventory()] catalog in
-        let paired=await Discovery.paired(catalog:catalog,includingSystemAudio:true)
+        let paired=await Discovery.pairedDevices(catalog:catalog)
         return await inventory.devices(paired:paired)
     }
     var monitor:BluetoothConnectionMonitor? = BluetoothConnectionMonitor()
