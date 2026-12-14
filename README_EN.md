@@ -6,44 +6,48 @@
 
 **Your earbuds, a click away.**
 
-A lightweight, native macOS menu bar companion
+Check batteries, switch noise modes, tune your sound and manage connections from the Mac menu bar.
 
-[简体中文](README.md) · [Full model list](docs/SUPPORTED_DEVICES.md)
+[简体中文](README.md) · [Supported models](docs/SUPPORTED_DEVICES.md) · [Changelog](CHANGELOG.md)
 
 </div>
 
-Check battery levels, switch noise modes, adjust sound and manage connected devices. Available in Chinese and English. Uses a native interface and Sparkle for in-app updates. No telemetry.
-
 ## Download
 
-**macOS 27 Golden Gate, macOS 26 Tahoe** — Download [HeyBuds 1.1](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.1/HeyBuds-arm64.dmg)<br>
-**macOS 15 Sequoia, macOS 14 Sonoma, macOS 13 Ventura** — Download [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg)
+| Apple silicon build | Supported systems |
+| --- | --- |
+| **[Download HeyBuds 1.3](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate, 26 Tahoe |
+| [Download HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg) | macOS 15 Sequoia, 14 Sonoma, 13 Ventura |
 
-Both downloads are for Apple silicon. The classic edition targets Ventura and Sonoma; runtime verification on those two systems is pending.
+The classic edition still needs testing on Ventura and Sonoma.
 
+<div align="center">
 <table>
-  <tr><th>Disconnected</th><th>Connection pop-up</th></tr>
-  <tr>
-    <td valign="top"><img src="docs/images/disconnected.jpg" alt="HeyBuds disconnected state" width="300"></td>
-    <td valign="top"><img src="docs/images/connection-popup.jpg" alt="HeyBuds connection pop-up preview (sample battery levels)" width="300"></td>
-  </tr>
   <tr><th>Main panel</th><th>Advanced features</th></tr>
   <tr>
     <td valign="top"><img src="docs/images/home.jpg" alt="HeyBuds battery and noise controls" width="300"></td>
     <td valign="top"><img src="docs/images/advanced.jpg" alt="HeyBuds sound settings and advanced features" width="300"></td>
   </tr>
+  <tr><th>Disconnected</th><th>Connection pop-up</th></tr>
+  <tr>
+    <td valign="top"><img src="docs/images/disconnected.jpg" alt="HeyBuds disconnected state" width="300"></td>
+    <td valign="top"><img src="docs/images/connection-popup.jpg" alt="HeyBuds connection pop-up preview (sample battery levels)" width="300"></td>
+  </tr>
 </table>
+</div>
 
 ## Compatibility
+
+Native macOS interface in Chinese and English, with in-app updates via Sparkle. No telemetry.
 
 | Device | Features |
 | --- | --- |
 | Supported headphones | Battery, noise control, EQ and other features depending on the model |
 | Other Bluetooth headphones and speakers | Connection and disconnection pop-ups show the system Bluetooth name. Where macOS allows it, adjust volume in the connection pop-up or main panel. |
 
-Supported models include select devices from OPPO / OnePlus / realme, vivo / iQOO, HUAWEI / HONOR, Xiaomi / Redmi, EDIFIER, Soundcore, Sennheiser, JBL, Samsung, Google, Bose, Nothing / CMF and Sony. See [Xiaomi and Redmi support](docs/XIAOMI_SUPPORT.md).
+Supported models include select devices from OPPO / OnePlus / realme, vivo / iQOO, HUAWEI / HONOR, Xiaomi / Redmi, EDIFIER, Soundcore, Sennheiser, JBL, Samsung, Google, Bose, Nothing / CMF and Sony.
 
-[Full model list](docs/SUPPORTED_DEVICES.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md)
+[Full model list](docs/SUPPORTED_DEVICES.md) · [Xiaomi and Redmi](docs/XIAOMI_SUPPORT.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md)
 
 ## Install and use
 
@@ -52,7 +56,7 @@ Supported models include select devices from OPPO / OnePlus / realme, vivo / iQO
 
 On first launch, you may need to choose **Open Anyway** in **System Settings → Privacy & Security**. [Apple’s instructions](https://support.apple.com/en-us/102445)
 
-HeyBuds updates its device list when your earbuds connect. To pair a device, open Bluetooth Settings from the device menu.
+In the device menu, open Manage devices to show or hide paired devices, or Bluetooth Settings to pair new headphones.
 
 ## Development and feedback
 
