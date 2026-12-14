@@ -36,14 +36,10 @@
 
 ## 支持范围
 
-原生 macOS 界面，支持中文和英文，可通过 Sparkle 在应用内检查更新。无遥测。
-
-| 设备 | 功能 |
-| --- | --- |
-| 已适配耳机 | 按型号提供电量、降噪、EQ 等功能 |
-| 未适配的蓝牙耳机和音箱 | 连接和断开提醒显示系统蓝牙名称。macOS 支持时，可在连接弹窗或主面板调节音量。 |
-
-已适配部分 OPPO / OnePlus / realme、vivo / iQOO、华为 / 荣耀、小米 / Redmi、漫步者、声阔、森海塞尔、JBL、三星、Google、Bose、Nothing / CMF 和 Sony 型号。
+| 设备 | 型号 | 功能 |
+| --- | --- | --- |
+| 已适配耳机 | [OPPO 系列](docs/SUPPORTED_DEVICES.md#oppo) · [vivo 系列](docs/SUPPORTED_DEVICES.md#vivo) · [华为](docs/SUPPORTED_DEVICES.md#huawei) · [荣耀](docs/SUPPORTED_DEVICES.md#honor)<br>[小米系列](docs/SUPPORTED_DEVICES.md#xiaomi--redmi) · [漫步者](docs/SUPPORTED_DEVICES.md#edifier) · [声阔](docs/SUPPORTED_DEVICES.md#soundcore) · [森海塞尔](docs/SUPPORTED_DEVICES.md#sennheiser)<br>[JBL](docs/SUPPORTED_DEVICES.md#jbl) · [三星](docs/SUPPORTED_DEVICES.md#samsung) · [Google](docs/SUPPORTED_DEVICES.md#google) · [Bose](docs/SUPPORTED_DEVICES.md#bose)<br>[Nothing / CMF](docs/SUPPORTED_DEVICES.md#nothing--cmf) · [Sony](docs/SUPPORTED_DEVICES.md#sony) | 连接弹窗、音量调节、电量、降噪、EQ 等功能 |
+| 未适配的音频设备 | 其他蓝牙耳机和音箱 | 连接弹窗、音量调节 |
 
 [完整型号清单](docs/SUPPORTED_DEVICES.md) · [小米与 Redmi](docs/XIAOMI_SUPPORT.md) · [功能与限制](docs/COMPATIBILITY.md) · [验证记录](docs/VALIDATION.md)
 
