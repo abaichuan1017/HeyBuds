@@ -1,51 +1,66 @@
-<div align="center">
+<p align="center"><img src="docs/HeyBuds.png" alt="HeyBuds" width="112"></p>
+<h1 align="center">HeyBuds</h1>
+<p align="center"><strong>Your earbuds, a click away.</strong></p>
+<p align="center">Check batteries, switch noise modes, tune your sound and manage connections from the Mac menu bar.</p>
+<p align="center"><a href="README.md">简体中文</a> · <a href="docs/SUPPORTED_DEVICES.md">Supported models</a> · <a href="CHANGELOG.md">Changelog</a></p>
 
-<img src="docs/HeyBuds.png" alt="HeyBuds" width="112">
+## Download for Apple silicon
 
-# HeyBuds
-
-**Your earbuds, a click away.**
-
-Check batteries, switch noise modes, tune your sound and manage connections from the Mac menu bar.
-
-[简体中文](README.md) · [Supported models](docs/SUPPORTED_DEVICES.md) · [Changelog](CHANGELOG.md)
-
-</div>
-
-## Download
-
-| Apple silicon build | Supported systems |
-| --- | --- |
-| **[Download HeyBuds 1.3](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate, 26 Tahoe |
-| [Download HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg) | macOS 15 Sequoia, 14 Sonoma, 13 Ventura |
-
-The classic edition still needs testing on Ventura and Sonoma.
-
-<div align="center">
-<table>
-  <tr><th>Main panel</th><th>Advanced features</th></tr>
+<table width="100%">
+  <tr><th width="700">Supported systems</th><th width="380">Version</th></tr>
   <tr>
-    <td valign="top"><img src="docs/images/home.jpg" alt="HeyBuds battery and noise controls" width="300"></td>
-    <td valign="top"><img src="docs/images/advanced.jpg" alt="HeyBuds sound settings and advanced features" width="300"></td>
+    <td align="center">macOS 27 Golden Gate, 26 Tahoe</td>
+    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg">HeyBuds 1.3</a></strong></td>
   </tr>
-  <tr><th>Disconnected</th><th>Connection pop-up</th></tr>
   <tr>
-    <td valign="top"><img src="docs/images/disconnected.jpg" alt="HeyBuds disconnected state" width="300"></td>
-    <td valign="top"><img src="docs/images/connection-popup.jpg" alt="HeyBuds connection pop-up preview (sample battery levels)" width="300"></td>
+    <td align="center">macOS 15 Sequoia, 14 Sonoma, 13 Ventura</td>
+    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
   </tr>
 </table>
-</div>
+
+<table width="100%">
+  <tr>
+    <th width="460">Main panel</th>
+    <th width="345">Advanced features</th>
+    <th width="275">Disconnected</th>
+  </tr>
+  <tr>
+    <td rowspan="5" align="center"><img src="docs/images/home.jpg" alt="HeyBuds battery and noise controls" width="100%"></td>
+    <td rowspan="5" align="center"><img src="docs/images/advanced.jpg" alt="HeyBuds sound settings and advanced features" width="100%"></td>
+    <td align="center"><img src="docs/images/disconnected.jpg" alt="HeyBuds disconnected state" width="100%"></td>
+  </tr>
+  <tr><th>Connection pop-up</th></tr>
+  <tr><td align="center"><img src="docs/images/connection-popup.jpg" alt="HeyBuds connection pop-up preview (sample battery levels)" width="100%"></td></tr>
+  <tr><th>Connected</th></tr>
+  <tr><td align="center"><img src="docs/images/connected.jpg" alt="HeyBuds volume control for connected headphones (sample device)" width="100%"></td></tr>
+</table>
 
 ## Compatibility
 
-Native macOS interface in Chinese and English, with in-app updates via Sparkle. No telemetry.
-
-| Device | Features |
-| --- | --- |
-| Supported headphones | Battery, noise control, EQ and other features depending on the model |
-| Other Bluetooth headphones and speakers | Connection and disconnection pop-ups show the system Bluetooth name. Where macOS allows it, adjust volume in the connection pop-up or main panel. |
-
-Supported models include select devices from OPPO / OnePlus / realme, vivo / iQOO, HUAWEI / HONOR, Xiaomi / Redmi, EDIFIER, Soundcore, Sennheiser, JBL, Samsung, Google, Bose, Nothing / CMF and Sony.
+<table width="100%">
+  <tr>
+    <th width="290">Device</th>
+    <th width="420">Models</th>
+    <th width="370">Features</th>
+  </tr>
+  <tr>
+    <td>Supported headphones</td>
+    <td>
+      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO series</a> · <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo series</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi series</a> · <a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a> · <a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a> · <a href="docs/SUPPORTED_DEVICES.md#google">Google</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a> · <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing / CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+    </td>
+    <td>Connection pop-ups, volume control, battery levels, noise control, EQ and more</td>
+  </tr>
+  <tr>
+    <td>Other audio devices</td>
+    <td>Other Bluetooth headphones and speakers</td>
+    <td>Connection pop-ups and volume control</td>
+  </tr>
+</table>
 
 [Full model list](docs/SUPPORTED_DEVICES.md) · [Xiaomi and Redmi](docs/XIAOMI_SUPPORT.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md)
 

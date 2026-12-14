@@ -1,45 +1,65 @@
-<div align="center">
+<p align="center"><img src="docs/HeyBuds.png" alt="HeyBuds" width="112"></p>
+<h1 align="center">HeyBuds</h1>
+<p align="center"><strong>你的耳机，随手可控。</strong></p>
+<p align="center">在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。</p>
+<p align="center"><a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-<img src="docs/HeyBuds.png" alt="HeyBuds" width="112">
+## 下载（Apple Silicon）
 
-# HeyBuds
-
-**你的耳机，随手可控。**
-
-在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。
-
-[English](README_EN.md) · [支持型号](docs/SUPPORTED_DEVICES.md) · [更新记录](CHANGELOG.md)
-
-</div>
-
-## 下载
-
-| Apple Silicon 版本 | 适用系统 |
-| --- | --- |
-| **[下载 HeyBuds 1.3](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate、26 Tahoe |
-| [下载 HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg) | macOS 15 Sequoia、14 Sonoma、13 Ventura |
-
-<div align="center">
-<table>
-  <tr><th>主面板</th><th>高级功能</th></tr>
+<table width="100%">
+  <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
   <tr>
-    <td valign="top"><img src="docs/images/home.jpg" alt="HeyBuds 电量与降噪面板" width="300"></td>
-    <td valign="top"><img src="docs/images/advanced.jpg" alt="HeyBuds 音效与高级功能" width="300"></td>
+    <td align="center">macOS 27 Golden Gate、26 Tahoe</td>
+    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg">HeyBuds 1.3</a></strong></td>
   </tr>
-  <tr><th>未连接</th><th>连接弹窗</th></tr>
   <tr>
-    <td valign="top"><img src="docs/images/disconnected.jpg" alt="HeyBuds 未连接状态" width="300"></td>
-    <td valign="top"><img src="docs/images/connection-popup.jpg" alt="HeyBuds 连接弹窗预览（示例电量）" width="300"></td>
+    <td align="center">macOS 15 Sequoia、14 Sonoma、13 Ventura</td>
+    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
   </tr>
 </table>
-</div>
+
+<table width="100%">
+  <tr>
+    <th width="460">主面板</th>
+    <th width="345">高级功能</th>
+    <th width="275">未连接</th>
+  </tr>
+  <tr>
+    <td rowspan="5" align="center"><img src="docs/images/home.jpg" alt="HeyBuds 电量与降噪面板" width="100%"></td>
+    <td rowspan="5" align="center"><img src="docs/images/advanced.jpg" alt="HeyBuds 音效与高级功能" width="100%"></td>
+    <td align="center"><img src="docs/images/disconnected.jpg" alt="HeyBuds 未连接状态" width="100%"></td>
+  </tr>
+  <tr><th>连接弹窗</th></tr>
+  <tr><td align="center"><img src="docs/images/connection-popup.jpg" alt="HeyBuds 连接弹窗预览（示例电量）" width="100%"></td></tr>
+  <tr><th>已连接</th></tr>
+  <tr><td align="center"><img src="docs/images/connected.jpg" alt="HeyBuds 已连接耳机的音量调节面板（示例设备）" width="100%"></td></tr>
+</table>
 
 ## 支持范围
 
-| 设备 | 型号 | 功能 |
-| --- | --- | --- |
-| 已适配耳机 | [OPPO 系列](docs/SUPPORTED_DEVICES.md#oppo) · [vivo 系列](docs/SUPPORTED_DEVICES.md#vivo)<br>[华为](docs/SUPPORTED_DEVICES.md#huawei) · [荣耀](docs/SUPPORTED_DEVICES.md#honor) · [小米系列](docs/SUPPORTED_DEVICES.md#xiaomi--redmi)<br>[漫步者](docs/SUPPORTED_DEVICES.md#edifier) · [声阔](docs/SUPPORTED_DEVICES.md#soundcore) · [森海塞尔](docs/SUPPORTED_DEVICES.md#sennheiser)<br>[JBL](docs/SUPPORTED_DEVICES.md#jbl) · [三星](docs/SUPPORTED_DEVICES.md#samsung) · [Google](docs/SUPPORTED_DEVICES.md#google) · [Bose](docs/SUPPORTED_DEVICES.md#bose)<br>[Nothing / CMF](docs/SUPPORTED_DEVICES.md#nothing--cmf) · [Sony](docs/SUPPORTED_DEVICES.md#sony) | 连接弹窗、音量调节、<br>电量、降噪、EQ 等功能 |
-| 未适配的音频设备 | 其他蓝牙耳机和音箱 | 连接弹窗、音量调节 |
+<table width="100%">
+  <tr>
+    <th width="290">设备</th>
+    <th width="420">型号</th>
+    <th width="370">功能</th>
+  </tr>
+  <tr>
+    <td>已适配耳机</td>
+    <td>
+      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO 系列</a> · <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo 系列</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#huawei">华为</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">荣耀</a> · <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">小米系列</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#edifier">漫步者</a> · <a href="docs/SUPPORTED_DEVICES.md#soundcore">声阔</a> · <a href="docs/SUPPORTED_DEVICES.md#sennheiser">森海塞尔</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">三星</a> · <a href="docs/SUPPORTED_DEVICES.md#google">Google</a> · <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing / CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+    </td>
+    <td>连接弹窗、音量调节、<br>电量、降噪、EQ 等功能</td>
+  </tr>
+  <tr>
+    <td>未适配的音频设备</td>
+    <td>其他蓝牙耳机和音箱</td>
+    <td>连接弹窗、音量调节</td>
+  </tr>
+</table>
 
 [完整型号清单](docs/SUPPORTED_DEVICES.md) · [小米与 Redmi](docs/XIAOMI_SUPPORT.md) · [功能与限制](docs/COMPATIBILITY.md) · [验证记录](docs/VALIDATION.md)
 
