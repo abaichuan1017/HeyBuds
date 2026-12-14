@@ -4,7 +4,7 @@
 <p align="center">在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。</p>
 <p align="center"><a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-## 下载（Apple Silicon）
+## 下载
 
 <table width="100%">
   <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
