@@ -503,6 +503,10 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         } while Date() < deadline
         throw ProtocolError.readbackMismatch
     }
+    public var canStopFinding:Bool {
+        if let xiaomi=additionalSession as? XiaomiSession { return xiaomi.canStopFinding }
+        return model?.function["findDevice"].enabled == true && canWrite(Command.find)
+    }
     public func find(_ enabled:Bool) async throws -> WriteOutcome {
         if let xiaomi=additionalSession as? XiaomiSession { return try await xiaomi.find(enabled) }
         if let brandSession { return try await brandSession.find(enabled) }

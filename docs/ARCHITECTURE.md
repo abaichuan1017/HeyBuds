@@ -67,6 +67,8 @@ Samsung 初代使用 FE/EE 帧和独立服务；新旧状态按型号解析。Bo
 
 ## Xiaomi / Redmi 精确型号
 
-`XiaomiModels.json` 独立增加 16 条，其他运行时目录保持原字节。`XiaomiFrameCodec` 按请求/响应分别处理序列与状态字节，严格检查长度、帧尾和完整 TLV；`XiaomiCommandAuth` 必须完成双方 50/51 交换。型号规定 C0/C4、认证、BLE 或 SDP 服务和允许的配置 ID，失败不回退成未认证控制。
+`XiaomiModels.json` 保存 17 个型号。11 款支持 MMA 控制，1 款通过 BLE 只读，5 款由 `XiaomiBatterySession` 按已连接设备地址读取系统电量。`XiaomiFrameCodec` 检查帧长、帧尾和 TLV。端点、服务、配置 ID 和认证方式由 `XiaomiProfile` 指定。需要认证时，`XiaomiCommandAuth` 必须完成 50/51 双向交换，失败即结束会话。
 
-`XiaomiSession` 在设备身份核对后只读取本型号允许的字段，写操作串行并以新回读确认，超时的探测序列不会复用。手势保留另一耳及未知记录，自定义 EQ 尊重设备范围和选中状态。`XiaomiBatterySession` 只读取有界的系统蓝牙报告，精确匹配当前已连接设备，不发送 MMA 命令。总电量动态使用现有单电池显示；无系统值保持未知。详细范围见[Xiaomi 支持](XIAOMI_SUPPORT.md)。
+`XiaomiSession` 串行写入，以新回读或指定通知确认设置。探测超时后丢弃迟到的响应，后续刷新可重试。手势修改保留另一耳及未知记录，自定义 EQ 受设备范围和选中状态约束。
+
+Xiaomi Buds 4 Pro 使用电量掩码请求 DeviceInfo。该响应可省略身份 TLV，若返回则必须匹配 VID `0x2717` 和 PID `0x5035` 或 `0x503B`。降噪模式和强度一起写入，手势整表写入，空间音频写 `0x001D`、读 `0x001E`。固件 2.5.7.4 的贡献者报告及全球版验证边界见 [Xiaomi 支持](XIAOMI_SUPPORT.md)。

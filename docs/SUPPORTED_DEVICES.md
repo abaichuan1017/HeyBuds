@@ -234,6 +234,7 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## Xiaomi / Redmi
 
+- Xiaomi Buds 4 Pro（[贡献者实测报告 / Contributor report](https://github.com/abaichuan1017/HeyBuds/pull/5) · 2.5.7.4）
 - Xiaomi Buds 5 Pro（蓝牙版 / Bluetooth edition）
 - Redmi Buds 8 Pro
 - Redmi Buds 8 Lite
@@ -251,7 +252,7 @@ This list follows the current app catalog. Duplicate display names are merged an
 - Redmi Buds 3（系统电量 / system battery）
 - Mi True Wireless Earbuds Basic S（TWSEJ05LS，系统电量 / system battery）
 
-逐型号功能见[Xiaomi / Redmi 支持](XIAOMI_SUPPORT.md)。旧系列识别保留；未列型号不继承以上控制能力。 / See the model-specific scope. Legacy family detection remains separate.
+[逐型号功能 / Model-specific features](XIAOMI_SUPPORT.md) · Xiaomi Buds 4 Pro 全球版仍待实机验证。旧系列识别独立保留。 / The global Xiaomi Buds 4 Pro variant remains unverified. Legacy family detection stays separate.
 
 ## 其他音频设备 / Other audio devices
 

@@ -11,10 +11,18 @@ import HeyBudsProtocol
     var active=false,applyWrites=true,corruptIdentity=false,corruptReadback=false,wrongTarget=false
     var corruptOtherGesture=false,wrongAuthentication=false,holdAuthentication=false
     var commands:[XiaomiFrame]=[]
-    var config:[UInt16:[UInt8]]=[11:[1,19],7:[0],4:[1],47:[0],12:[0],29:[5],2:[4,8,1,1,2,3,2,3,2,3,0,6,99,200,201]]
+    var config:[UInt16:[UInt8]]=[7:[0],4:[1],3:[0],47:[0],12:[0],29:[5],30:[0x18],9:[0,3],2:[4,8,1,1,2,3,2,3,2,3,0,6,99,200,201]]
+    var deviceInfo:[UInt8]?
+    var nextReadbacks:[UInt16:[[UInt8]]]=[:]
+    var dropNextRead:Set<UInt16>=[]
+    var dropWear=false
     var wear=true
+    var batteryBytes:[UInt8]=[0xE4,90,255]
     init(_ profile:XiaomiProfile) {
         self.profile=profile
+        // The verified Buds 4 Pro declares two-byte noise modes; the other
+        // profiles keep the one-byte mode plus strength layout.
+        config[11]=profile.noiseWriteByConfig ? [1,0] : [1,19]
         var eq:[UInt8]=[1,10,6,6,1,0,10]
         for f in XiaomiProtocol.frequencies { eq += [UInt8(f >> 8),UInt8(truncatingIfNeeded:f),0] }
         config[55]=eq
@@ -40,14 +48,17 @@ import HeyBudsProtocol
                 try emit(XiaomiFrame(type:0xC0,opcode:0x50,sequence:201,payload:[1]+Array(repeating:7,count:16)))
             case 2:
                 let pid=corruptIdentity ? UInt16(0xFFFF) : profile.productIDs.sorted().first ?? 0x50F8
-                let payload:[UInt8]=[5,3,0x27,0x17,UInt8(pid >> 8),UInt8(truncatingIfNeeded:pid),5,1,0x12,0x37,0x12,0x37,4,7,0xE4,90,255]
-                try emit(frame.reply(payload,type:wrongTarget ? 4 : frame.type & 7))
+                let payload:[UInt8]=[5,3,0x27,0x17,UInt8(pid >> 8),UInt8(truncatingIfNeeded:pid),5,1,0x12,0x37,0x12,0x37,4,7]+batteryBytes
+                try emit(frame.reply(deviceInfo ?? payload,type:wrongTarget ? 4 : frame.type & 7))
             case 9:
+                if dropWear { continue }
                 try emit(frame.reply([2,10,wear ? 0 : 1],type:frame.type & 7))
             case 0xF3:
                 guard frame.payload.count == 2 else { throw ProtocolError.invalidPayload }
                 let id=UInt16(frame.payload[0]) << 8 | UInt16(frame.payload[1])
-                if let value=config[id] {
+                if dropNextRead.remove(id) != nil { continue }
+                let scripted=nextReadbacks[id]?.isEmpty == false ? nextReadbacks[id]?.removeFirst() : nil
+                if let value=scripted ?? config[id] {
                     let payload=corruptReadback ? [UInt8(10),0,UInt8(truncatingIfNeeded:id),0] : try XiaomiProtocol.config(id,value)
                     try emit(frame.reply(payload,type:frame.type & 7))
                 } else { try emit(frame.reply(type:frame.type & 7,status:9)) }
@@ -63,7 +74,7 @@ import HeyBudsProtocol
                 guard let records=XiaomiProtocol.records(frame.payload,idBytes:2) else { throw ProtocolError.invalidPayload }
                 if applyWrites {
                     for (id,value) in records {
-                        if id == 2,let old=config[2],var rows=XiaomiProtocol.gestures(old),value.count == 3,var pair=rows[value[0]] {
+                        if id == 2,!profile.writesWholeGestureTable,let old=config[2],var rows=XiaomiProtocol.gestures(old),value.count == 3,var pair=rows[value[0]] {
                             for i in 0..<2 where value[i+1] != 255 { pair[i]=value[i+1] }
                             if corruptOtherGesture { pair[1] &+= 1 }
                             rows[value[0]]=pair
@@ -71,6 +82,8 @@ import HeyBudsProtocol
                         } else if id == 55 {
                             var reply=value;reply[2]=6;reply[3]=6;config[id]=reply
                         } else { config[id]=value }
+                        // 0x001D is the write mirror of the readable 0x001E.
+                        if id == 29,profile == .buds4pro { config[30]=value }
                     }
                 }
                 try emit(frame.reply(type:frame.type & 7))
@@ -109,6 +122,196 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
     } else if session.model?.noiseOptions.isEmpty == false {
         #expect(try await session.setNoise(.transparency) == .confirmed)
     }
+}
+
+@Test @MainActor func xiaomiBuds4ProReadsBatteryMaskAndLeavesZeroLevelsUnknown() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=DeviceSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.initialize()
+    #expect(session.ready && session.model?.id == "xiaomi:buds4pro")
+    // The verified firmware needs no 50/51 authentication and answers the
+    // battery-only DeviceInfo mask.
+    #expect(!radio.commands.contains { $0.opcode == 0x50 })
+    #expect(radio.commands.first { $0.isRequest && $0.opcode == 2 }?.payload == [0,0,0,0x80])
+    #expect(session.state.batteries[.left]?.percent == 100 && session.state.batteries[.left]?.charging == true)
+    #expect(session.state.batteries[.right]?.percent == 90 && session.state.batteries[.right]?.charging == false)
+    #expect(session.state.batteries[.enclosure] == nil)
+    // A zero level is "no reading" on this firmware, never 0%.
+    radio.batteryBytes=[0,0,0x5B]
+    await session.refresh()
+    #expect(session.state.batteries[.left] == nil && session.state.batteries[.right] == nil)
+    #expect(session.state.batteries[.enclosure]?.percent == 91)
+}
+
+@Test @MainActor func xiaomiBuds4ProNoiseDepthIsWrittenThroughConfigEleven() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.refresh()
+    #expect(session.state.noise == .anc)
+    #expect(session.model?.noiseOptions.contains { $0.mode == .deep } == true)
+    #expect(try await session.setNoise(.deep) == .confirmed)
+    #expect(radio.commands.contains { $0.opcode == 0xF2 && $0.payload == [4,0,11,1,3] })
+    #expect(session.state.noise == .deep)
+    #expect(try await session.setNoise(.light) == .confirmed)
+    #expect(session.state.noise == .light)
+    // The two-byte config notification carries the level and is applied ...
+    radio.onEvent?(.data(try XiaomiFrameCodec.encode(XiaomiFrame(type:0xC7,opcode:0xF4,sequence:7,payload:[4,0,11,2,0]))))
+    #expect(session.state.noise == .transparency)
+    // ... but a one-byte 0x0E mode notification cannot, so it is ignored.
+    radio.onEvent?(.data(try XiaomiFrameCodec.encode(XiaomiFrame(type:0xC7,opcode:0x0E,sequence:8,payload:[2,4,1]))))
+    #expect(session.state.noise == .transparency)
+}
+
+@Test @MainActor func xiaomiBuds4ProBatteryOnlyReplyMayOmitIdentityButCannotContradictIt() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let battery:[UInt8]=[4,7,85,90,255]
+    radio.deviceInfo=battery
+    defer { session.close() };try await session.open();await session.refresh()
+    #expect(session.ready && session.state.productID == nil && session.state.batteries[.left]?.percent == 85)
+    radio.deviceInfo=[5,3,0x27,0x17,0x50,0x3B]+battery
+    await session.refresh()
+    #expect(session.ready && session.state.productID == "2717:503B")
+    radio.deviceInfo=[5,3,0x27,0x17,0x50,0xAD]+battery
+    let count=radio.commands.count
+    await session.refresh()
+    #expect(!session.ready && !session.canStopFinding && !radio.active)
+    #expect(radio.commands.dropFirst(count).map(\.opcode) == [2])
+}
+
+@Test @MainActor func xiaomiBuds4ProRejectsMalformedOrMismatchedIdentityBeforeSettings() async throws {
+    let catalog=try ModelCatalog()
+    let cases:[([UInt8],ProtocolError)]=[
+        ([4,3,0x27,0x17,0x50],.invalidPayload),
+        ([5,3,0x12,0x34,0x50,0x35],.unsupported),
+        ([5,3,0x27,0x17,0x50,0xAD],.unsupported)
+    ]
+    for (identity,expected) in cases {
+        let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:catalog)
+        radio.deviceInfo=identity+[4,7,85,90,255]
+        do { try await session.open();Issue.record("Invalid identity allowed controls") }
+        catch { #expect(error as? ProtocolError == expected) }
+        #expect(!session.ready && !session.canStopFinding && !radio.active)
+        #expect(radio.commands.map(\.opcode) == [2])
+    }
+}
+
+@Test @MainActor func xiaomiBuds4ProGestureWriteSendsTheWholeTableAndKeepsUnknownRows() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.refresh()
+    let entry=try #require(session.state.gestures.first { $0.side == 1 && $0.gesture == 2 })
+    #expect(session.gestureActions(entry).contains(1))
+    radio.config[2]=[4,8,1,1,2,255,2,3,2,3,0,6,99,200,201]
+    #expect(try await session.setGesture(entry,action:1) == .confirmed)
+    let write=try #require(radio.commands.first { $0.opcode == 0xF2 && $0.payload.starts(with:[17,0,2]) })
+    // Common gesture 2 (double press) is wire type 1, so that row carries the
+    // change and the rest of the table is sent back unchanged.
+    #expect(write.payload == [17,0,2,1,1,255,2,3,2,3,0,6,4,8,1,99,200,201])
+    #expect(radio.config[2] == [1,1,255,2,3,2,3,0,6,4,8,1,99,200,201])
+    // A row whose action is not in the vocabulary still round-trips.
+    #expect(XiaomiProtocol.gestures(radio.config[2]!)?[99] == [200,201])
+}
+
+@Test @MainActor func xiaomiBuds4ProNeverReplacesGesturesFromAPartialTable() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.refresh()
+    let entry=try #require(session.state.gestures.first { $0.side == 1 && $0.gesture == 2 })
+    let partial:[UInt8]=[1,2,3]
+    try radio.emit(XiaomiFrame(type:0xC7,opcode:0xF4,sequence:20,payload:XiaomiProtocol.config(2,partial)))
+    radio.nextReadbacks[2]=[partial,partial]
+    do { _ = try await session.setGesture(entry,action:1);Issue.record("Wrote a partial gesture table") }
+    catch { #expect(error as? ProtocolError == .invalidPayload) }
+    await session.refresh()
+    #expect(!session.canWrite(Command.setGestures) && !radio.commands.contains { $0.opcode == 0xF2 })
+    await session.refresh()
+    #expect(session.canWrite(Command.setGestures))
+}
+
+@Test @MainActor func xiaomiBuds4ProSpatialMirrorRetriesOnlyTheRead() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.refresh()
+    let spatial=try #require(session.availableFeatures.first { $0.key == "spatialSound" })
+    // Fresh preflight, one stale mirror after the write, then the actual updated byte.
+    radio.nextReadbacks[30]=[[0x98],[0x98]]
+    let count=radio.commands.count
+    #expect(try await session.setFeature(spatial,enabled:true) == .confirmed)
+    let sent=radio.commands.dropFirst(count)
+    #expect(sent.map(\.opcode) == [0xF3,0xF2,0xF3,0xF3])
+    #expect(sent.filter { $0.opcode == 0xF3 }.allSatisfy { $0.payload == [0,30] })
+    #expect(radio.config[30] == [0x99])
+}
+
+@Test @MainActor func xiaomiBuds4ProAutoAnswerSpatialAndFindNeedFreshReadback() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=DeviceSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.initialize()
+    #expect(session.availableFeatures.contains { $0.key == "dual" })
+    let autoAnswer=try #require(session.availableFeatures.first { $0.key == "autoAnswer" })
+    let spatial=try #require(session.availableFeatures.first { $0.key == "spatialSound" })
+    #expect(session.state.switches[0x12] == false && session.state.switches[0x1B] == false)
+    #expect(session.canSetFeature(autoAnswer) && session.canSetFeature(spatial))
+    #expect(try await session.setFeature(autoAnswer,enabled:true) == .confirmed)
+    #expect(radio.commands.contains { $0.opcode == 0xF2 && $0.payload == [3,0,3,1] })
+    #expect(session.state.switches[0x12] == true)
+    #expect(try await session.setFeature(spatial,enabled:true) == .confirmed)
+    #expect(radio.commands.contains { $0.opcode == 0xF2 && $0.payload == [3,0,29,0x19] })
+    #expect(session.state.switches[0x1B] == true)
+    #expect(try await session.find(true) == .confirmed)
+    #expect(radio.commands.contains { $0.opcode == 0xF2 && $0.payload == [4,0,9,1,3] })
+    #expect(try await session.find(false) == .confirmed)
+    radio.corruptReadback=true
+    do { _ = try await session.find(false);Issue.record("Find confirmed without a fresh readback") }
+    catch { #expect(error as? ProtocolError == .invalidPayload) }
+}
+
+@Test(arguments:[false,true]) @MainActor
+func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1)
+    try await session.open()
+    #expect(!session.canStopFinding && !session.canWrite(Command.find))
+    await session.refresh()
+    if timeout { radio.dropNextRead=[9] }
+    else { radio.nextReadbacks[9]=[[1,255]] }
+    do { _ = try await session.find(true);Issue.record("Unverified find was confirmed") }
+    catch { #expect(error as? ProtocolError == (timeout ? .timeout(0) : .invalidPayload)) }
+    #expect(radio.config[9] == [1,3] && session.ready && session.canStopFinding && !session.canWrite(Command.find))
+    radio.config[12]=[8]
+    let count=radio.commands.count
+    #expect(try await session.find(false) == .confirmed)
+    #expect(radio.commands.dropFirst(count).map(\.payload) == [[4,0,9,0,3],[0,9]])
+    session.close()
+    #expect(!session.canStopFinding)
+}
+
+@Test @MainActor func xiaomiBuds4ProFindChecksFreshWearAndBothTargets() async throws {
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    defer { session.close() };try await session.open();await session.refresh()
+    radio.config[12]=[4]
+    do { _ = try await session.find(true);Issue.record("Started find with the right ear worn") }
+    catch { #expect(error as? ProtocolError == .unsupported) }
+    #expect(!radio.commands.contains { $0.opcode == 0xF2 })
+    radio.config[12]=[0]
+    radio.nextReadbacks[9]=Array(repeating:[1,1],count:3)
+    do { _ = try await session.find(true);Issue.record("Only one ear confirmed a two-ear request") }
+    catch { #expect(error as? ProtocolError == .readbackMismatch) }
+    radio.nextReadbacks[9]=Array(repeating:[0,2],count:3)
+    do { _ = try await session.find(false);Issue.record("A partial stop was confirmed") }
+    catch { #expect(error as? ProtocolError == .readbackMismatch) }
+    radio.nextReadbacks[9]=[[0,0]]
+    #expect(try await session.find(false) == .confirmed)
+    #expect(radio.commands.filter { $0.opcode == 0xF2 }.count == 3)
+}
+
+@Test @MainActor func xiaomiOptionalTimeoutCanRecoverWithoutReopeningTheSession() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1)
+    defer { session.close() };try await session.open()
+    radio.dropNextRead=[4];radio.dropWear=true
+    await session.refresh()
+    #expect(session.ready && !session.availableFeatures.contains { $0.key == "dual" || $0.key == "wear" })
+    radio.dropWear=false
+    await session.refresh(automatic:true)
+    #expect(!session.availableFeatures.contains { $0.key == "dual" || $0.key == "wear" })
+    await session.refresh()
+    #expect(session.availableFeatures.contains { $0.key == "dual" })
+    #expect(session.availableFeatures.contains { $0.key == "wear" })
+    let reads=radio.commands.filter { $0.opcode == 0xF3 && $0.payload == [0,4] }
+    #expect(reads.count == 2 && Set(reads.map(\.sequence)).count == 2)
 }
 
 @Test @MainActor func xiaomiGenericACKOrMalformedReadCannotConfirmNoiseWrite() async throws {

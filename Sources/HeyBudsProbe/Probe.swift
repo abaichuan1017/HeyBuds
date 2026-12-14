@@ -10,12 +10,20 @@ import HeyBudsBluetooth
             let catalog=try ModelCatalog()
             if args.first == "catalog" {
                 let rows=catalog.models.map { model -> [String:Any] in
-                    ["productID":model.id,"name":model.name,"brand":model.brand,"protocolFamily":model.family.rawValue,"aliases":model.aliases,
-                     "sourceAdaptation":"imported","catalogValidation":"tested",
-                     "protocolFixtureCoverage":["06C410","064014","066452","06EC10"].contains(model.id) ? "representative profile" : "catalog only",
-                     "hardwareVerifiedFeatures":[String](),"noiseModes":model.noiseOptions.map { $0.mode.rawValue },
-                     "eqWireIDs":model.presets.map { Int($0.id) },"spatialModes":model.spatialModes.map(Int.init),
-                     "customEQBands":model.customEQFrequencies,"switches":model.features.map(\.key)]
+                    var row:[String:Any]=[
+                        "productID":model.id,"name":model.name,"brand":model.brand,"protocolFamily":model.family.rawValue,"aliases":model.aliases,
+                        "sourceAdaptation":"imported","catalogValidation":"tested",
+                        "protocolFixtureCoverage":["06C410","064014","066452","06EC10"].contains(model.id) ? "representative profile" : "catalog only",
+                        "hardwareVerifiedFeatures":[String](),"noiseModes":model.noiseOptions.map { $0.mode.rawValue },
+                        "eqWireIDs":model.presets.map { Int($0.id) },"spatialModes":model.spatialModes.map(Int.init),
+                        "customEQBands":model.customEQFrequencies,"switches":model.features.map(\.key)
+                    ]
+                    if model.id == "xiaomi:buds4pro" {
+                        row["protocolFixtureCoverage"]="simulated session"
+                        row["contributorReport"]=["source":"https://github.com/abaichuan1017/HeyBuds/pull/5",
+                                                  "firmware":"2.5.7.4","macOS":"27.0","variant":"unknown"]
+                    }
+                    return row
                 }
                 let data=try JSONSerialization.data(withJSONObject:rows,options:[.prettyPrinted,.sortedKeys])
                 FileHandle.standardOutput.write(data); print("")

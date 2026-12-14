@@ -2,7 +2,7 @@
 
 HeyBuds preserves upstream license notices and uses public file fingerprints in [upstream-sources.json](upstream-sources.json). The SHA-256 values identify the local reference snapshot used for the port; no unverified Git commit or release tag is invented.
 
-The 16 explicit Xiaomi / Redmi profiles use the fixed references and license boundaries recorded in [Xiaomi provenance](licenses/Xiaomi.md). BudsLink's GPL v3 authentication algorithm/tables are ported with attribution and a bundled license. The separate frame/session implementation uses model-specific protocol facts; AGPL sources are not copied. Model-level support and hardware limits are listed in [Xiaomi support](XIAOMI_SUPPORT.md).
+The 17 explicit Xiaomi / Redmi profiles use the fixed revisions and license terms in [Xiaomi provenance](licenses/Xiaomi.md). The BudsLink GPL v3 authentication port includes attribution and a bundled license. The separate frame and session code uses model-specific protocol facts. See [Xiaomi support](XIAOMI_SUPPORT.md) for per-model limits.
 
 | Reference | License | Use |
 | --- | --- | --- |
@@ -47,3 +47,7 @@ These references establish protocol and model evidence. Their hardware observati
 The following 39-model expansion uses fixed Windows/Linux reference revisions: OpenSCQ30 for Soundcore, momentum4-control for Sennheiser, Omaphones/JBL Control/770NC Windows Controller for JBL, OpenFreebuds for HONOR, SonyHeadphonesClient/Sound Connect for Sony and QC35, GalaxyBudsClient for Samsung, and ear-web/Omaphones for Nothing/CMF. The [model-level scope and source table](DESKTOP_EXPANSION.md) links the pinned versions; additional read-file fingerprints are in `upstream-sources.json`.
 
 OpenSCQ30 preset curves and encoding are adapted under GPL-3.0-or-later. MIT notices and other GPL texts are retained in `Licenses/`. ear-web's conflicting AGPL/GPL declarations remain unresolved: only interoperability facts were used, with no implementation or assets copied. Source inspection is explicitly acknowledged in [Nothing provenance](licenses/Nothing.md). No upstream hardware observation is promoted to a HeyBuds/macOS result.
+
+## Xiaomi Buds 4 Pro references
+
+[XiaomiTWS](https://github.com/web1n/android_packages_apps_XiaomiTWS/tree/0927e57cae772ac1016691b0930fb279fff51229) (Apache-2.0) supplies model IDs, configuration IDs and field layouts. [TWS-Pods-PC](https://github.com/Zhaoyi-ya/TWS-Pods-PC/tree/3350f424c1ab69c4bc6cff92dd7b603fb0025db2) (GPL-3.0) provides a cross-check for MMA frames and configuration fields. Both supplied protocol facts only. [File fingerprints](upstream-sources.json) identify the exact references. The [contributor’s hardware report](https://github.com/abaichuan1017/HeyBuds/pull/5) covers firmware 2.5.7.4 and does not identify the regional variant.

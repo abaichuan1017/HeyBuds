@@ -4,9 +4,13 @@
 
 - 应用图标沿用蓝底白色双耳设计，增加分层玻璃效果，适配深色和着色外观。菜单栏符号保持不变。
 - 减少鼠标、手机等设备误触发的连接提醒。在设备菜单的「管理设备」中可显示遗漏的耳机、隐藏其他设备或恢复自动筛选。
+- 新增 Xiaomi Buds 4 Pro 支持，可查看左右耳和充电盒电量，切换降噪强度、均衡器、空间音效与双设备连接。
 
 - The blue and white earbuds now use a layered glass app icon with dark and tinted appearances. The menu bar symbol is unchanged.
 - Fewer false connection alerts for mice and phones. Use Manage devices in the device menu to show missing headphones, hide other devices or restore automatic filtering.
+- Added Xiaomi Buds 4 Pro support for earbud and case batteries, noise cancellation levels, EQ presets, spatial sound and dual connections.
+
+感谢 / Thanks to [@shlllshlll](https://github.com/shlllshlll) · [#4](https://github.com/abaichuan1017/HeyBuds/pull/4) · [#5](https://github.com/abaichuan1017/HeyBuds/pull/5)
 
 ## 1.1 — 2026-12-13
 

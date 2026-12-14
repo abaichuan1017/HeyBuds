@@ -610,3 +610,10 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(events.isEmpty)
     #expect(f.app.selectedID == second.id)
 }
+
+@Test @MainActor func busyPhoneGuidanceRequiresAnExplicitChannelTimeout() {
+    let text=AppModel.connectionFailureMessage(kind:"RFCOMM",error:TransportFailure.timedOut)
+    #expect(text.contains("手机") || text.contains("phone"))
+    let generic=TransportFailure.unavailable("Control service connection timed out")
+    #expect(AppModel.connectionFailureMessage(kind:"RFCOMM",error:generic) == "RFCOMM: "+generic.localizedDescription)
+}

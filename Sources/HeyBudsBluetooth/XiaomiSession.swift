@@ -31,6 +31,8 @@ import HeyBudsProtocol
     private var retiredSequences:Set<UInt8>=[]
     private var configs:[UInt16:[UInt8]]=[:]
     private var unavailable:Set<UInt16>=[]
+    private var observedGestureRows:Set<UInt8>=[]
+    private var observedFind=false
     private var noiseRevision:UInt64=0
     private var noiseStrengths:[NoiseMode:UInt8]=[:]
     private var poll:Task<Void,Never>?
@@ -61,7 +63,7 @@ import HeyBudsProtocol
             let next=sequence;sequence &+= 1
             if !retiredSequences.contains(next) { return next }
         }
-        close();throw ProtocolError.disconnected
+        close();onClose?(ProtocolError.disconnected.localizedDescription);throw ProtocolError.disconnected
     }
     func open() async throws {
         guard let profile,!profile.systemBatteryOnly,model != nil,!active else { throw ProtocolError.unsupported }
@@ -87,14 +89,14 @@ import HeyBudsProtocol
         let token=generation,seq=try nextSequence()
         let bytes=try XiaomiFrameCodec.encode(XiaomiFrame(type:profile?.requestType ?? 0xC4,opcode:opcode,sequence:seq,payload:payload))
         do {
-            let result=try await channel.request(bytes,timeout:optional ? 0.8 : nil,retireOnTimeout:!optional,matching:{ [self] frame in
+            let result=try await channel.request(bytes,timeout:optional ? min(channel.timeout,0.8) : nil,retireOnTimeout:!optional,matching:{ [self] frame in
                 acceptsReply(frame) && frame.opcode == opcode && frame.sequence == seq
             })
             try check(token)
             guard result.status == 0 else { throw ProtocolError.rejected(result.status) }
             return result
         } catch {
-            if optional,(error as? ProtocolError) == .timeout(0) { retiredSequences.insert(seq) }
+            if optional,generation == token,(error as? ProtocolError) == .timeout(0) { retiredSequences.insert(seq) }
             throw error
         }
     }
@@ -106,7 +108,7 @@ import HeyBudsProtocol
     private func readInfo() async throws {
         guard let profile else { throw ProtocolError.unsupported }
         let token=generation,seq=try nextSequence()
-        let frame=try await channel.request(XiaomiFrameCodec.encode(XiaomiFrame(type:profile.requestType,opcode:2,sequence:seq,payload:[255,255,255,255])),matching:{ [self] frame in
+        let frame=try await channel.request(XiaomiFrameCodec.encode(XiaomiFrame(type:profile.requestType,opcode:2,sequence:seq,payload:profile.deviceInfoMask)),matching:{ [self] frame in
             if acceptsReply(frame),frame.opcode == 2,frame.sequence == seq { return true }
             return profile == .redmi6lite && frame.isRequest && frame.opcode == 0x0E &&
                 XiaomiProtocol.records(frame.payload,idBytes:1)?[0].flatMap(XiaomiProtocol.batteries) != nil
@@ -118,43 +120,65 @@ import HeyBudsProtocol
             identified=true;return
         }
         guard frame.status == 0,let records=XiaomiProtocol.records(frame.payload,idBytes:1) else { throw ProtocolError.invalidPayload }
-        if let identity=XiaomiProtocol.identity(records) {
+        // A battery-only response may omit the identity, but a supplied identity must match.
+        if records[3] != nil {
+            guard let identity=XiaomiProtocol.identity(records) else { throw ProtocolError.invalidPayload }
             guard profile.accepts(vendor:identity.vendor,product:identity.product) else { throw ProtocolError.unsupported }
             state.productID=String(format:"%04X:%04X",identity.vendor,identity.product)
-        } else if profile != .clip && profile != .redmi6lite { throw ProtocolError.invalidPayload }
-        guard let bytes=records[7],let batteries=XiaomiProtocol.batteries(bytes) else { throw ProtocolError.invalidPayload }
-        state.batteries=batteries;state.observedQueries.insert(Command.battery)
+        } else if ![.clip,.redmi6lite,.buds4pro].contains(profile) { throw ProtocolError.invalidPayload }
+        guard let bytes=records[7],applyBattery(bytes) else { throw ProtocolError.invalidPayload }
         if let bytes=records[1],let firmware=XiaomiProtocol.firmware(bytes) { state.firmware=firmware;state.observedQueries.insert(Command.firmware) }
         identified=true;onChange?()
+    }
+    /// Publish a DeviceInfo/notification battery triple.
+    /// The verified Buds 4 Pro firmware reports 0 for a bud that has no reading;
+    /// showing 0% there is wrong, so that slot is cleared instead.
+    private func applyBattery(_ bytes:[UInt8]) -> Bool {
+        guard var batteries=XiaomiProtocol.batteries(bytes) else { return false }
+        if profile?.zeroBatteryIsUnknown == true {
+            for (slot,reading) in batteries where reading.percent == 0 { batteries[slot]=nil }
+        }
+        state.batteries=batteries;state.observedQueries.insert(Command.battery)
+        return true
     }
     private func valid(_ id:UInt16,_ value:[UInt8]) -> Bool {
         guard allowedConfigs.contains(id),let model else { return false }
         switch id {
-        case 2:return XiaomiProtocol.gestures(value) != nil
-        case 4,47:return value.count == 1 && value[0] <= 1
+        case 2:
+            guard let rows=XiaomiProtocol.gestures(value) else { return false }
+            return observedGestureRows.isSubset(of:rows.keys)
+        case 3,4,47:return value.count == 1 && value[0] <= 1
         case 7:return value.count == 1 // Unknown preset IDs remain visible but cannot be written.
+        case 9:return value.count == 2 && value[0] <= 1 && value[1] <= 3 && (value[0] == 0 || value[1] != 0)
         case 11:
-            guard let mode=XiaomiProtocol.noise(value),!model.noiseOptions.isEmpty else { return false }
+            guard let mode=XiaomiProtocol.noise(value,options:model.noiseOptions),!model.noiseOptions.isEmpty else { return false }
             if profile == .redmi8pro { return mode == .anc ? value[1] <= 19 : mode == .transparency ? value[1] <= 2 : value[1] == 0 }
             return true
         case 12:return value.count == 1 && value[0] & 0xF0 == 0
         case 29:return value.count == 1 && value[0] & 0xF0 == 0
+        case 30:return value.count == 1 // Preference bits outside bit 0 are retained, not interpreted.
         case 55:return XiaomiProtocol.customEQ(value) != nil
         default:return false
         }
     }
-    private func apply(_ id:UInt16,_ value:[UInt8]) {
-        guard valid(id,value),let model else { return }
+    @discardableResult private func apply(_ id:UInt16,_ value:[UInt8]) -> Bool {
+        guard valid(id,value),let model else { return false }
         configs[id]=value;unavailable.remove(id)
         switch id {
         case 11:
-            state.noise=XiaomiProtocol.noise(value)
+            state.noise=XiaomiProtocol.noise(value,options:model.noiseOptions)
             if let mode=state.noise { noiseStrengths[mode]=value[1] }
             noiseRevision &+= 1;state.observedQueries.insert(Command.noise)
         case 7:state.eq=value[0];state.observedQueries.insert(Command.equalizer)
+        case 9:observedFind=true
+        case 3:state.switches[0x12]=value[0] == 1;state.observedQueries.insert(Command.switches)
         case 4:state.switches[0x11]=value[0] == 1;state.observedQueries.insert(Command.switches)
         case 47:state.switches[6]=value[0] == 1;state.observedQueries.insert(Command.switches)
         case 29:state.spatial=value[0] & 1 == 0 ? 0 : value[0] & 8 != 0 ? 2 : 1;state.observedQueries.insert(Command.spatial)
+        case 30:
+            // The spatial on/off byte is read from 0x001E; the matching write is
+            // 0x001D. Bit 0 is the switch, the other bits are retained preferences.
+            state.switches[0x1B]=value[0] & 1 != 0;state.observedQueries.insert(Command.switches)
         case 12:
             state.placement[.left]=value[0] & 8 != 0 ? 3 : value[0] & 2 != 0 ? 4 : 1
             state.placement[.right]=value[0] & 4 != 0 ? 3 : value[0] & 1 != 0 ? 4 : 1
@@ -162,21 +186,30 @@ import HeyBudsProtocol
         case 55:
             if var entry=XiaomiProtocol.customEQ(value) { entry.selected=state.eq == 10;state.customEQ=[entry];state.observedQueries.insert(Command.customEQ) }
         case 2:
+            // Do not let a partial refresh or notification shrink the next whole-table write.
+            if profile?.writesWholeGestureTable == true,let rows=XiaomiProtocol.gestures(value) {
+                observedGestureRows=Set(rows.keys)
+            }
             state.gestures=XiaomiProtocol.gestureEntries(value,model:model)
             state.observedQueries.insert(Command.gestures)
         default:break
         }
-        onChange?()
+        onChange?();return true
     }
     @discardableResult private func readConfig(_ id:UInt16,optional:Bool=false) async throws -> [UInt8] {
         guard allowedConfigs.contains(id),!optional || !unavailable.contains(id) else { throw ProtocolError.unsupported }
         do {
-            let frame=try await request(0xF3,[UInt8(id >> 8),UInt8(truncatingIfNeeded:id)],optional:optional)
+            // A lost find readback must retire its sequence, not the channel needed to stop ringing.
+            let frame=try await request(0xF3,[UInt8(id >> 8),UInt8(truncatingIfNeeded:id)],optional:optional || id == 9)
             guard let rows=XiaomiProtocol.records(frame.payload,idBytes:2),rows.count == 1,
-                  let value=rows[id],valid(id,value) else { throw ProtocolError.invalidPayload }
-            apply(id,value);return value
+                  let value=rows[id],apply(id,value) else { throw ProtocolError.invalidPayload }
+            return value
         } catch {
-            if active { configs[id]=nil;if optional { unavailable.insert(id) } }
+            if active {
+                // A timeout or a malformed reply can recover on the next refresh.
+                if optional,case ProtocolError.rejected = error { unavailable.insert(id) }
+                if configs.removeValue(forKey:id) != nil { onChange?() }
+            }
             throw error
         }
     }
@@ -186,7 +219,13 @@ import HeyBudsProtocol
             let frame=try await request(9,[0,0,4,0],optional:optional)
             guard let fields=XiaomiProtocol.records(frame.payload,idBytes:1),let bytes=fields[10],bytes.count == 1,bytes[0] <= 1 else { throw ProtocolError.invalidPayload }
             let enabled=bytes[0] == 0;state.switches[4]=enabled;state.observedQueries.insert(Command.switches);onChange?();return enabled
-        } catch { if optional { wearUnavailable=true };state.switches[4]=nil;throw error }
+        } catch {
+            if active {
+                if optional,case ProtocolError.rejected = error { wearUnavailable=true }
+                if state.switches.removeValue(forKey:4) != nil { onChange?() }
+            }
+            throw error
+        }
     }
     private func notification(_ frame:XiaomiFrame) {
         guard active,frame.isRequest,(identified || profile == .redmi6lite || profile == .clip),authentication.machine == nil else { return }
@@ -194,10 +233,13 @@ import HeyBudsProtocol
             for (id,value) in records { apply(id,value) }
         } else if frame.opcode == 0x0E,let records=XiaomiProtocol.records(frame.payload,idBytes:1) {
             let batteryID:UInt16=profile == .clip ? 4 : 0
-            if let bytes=records[batteryID],let batteries=XiaomiProtocol.batteries(bytes) {
-                state.batteries=batteries;state.observedQueries.insert(Command.battery);onChange?()
-            }
-            if profile != .clip,let noise=records[4],noise.count == 1,let mode=[UInt8(0):NoiseMode.off,1:.anc,2:.transparency][noise[0]],model?.noiseOptions.isEmpty == false {
+            if let bytes=records[batteryID],applyBattery(bytes) { onChange?() }
+            // A one-byte noise notification cannot distinguish light/medium/deep,
+            // so it is ignored for a model whose modes carry an ANC level. Those
+            // profiles confirm noise from the config readback instead.
+            if profile != .clip,let noise=records[4],noise.count == 1,
+               let mode=[UInt8(0):NoiseMode.off,1:.anc,2:.transparency][noise[0]],
+               model?.noiseOptions.contains(where:{ $0.mode == mode && $0.writeBytes.count < 2 }) == true {
                 state.noise=mode;noiseRevision &+= 1;onChange?()
             }
         }
@@ -209,25 +251,33 @@ import HeyBudsProtocol
         poll?.cancel();poll=Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(self?.interactive == true ? 12 : 45)) } catch { return }
-                guard let self,self.ready,self.generation == token else { return };await self.refresh()
+                guard let self,self.ready,self.generation == token else { return };await self.refresh(automatic:true)
             }
         }
     }
-    func refresh() async {
+    func refresh() async { await refresh(automatic:false) }
+    // Only poll responsive settings. An explicit refresh can retry optional
+    // requests without spending a sequence number every time the timer fires.
+    func refresh(automatic:Bool) async {
         guard ready else { return };let token=generation
         do {
             try await operations.acquire();defer { operations.release() };try check(token)
             try await readInfo()
-            for id in allowedConfigs.sorted() where !unavailable.contains(id) {
+            for id in allowedConfigs.sorted() where !unavailable.contains(id) && (!automatic || configs[id] != nil) {
                 try check(token);_ = try? await readConfig(id,optional:true)
             }
-            if !wearUnavailable { _ = try? await readWear(optional:true) }
+            if !wearUnavailable, !automatic || state.switches[4] != nil { _ = try? await readWear(optional:true) }
         } catch { if generation == token { close();onClose?(error.localizedDescription) } }
     }
     var availableFeatures:[FeatureDefinition] {
         var result:[FeatureDefinition]=[]
         if state.switches[4] != nil { result.append(FeatureDefinition("wear",4)) }
         if configs[4] != nil { result.append(FeatureDefinition("dual",0x11)) }
+        // Verified Buds 4 Pro switches. Auto answer is config 0x0003; the spatial
+        // on/off byte is read from 0x001E and written through 0x001D. Only models
+        // that declare those config IDs can ever observe them.
+        if configs[3] != nil { result.append(FeatureDefinition("autoAnswer",0x12)) }
+        if configs[30] != nil { result.append(FeatureDefinition("spatialSound",0x1B)) }
         return result
     }
     func canQuery(_ command:UInt16) -> Bool {
@@ -243,25 +293,37 @@ import HeyBudsProtocol
         case Command.setCustomEQ:guard state.eq == 10,configs[55] != nil else { return false };read=Command.customEQ
         case Command.setGestures:guard configs[2] != nil else { return false };read=Command.gestures
         case Command.setSpatial:guard configs[29] != nil else { return false };read=Command.spatial
-        case Command.setSwitch:guard state.switches[4] != nil || configs[4] != nil || configs[47] != nil else { return false };read=Command.switches
-        case Command.find:guard model?.function["findDevice"].enabled == true else { return false };read=Command.wear
+        case Command.setSwitch:
+            guard state.switches[4] != nil || configs[4] != nil || configs[3] != nil || configs[30] != nil || configs[47] != nil else { return false }
+            read=Command.switches
+        case Command.find:
+            guard model?.function["findDevice"].enabled == true else { return false }
+            if profile?.confirmsFindByReadback == true, configs[9] == nil || configs[12] == nil { return false }
+            read=Command.wear
         default:return false
         }
         return reading == nil || reading == read
     }
-    private func writeConfig(_ id:UInt16,_ value:[UInt8],confirm:([UInt8]) -> Bool) async throws -> WriteOutcome {
+    private func writeConfig(_ id:UInt16,_ value:[UInt8],readbackID:UInt16?=nil,confirm:([UInt8]) -> Bool) async throws -> WriteOutcome {
         try await send(0xF2,XiaomiProtocol.config(id,value))
         for attempt in 0..<3 {
-            let actual=try await readConfig(id)
+            let actual=try await readConfig(readbackID ?? id)
             if confirm(actual) { return .confirmed }
             if attempt < 2 { try await Task.sleep(for:.milliseconds(120)) }
         }
         throw ProtocolError.readbackMismatch
     }
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
-        guard canWrite(Command.setNoise),let code=[NoiseMode.off:UInt8(0),.anc:1,.transparency:2][mode] else { throw ProtocolError.unsupported }
+        guard canWrite(Command.setNoise) else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
         if profile != .redmi6lite { _ = try await readConfig(11) }
+        if profile?.noiseWriteByConfig == true {
+            // The verified Buds 4 Pro layout writes config 0x000B with the two
+            // declared bytes, so light/medium/deep are part of the same write.
+            guard let model,let option=model.noiseOptions.first(where:{$0.mode == mode}),option.writeBytes.count == 2 else { throw ProtocolError.unsupported }
+            return try await writeConfig(11,option.writeBytes,confirm:{ XiaomiProtocol.noise($0,options:model.noiseOptions) == mode })
+        }
+        guard let code=[NoiseMode.off:UInt8(0),.anc:1,.transparency:2][mode] else { throw ProtocolError.unsupported }
         if profile == .redmi8pro {
             // C0/F2 is captured on the Mac endpoint. Retain an observed strength
             // for the target mode; zero is the documented first level/preset.
@@ -298,7 +360,19 @@ import HeyBudsProtocol
             _ = try await readWear();try await send(8,[2,6,enabled ? 0 : 1])
             guard try await readWear() == enabled else { throw ProtocolError.readbackMismatch };return .confirmed
         }
-        let id:UInt16=feature.switchID == 6 ? 47 : 4
+        if feature.switchID == 0x1B {
+            // Write the retained preference byte to 0x001D and confirm it from the
+            // readable mirror 0x001E; bit 0 is the switch.
+            let current=try await readConfig(30)
+            let next:UInt8=(current[0] & ~UInt8(1)) | (enabled ? 1 : 0)
+            return try await writeConfig(29,[next],readbackID:30,confirm:{ $0 == [next] })
+        }
+        let id:UInt16
+        switch feature.switchID {
+        case 6: id=47
+        case 0x12: id=3
+        default: id=4
+        }
         _ = try await readConfig(id)
         return try await writeConfig(id,[enabled ? 1 : 0],confirm:{ $0 == [enabled ? 1 : 0] })
     }
@@ -330,19 +404,36 @@ import HeyBudsProtocol
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
         guard var expected=XiaomiProtocol.gestures(try await readConfig(2)),var pair=expected[type] else { throw ProtocolError.invalidPayload }
         pair[Int(entry.side-1)]=value;expected[type]=pair
+        if profile?.writesWholeGestureTable == true {
+            // The verified Buds 4 Pro firmware replaces the whole triple table, so
+            // every reported row is sent back and unassigned sides stay 0xFF.
+            let table=expected.sorted { $0.key < $1.key }.flatMap { [$0.key]+$0.value }
+            return try await writeConfig(2,table,confirm:{ XiaomiProtocol.gestures($0) == expected })
+        }
         let update:[UInt8]=[type,entry.side == 1 ? value : 255,entry.side == 2 ? value : 255]
         return try await writeConfig(2,update,confirm:{ XiaomiProtocol.gestures($0) == expected })
     }
+    var canStopFinding:Bool {
+        ready && profile?.controls == true && model?.function["findDevice"].enabled == true &&
+            (profile?.confirmsFindByReadback != true || observedFind)
+    }
     func find(_ enabled:Bool) async throws -> WriteOutcome {
-        guard canWrite(Command.find) else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
-        if enabled { guard try await readConfig(12)[0] & 12 == 0 else { throw ProtocolError.unsupported } }
-        try await send(0xF2,XiaomiProtocol.config(9,[enabled ? 1 : 0,3]))
-        return .sent // A sound request has no independently readable completion state.
+        if enabled {
+            guard canWrite(Command.find),try await readConfig(12)[0] & 12 == 0 else { throw ProtocolError.unsupported }
+        } else if !canStopFinding { throw ProtocolError.unsupported }
+        let value:[UInt8]=[enabled ? 1 : 0,3]
+        guard profile?.confirmsFindByReadback == true else {
+            try await send(0xF2,XiaomiProtocol.config(9,value))
+            return .sent
+        }
+        // Starting requires both ears. A stopped device may clear the target mask.
+        return try await writeConfig(9,value,confirm:{ $0 == value || (!enabled && $0 == [0,0]) })
     }
     func close() {
         active=false;ready=false;identified=false;generation=UUID();poll?.cancel();poll=nil
         channel.close();authentication.machine=nil;authentication.failure=nil
+        observedGestureRows=[];observedFind=false
         configs=[:];unavailable=[];retiredSequences=[];noiseStrengths=[:];wearUnavailable=false;state=DeviceState();onChange?()
     }
 }

@@ -388,13 +388,25 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 } catch {
                     guard !Task.isCancelled, self.connectionToken == token else { return }
                     self.session?.close(); self.session=nil
-                    errors.append("\(kind): \(error.localizedDescription)")
+                    errors.append(AppModel.connectionFailureMessage(kind:kind,error:error))
                     self.recordDiagnostic("\(kind) connection failed (\((error as NSError).code))")
                 }
             }
             guard !Task.isCancelled, self.connectionToken == token else { return }
             self.phase="idle"; self.error=errors.joined(separator:"\n"); self.revision += 1; self.onStatusChange?()
             self.scheduleReconnect()
+        }
+    }
+    /// Connection errors are matched by type, not by their English text, so the
+    /// guidance can be reworded or translated without changing detection.
+    static func connectionFailureMessage(kind:String,error:Error) -> String {
+        guard let failure=error as? TransportFailure else { return "\(kind): \(error.localizedDescription)" }
+        switch failure {
+        case .timedOut:
+            return L("控制连接超时。请确认耳机在附近，若已连接手机，请先退出手机上的耳机 App 再重试。",
+                     "Controls timed out. Keep the earbuds nearby. If also connected to your phone, close its earbuds app and try again.")
+        case .unavailable:
+            return "\(kind): \(failure.localizedDescription)"
         }
     }
     private func cancelRetry() {
