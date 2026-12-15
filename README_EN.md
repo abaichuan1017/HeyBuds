@@ -39,25 +39,24 @@
 
 <table width="100%">
   <tr>
-    <th width="160">Device</th>
-    <th width="590">Models</th>
+    <th width="150">Device</th>
+    <th width="600">Models</th>
     <th width="330">Features</th>
   </tr>
   <tr>
     <td align="center">Supported</td>
     <td align="center">
-      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a> · <a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a> · <a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a> · <a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a> · <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi&nbsp;/&nbsp;Redmi</a> · <a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a> · <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a> · <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a> · <a href="docs/SUPPORTED_DEVICES.md#google">Google</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a> · <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi&nbsp;/&nbsp;Redmi</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
     </td>
-    <td align="center">Connection pop-ups, volume control, battery levels, noise control, EQ and more</td>
+    <td align="center">Connection pop&#8209;ups<br>Volume control<br>Battery, ANC, EQ</td>
   </tr>
   <tr>
     <td align="center">Other</td>
     <td align="center">Other Bluetooth headphones and speakers</td>
-    <td align="center">Connection pop-ups and volume control</td>
+    <td align="center">Connection pop&#8209;ups<br>Volume control</td>
   </tr>
 </table>
 
