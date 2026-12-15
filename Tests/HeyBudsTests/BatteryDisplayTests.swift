@@ -60,3 +60,21 @@ import HeyBudsProtocol
         }
     }
 }
+
+@Test func systemBatteryPanelDoesNotInventPositionsOrReuseMissingValues() throws {
+    let now = Date()
+    let earbuds = try SystemBatteryProfile(data: Data(#"{"model":"Example Buds 3","battery":["left","right"]}"#.utf8))
+    let main = try SystemBatteryProfile(data: Data(#"{"model":"Example Headset","battery":["main"]}"#.utf8))
+    let separate = SystemBatterySnapshot(batteries: [
+        .left: .init(percent: 0, updatedAt: now),
+        .right: .init(percent: 75, updatedAt: now.addingTimeInterval(-120)),
+        .enclosure: .init(percent: 40, updatedAt: now)
+    ], aggregate: false)
+    let aggregate = SystemBatterySnapshot(batteries: [.left: .init(percent: 25, updatedAt: now)], aggregate: true)
+    let first = BatteryDisplay(profile: earbuds, snapshot: separate, now: now)
+    #expect(first.items.map(\.id) == [.left] && first.menuText == "0%")
+    #expect(BatteryDisplay(profile: main, snapshot: aggregate, now: now).items.map(\.id) == [.headphones])
+    #expect(BatteryDisplay(profile: earbuds, snapshot: aggregate, now: now).items.isEmpty)
+    #expect(BatteryDisplay(profile: main, snapshot: separate, now: now).items.isEmpty)
+    #expect(BatteryDisplay(profile: earbuds, snapshot: .init(batteries: [:], aggregate: false)).items.isEmpty)
+}

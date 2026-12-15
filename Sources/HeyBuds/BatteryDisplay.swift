@@ -1,5 +1,6 @@
 import SwiftUI
 import HeyBudsProtocol
+import HeyBudsBluetooth
 
 /// A single, ordered set of cells for the panel, connection tip, menu and VoiceOver.
 /// A numbered earbud has no confirmed left/right position.
@@ -57,6 +58,23 @@ struct BatteryDisplay: Equatable {
         } else {
             items = [item(.left,state.batteries[.left],placement:state.placement[.left]),
                      item(.right,state.batteries[.right],placement:state.placement[.right]),enclosure]
+        }
+    }
+
+    /// Only show the fields present in both the reviewed profile and this snapshot.
+    init(profile: SystemBatteryProfile, snapshot: SystemBatterySnapshot, now: Date = Date()) {
+        items = SystemBatteryProfile.Part.allCases.compactMap { part -> Item? in
+            guard profile.battery.contains(part), snapshot.aggregate == (part == .main) else { return nil }
+            let slot: BatterySlot
+            let id: Part
+            switch part {
+            case .main: slot = .left; id = .headphones
+            case .left: slot = .left; id = .left
+            case .right: slot = .right; id = .right
+            case .enclosure: slot = .enclosure; id = .enclosure
+            }
+            guard let reading = snapshot.batteries[slot], reading.isCurrent(at: now) else { return nil }
+            return Item(id: id, reading: reading, placement: nil)
         }
     }
 
@@ -147,4 +165,29 @@ private struct BatteryCell: View {
 private func wearLabel(_ value:UInt8,t500:Bool) -> String? {
     if t500 { return value == 0 ? L("已入盒","In case") : value == 3 ? L("使用中","In use") : nil }
     switch value { case 1,5:return L("未佩戴","Not worn"); case 3,7:return L("已佩戴","Worn"); case 4:return L("已入盒","In case"); default:return nil }
+}
+
+/// This view exists only while the popover is open for a matching system audio device.
+struct SystemBatteryRow: View {
+    let address: String
+    let profile: SystemBatteryProfile
+    let threshold: Int
+    @ViewState private var display: BatteryDisplay?
+
+    var body: some View {
+        VStack {
+            if let display, !display.items.isEmpty {
+                BatteryRow(display: display, threshold: threshold).padding(.vertical, 6)
+            }
+        }
+        .task(id: profile.model) {
+            display = nil
+            while !Task.isCancelled {
+                let snapshot = try? await SystemBatterySnapshot.read(address: address)
+                guard !Task.isCancelled else { return }
+                display = snapshot.map { BatteryDisplay(profile: profile, snapshot: $0) }
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+            }
+        }
+    }
 }

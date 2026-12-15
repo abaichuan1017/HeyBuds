@@ -39,30 +39,35 @@
 
 <table width="100%">
   <tr>
-    <th width="290">Device</th>
-    <th width="420">Models</th>
-    <th width="370">Features</th>
+    <th width="160">Device</th>
+    <th width="590">Models</th>
+    <th width="330">Features</th>
   </tr>
   <tr>
-    <td>Supported headphones</td>
-    <td>
-      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO series</a> · <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo series</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi series</a> · <a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a> · <a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a> · <a href="docs/SUPPORTED_DEVICES.md#google">Google</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a> · <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing / CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+    <td align="center">Supported</td>
+    <td align="center">
+      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a> · <a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a> · <a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a> · <a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a> · <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi&nbsp;/&nbsp;Redmi</a> · <a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a> · <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a> · <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a> · <a href="docs/SUPPORTED_DEVICES.md#google">Google</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a> · <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
     </td>
-    <td>Connection pop-ups, volume control, battery levels, noise control, EQ and more</td>
+    <td align="center">Connection pop-ups, volume control, battery levels, noise control, EQ and more</td>
   </tr>
   <tr>
-    <td>Other audio devices</td>
-    <td>Other Bluetooth headphones and speakers</td>
-    <td>Connection pop-ups and volume control</td>
+    <td align="center">Other</td>
+    <td align="center">Other Bluetooth headphones and speakers</td>
+    <td align="center">Connection pop-ups and volume control</td>
   </tr>
 </table>
 
-[Full model list](docs/SUPPORTED_DEVICES.md) · [Xiaomi and Redmi](docs/XIAOMI_SUPPORT.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md)
+[Full model list](docs/SUPPORTED_DEVICES.md) · [Features and limitations](docs/COMPATIBILITY.md)
+
+## Add support for your device
+
+Connect your headphones to your Mac, [download the assistant](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) and follow the [guide](docs/ADAPT_DEVICE.md#english) to check battery readings locally and create a device profile.
+
+[Pull requests](docs/ADAPT_DEVICE.md#share-your-profile) are welcome. Help bring HeyBuds to more headphones and speakers.
 
 ## Install and use
 

@@ -2,7 +2,7 @@
 import Foundation
 import CoreFoundation
 
-public struct XiaomiSystemBattery:Sendable {
+public struct SystemBatterySnapshot:Sendable {
     public let batteries:[BatterySlot:BatteryReading]
     public let aggregate:Bool
     public let firmware:String?
@@ -12,9 +12,12 @@ public struct XiaomiSystemBattery:Sendable {
     /// Consume only the exact connected device's system-reported values. Paired
     /// and historical entries, similarly named devices and invalid levels are ignored.
     public static func parse(_ data:Data,address:String) -> Self? {
-        func normalized(_ address:String) -> String { address.lowercased().filter { $0.isHexDigit } }
-        let key=normalized(address)
-        guard key.count == 12,data.count <= 2_000_000,
+        func normalized(_ address: String) -> String? {
+            guard address.range(of: #"(?i)^(?:[a-f0-9]{12}|[a-f0-9]{2}([:-])[a-f0-9]{2}(?:\1[a-f0-9]{2}){4})\z"#,
+                                options: .regularExpression) != nil else { return nil }
+            return address.lowercased().filter(\.isHexDigit)
+        }
+        guard let key=normalized(address), data.count <= 2_000_000,
               let root=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               let controllers=root["SPBluetoothDataType"] as? [[String:Any]] else { return nil }
         var matches:[[String:Any]]=[]

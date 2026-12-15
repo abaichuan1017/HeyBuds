@@ -2,50 +2,6 @@
 import Foundation
 import HeyBudsProtocol
 
-@MainActor protocol XiaomiBatterySource:EarbudTransport {
-    func snapshot() async throws -> XiaomiSystemBattery
-}
-
-/// No private control socket is opened for a model supported only by system
-/// battery reports. The subprocess is owned, bounded and never logged or saved.
-@MainActor final class XiaomiSystemBatteryTransport:XiaomiBatterySource {
-    var onEvent:((TransportEvent) -> Void)?
-    let label="System Bluetooth"
-    private let address:String
-    private var active=false
-    private var process:Process?
-    init(address:String) { self.address=address }
-    func open() async throws { try Task.checkCancellation();active=true }
-    func send(_ bytes:Data) async throws { throw ProtocolError.unsupported }
-    func snapshot() async throws -> XiaomiSystemBattery {
-        guard active,process == nil else { throw ProtocolError.disconnected }
-        let task=Process(),output=Pipe()
-        task.executableURL=URL(fileURLWithPath:"/usr/sbin/system_profiler")
-        task.arguments=["SPBluetoothDataType","-json"]
-        task.standardOutput=output;task.standardError=FileHandle.nullDevice
-        process=task
-        defer { if process === task { process=nil } }
-        try task.run()
-        let reader=Task.detached(priority:.utility) { () -> (Data,Int32) in
-            let bytes=output.fileHandleForReading.readDataToEndOfFile()
-            task.waitUntilExit();return (bytes,task.terminationStatus)
-        }
-        let watchdog=Task {
-            do { try await Task.sleep(for:.seconds(8)) } catch { return }
-            if task.isRunning { task.terminate() }
-        }
-        defer { watchdog.cancel() }
-        let result=await withTaskCancellationHandler(operation:{ await reader.value },onCancel:{
-            Task { @MainActor in if task.isRunning { task.terminate() } }
-        })
-        try Task.checkCancellation()
-        guard active,result.1 == 0 else { throw ProtocolError.disconnected }
-        guard let snapshot=XiaomiSystemBattery.parse(result.0,address:address) else { throw ProtocolError.disconnected }
-        return snapshot
-    }
-    func close() { active=false;if process?.isRunning == true { process?.terminate() };process=nil }
-}
-
 @MainActor final class XiaomiBatterySession:AdditionalSession {
     private(set) var state=DeviceState()
     private(set) var model:DeviceModel?
@@ -55,14 +11,14 @@ import HeyBudsProtocol
     var onClose:((String?) -> Void)?
     private let profile:XiaomiProfile?
     private let baseModel:DeviceModel?
-    private let source:(any XiaomiBatterySource)?
+    private let source:(any SystemBatterySource)?
     private let operations=RequestGate()
     private var active=false,generation=UUID()
     private var poll:Task<Void,Never>?
     init(transport:EarbudTransport,name:String,catalog:ModelCatalog) {
         let selected=XiaomiProfile.named(name);profile=selected
         baseModel=selected.flatMap { catalog.model(id:$0.modelID) };model=baseModel
-        source=transport as? any XiaomiBatterySource
+        source=transport as? any SystemBatterySource
     }
     private func read() async throws {
         guard let source,let profile,let baseModel else { throw ProtocolError.unsupported }

@@ -151,6 +151,11 @@ struct PanelView: View {
     }
     @ViewBuilder private var home:some View {
         if let device=app.candidate, app.usesSystemAudioControls(device), !app.ready {
+            if app.interactive, device.systemAudioOnly, device.audioConnected, device.visibility != .nonAudio,
+               let address = device.classicAddress, let profile = app.catalog.systemBatteryProfile(named: device.name) {
+                SystemBatteryRow(address: address, profile: profile, threshold: app.lowThreshold)
+                    .id(device.id)
+            }
             VStack(alignment:.leading,spacing:12) {
                 Text(app.status).font(.system(size:14,weight:.semibold))
                 if device.audioConnected { OutputVolumeView(route:device.audioRoute,service:app.volume) }

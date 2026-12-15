@@ -127,6 +127,7 @@ public struct DeviceModel: Identifiable, Sendable {
 
 public struct ModelCatalog: Sendable {
     public let models: [DeviceModel]
+    private let systemBatteryProfiles: [String: SystemBatteryProfile]
     private let byID: [String: DeviceModel]
     private let byProductID: [String: DeviceModel]
     private let byName: [String: DeviceModel]
@@ -141,6 +142,7 @@ public struct ModelCatalog: Sendable {
     private let fallbackNames: [NameMatch]
     public init() throws {
         let resourceBundle = Bundle.main.url(forResource:"HeyBuds_HeyBudsProtocol",withExtension:"bundle").flatMap(Bundle.init(url:)) ?? Bundle.module
+        systemBatteryProfiles = try SystemBatteryProfile.load(from: resourceBundle)
         func resource(_ name: String) throws -> JSONValue {
             guard let file = resourceBundle.url(forResource: name, withExtension: "json") else { throw ProtocolError.invalidPayload }
             return try JSONValue.read(from: file)
@@ -235,6 +237,10 @@ public struct ModelCatalog: Sendable {
             }
         }?.model
     }
+    public func systemBatteryProfile(named name: String) -> SystemBatteryProfile? {
+        systemBatteryProfiles[name.lowercased()]
+    }
+
     public func model(id: String) -> DeviceModel? { byID[id] }
 
     public func model(productID: String?, name: String, override: String? = nil, matching family: EarbudFamily?) -> DeviceModel? {

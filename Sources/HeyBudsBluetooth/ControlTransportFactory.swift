@@ -5,7 +5,7 @@ import HeyBudsProtocol
         guard !device.systemAudioOnly, family.transportKinds(for:device.protocolName).contains(kind) else { throw ProtocolError.unsupported }
         if family == .xiaomi,let profile=XiaomiProfile.named(device.protocolName) {
             if kind == "System",profile.systemBatteryOnly,let address=device.classicAddress {
-                return XiaomiSystemBatteryTransport(address:address)
+                return SystemBatteryTransport(address:address)
             }
             if kind == "BLE" { return BLETransport(name:device.name,profile:.xiaomi) }
             if kind == "RFCOMM",let address=device.classicAddress { return try RFCOMMTransport(address:address,xiaomi:profile) }

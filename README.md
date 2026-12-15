@@ -39,29 +39,34 @@
 
 <table width="100%">
   <tr>
-    <th width="290">设备</th>
-    <th width="420">型号</th>
-    <th width="370">功能</th>
+    <th width="120">设备</th>
+    <th width="620">型号</th>
+    <th width="340">功能</th>
   </tr>
   <tr>
-    <td>已适配耳机</td>
-    <td>
-      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO 系列</a> · <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo 系列</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#huawei">华为</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">荣耀</a> · <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">小米系列</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#edifier">漫步者</a> · <a href="docs/SUPPORTED_DEVICES.md#soundcore">声阔</a> · <a href="docs/SUPPORTED_DEVICES.md#sennheiser">森海塞尔</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">三星</a> · <a href="docs/SUPPORTED_DEVICES.md#google">Google</a> · <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing / CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+    <td align="center">已适配</td>
+    <td align="center">
+      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a> · <a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a> · <a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a> · <a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a> · <a href="docs/SUPPORTED_DEVICES.md#huawei">华为</a> · <a href="docs/SUPPORTED_DEVICES.md#honor">荣耀</a> · <a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">小米&nbsp;/&nbsp;Redmi</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#edifier">漫步者</a> · <a href="docs/SUPPORTED_DEVICES.md#soundcore">声阔</a> · <a href="docs/SUPPORTED_DEVICES.md#sennheiser">森海塞尔</a> · <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a> · <a href="docs/SUPPORTED_DEVICES.md#samsung">三星</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#google">Google</a> · <a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a> · <a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a> · <a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
     </td>
-    <td>连接弹窗、音量调节、<br>电量、降噪、EQ 等功能</td>
+    <td align="center">连接弹窗 · 音量调节<br>电量 · 降噪 · EQ 等</td>
   </tr>
   <tr>
-    <td>未适配的音频设备</td>
-    <td>其他蓝牙耳机和音箱</td>
-    <td>连接弹窗、音量调节</td>
+    <td align="center">未适配</td>
+    <td align="center">其他蓝牙耳机和音箱</td>
+    <td align="center">连接弹窗 · 音量调节</td>
   </tr>
 </table>
 
-[完整型号清单](docs/SUPPORTED_DEVICES.md) · [小米与 Redmi](docs/XIAOMI_SUPPORT.md) · [功能与限制](docs/COMPATIBILITY.md) · [验证记录](docs/VALIDATION.md)
+[完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md)
+
+## 为自己的设备适配
+
+耳机还没适配？连上 Mac，[下载适配助手](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb)，按[使用指南](docs/ADAPT_DEVICE.md)在本机核对电量并生成适配文件。
+
+欢迎[提交 PR](docs/ADAPT_DEVICE.md#提交-pr)，一起支持更多耳机和音箱。
 
 ## 安装与使用
 

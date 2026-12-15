@@ -171,15 +171,16 @@ private func xbytes(_ hex:String) -> [UInt8] {
     func data(_ entries:[[String:Any]],paired:[[String:Any]]=[] ) throws -> Data {
         try JSONSerialization.data(withJSONObject:["SPBluetoothDataType":[["device_connected":entries,"device_not_connected":paired]]])
     }
-    let aggregate=try #require(XiaomiSystemBattery.parse(data([["Redmi Buds 6":device]]),address:address))
+    let aggregate=try #require(SystemBatterySnapshot.parse(data([["Redmi Buds 6":device]]),address:address))
     #expect(aggregate.aggregate && aggregate.batteries[.left]?.percent == 75)
     #expect(aggregate.batteries[.right] == nil && aggregate.batteries[.enclosure] == nil)
-    #expect(try XiaomiSystemBattery.parse(data([],paired:[["Redmi Buds 6":device]]),address:address) == nil)
-    #expect(try XiaomiSystemBattery.parse(data([["A":device],["B":device]]),address:address) == nil)
+    #expect(try SystemBatterySnapshot.parse(data([],paired:[["Redmi Buds 6":device]]),address:address) == nil)
+    #expect(try SystemBatterySnapshot.parse(data([["A":device],["B":device]]),address:address) == nil)
+    #expect(try SystemBatterySnapshot.parse(data([["A":device]]),address:"!"+address) == nil)
     var unknown=device;unknown["device_batteryLevelMain"]="255%"
-    #expect(try XiaomiSystemBattery.parse(data([["A":unknown]]),address:address)?.batteries.isEmpty == true)
+    #expect(try SystemBatterySnapshot.parse(data([["A":unknown]]),address:address)?.batteries.isEmpty == true)
     for invalid in [true,2.5,"7%5%"] as [Any] {
         unknown["device_batteryLevelMain"]=invalid
-        #expect(try XiaomiSystemBattery.parse(data([["A":unknown]]),address:address)?.batteries.isEmpty == true)
+        #expect(try SystemBatterySnapshot.parse(data([["A":unknown]]),address:address)?.batteries.isEmpty == true)
     }
 }

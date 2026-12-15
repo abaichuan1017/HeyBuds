@@ -425,15 +425,15 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
     #expect(!session.ready && session.state.batteries.isEmpty && session.state.noise == nil)
 }
 
-@MainActor private final class XiaomiBatteryRadio:XiaomiBatterySource {
+@MainActor private final class XiaomiBatteryRadio:SystemBatterySource {
     let label="Mock system battery"
     var onEvent:((TransportEvent) -> Void)?
     var active=false,frames=0
-    var value=XiaomiSystemBattery(batteries:[.left:BatteryReading(percent:65)],aggregate:true)
+    var value=SystemBatterySnapshot(batteries:[.left:BatteryReading(percent:65)],aggregate:true)
     func open() async throws { active=true }
     func close() { active=false }
     func send(_ bytes:Data) async throws { frames+=1;throw ProtocolError.unsupported }
-    func snapshot() async throws -> XiaomiSystemBattery { value }
+    func snapshot() async throws -> SystemBatterySnapshot { value }
 }
 
 @Test @MainActor func xiaomiSystemBatteryProfilesNeverOpenMMAOrExposeSettings() async throws {
@@ -442,6 +442,6 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
     #expect(session.ready && session.model?.id == "xiaomi:basicS" && session.model?.singleBattery == true)
     #expect(session.state.batteries[.left]?.percent == 65 && session.state.batteries[.right] == nil)
     #expect(!session.canWrite(Command.setNoise) && !session.canWrite(Command.setSwitch))
-    radio.value=XiaomiSystemBattery(batteries:[:],aggregate:true);await session.refresh()
+    radio.value=SystemBatterySnapshot(batteries:[:],aggregate:true);await session.refresh()
     #expect(session.state.batteries.isEmpty && radio.frames == 0)
 }
