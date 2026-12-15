@@ -9,15 +9,16 @@ public struct SystemBatterySnapshot:Sendable {
     public init(batteries:[BatterySlot:BatteryReading],aggregate:Bool,firmware:String?=nil) {
         self.batteries=batteries;self.aggregate=aggregate;self.firmware=firmware
     }
+    public static func normalizedAddress(_ address: String) -> String? {
+        guard address.range(of: #"(?i)^(?:[a-f0-9]{12}|[a-f0-9]{2}([:-])[a-f0-9]{2}(?:\1[a-f0-9]{2}){4})\z"#,
+                            options: .regularExpression) != nil else { return nil }
+        return address.lowercased().filter(\.isHexDigit)
+    }
+
     /// Consume only the exact connected device's system-reported values. Paired
     /// and historical entries, similarly named devices and invalid levels are ignored.
     public static func parse(_ data:Data,address:String) -> Self? {
-        func normalized(_ address: String) -> String? {
-            guard address.range(of: #"(?i)^(?:[a-f0-9]{12}|[a-f0-9]{2}([:-])[a-f0-9]{2}(?:\1[a-f0-9]{2}){4})\z"#,
-                                options: .regularExpression) != nil else { return nil }
-            return address.lowercased().filter(\.isHexDigit)
-        }
-        guard let key=normalized(address), data.count <= 2_000_000,
+        guard let key=normalizedAddress(address), data.count <= 2_000_000,
               let root=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               let controllers=root["SPBluetoothDataType"] as? [[String:Any]] else { return nil }
         var matches:[[String:Any]]=[]
@@ -25,7 +26,7 @@ public struct SystemBatterySnapshot:Sendable {
             for entry in controller["device_connected"] as? [[String:Any]] ?? [] {
                 for info in entry.values {
                     guard let fields=info as? [String:Any],let raw=fields["device_address"] as? String,
-                          normalized(raw) == key else { continue }
+                          normalizedAddress(raw) == key else { continue }
                     matches.append(fields)
                 }
             }

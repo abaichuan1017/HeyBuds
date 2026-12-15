@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4-dev
+
+- 新增降噪开关检查。先用耳机手动切换，再在支持控制和回读的型号上分别测试关闭和开启。可复制结果或通过 GitHub 反馈。
+- 未适配的耳机和音箱可在断开重连后核对系统电量，在本机启用显示。
+- Check ANC by switching modes on the headset, then test Off and ANC on models that support control and readback. Copy the results or share them on GitHub.
+- Check macOS battery levels after reconnecting an unsupported headset or speaker and enable them locally.
+
 ## 1.3 — 2026-12-14
 
 - 应用图标沿用蓝底白色双耳设计，增加分层玻璃效果，适配深色和着色外观。菜单栏符号保持不变。

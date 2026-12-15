@@ -13,17 +13,25 @@ public struct SystemBatteryProfile: Equatable, Sendable {
     public init(data: Data) throws {
         guard data.count <= 1024,
               let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-              json.count == 2, let name = json["model"] as? String,
-              name == name.trimmingCharacters(in: .whitespacesAndNewlines),
-              name.range(of: #"^[\p{L}0-9][\p{L}0-9 +()._-]{2,63}$"#, options: .regularExpression) != nil,
-              name.range(of: #"(?i)(?:[a-f0-9]{2}[-._ ]?){6}|\d{7}|\.local$"#, options: .regularExpression) == nil,
-              name.contains(where: \.isLetter),
+              json.count == 2, let name = json["model"] as? String, Self.isPublicModel(name),
               let keys = json["battery"] as? [String] else { throw ProtocolError.invalidPayload }
         let parts = Set(keys.compactMap(Part.init(rawValue:)))
-        guard parts.count == keys.count,
-              parts.contains(.main) ? parts.count == 1 : !parts.isDisjoint(with: [.left, .right])
+        guard parts.count == keys.count else { throw ProtocolError.invalidPayload }
+        try self.init(localName: name, battery: parts)
+    }
+
+    public static func isPublicModel(_ name: String) -> Bool {
+        name == name.trimmingCharacters(in: .whitespacesAndNewlines) &&
+        name.range(of: #"^[\p{L}0-9][\p{L}0-9 +()._-]{2,63}$"#, options: .regularExpression) != nil &&
+        name.range(of: #"(?i)(?:[a-f0-9]{2}[-._ ]?){6}|\d{7}|\.local$"#, options: .regularExpression) == nil &&
+        name.contains(where: \.isLetter)
+    }
+
+    /// A private Bluetooth alias can be used locally. Only init(data:) accepts public profiles.
+    public init(localName: String, battery parts: Set<Part>) throws {
+        guard parts.contains(.main) ? parts.count == 1 : !parts.isDisjoint(with: [.left, .right])
         else { throw ProtocolError.invalidPayload }
-        model = name
+        model = localName
         battery = parts
     }
 

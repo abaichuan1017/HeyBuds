@@ -90,6 +90,8 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     public let advertisedModelID:String?
     let hasFastPairService:Bool
     public var systemAudioOnly:Bool
+    /// Diagnostic hints only. Never used to select a protocol or enable a write.
+    public internal(set) var advertisedControlFamilies: Set<EarbudFamily> = []
     public var audioRoute:BluetoothAudioRoute?
     public init(id: String, name: String, audioConnected: Bool, classicAddress: String?, family:EarbudFamily?=nil,controlServiceUUID:String?=nil,
                 protocolName:String?=nil, advertisedModelID:String?=nil, systemAudioOnly:Bool=false, audioRoute:BluetoothAudioRoute?=nil, hasFastPairService:Bool=false,
@@ -159,10 +161,12 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
         }
         guard !systemOnly || (includingSystemAudio && (isAudio || !services.isEmpty)) else { return nil }
         guard hardwareFamily == nil || isAudio || !services.isEmpty else { return nil }
-        return DeviceCandidate(id:address,name:name,audioConnected:connected,classicAddress:address,
+        var result = DeviceCandidate(id:address,name:name,audioConnected:connected,classicAddress:address,
                                family:systemOnly ? nil : family,controlServiceUUID:systemOnly ? nil : service,
                                protocolName:systemOnly ? name : protocolName,advertisedModelID:systemOnly ? nil : hardwareModelID,
                                systemAudioOnly:systemOnly,hasFastPairService:hasFastPairService)
+        result.advertisedControlFamilies = services.subtracting([.huawei, .soundcore])
+        return result
     }
     /// Keep every paired identity for manual selection, including devices with
     /// incomplete service records. Apply visibility only after route enrichment.

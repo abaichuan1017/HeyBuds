@@ -45,6 +45,17 @@ import HeyBudsProtocol
     #expect(candidate(isAudio:false,includingSystemAudio:true) == nil)
 }
 
+@Test func noiseFeedbackRetainsOnlySpecificServiceFamiliesWithoutGrantingControl() throws {
+    let catalog = try ModelCatalog()
+    let generic = try #require(Discovery.candidate(name:"Example", address:"fixture", connected:true, catalog:catalog,
+        advertised:[.huawei:["SPP"]], samsungID:.absent, isAudio:true, includingSystemAudio:true))
+    #expect(generic.advertisedControlFamilies.isEmpty && generic.systemAudioOnly)
+    let ambiguous = try #require(Discovery.candidate(name:"Example", address:"fixture", connected:true, catalog:catalog,
+        advertised:[.samsung:[SamsungProfile.service], .huawei:["SPP"]], samsungID:.unknown, isAudio:true, includingSystemAudio:true))
+    #expect(ambiguous.advertisedControlFamilies == [.samsung])
+    #expect(ambiguous.systemAudioOnly && ambiguous.family == nil && ambiguous.controlServiceUUID == nil)
+}
+
 @Test func unknownClassRequiresAnAudioRouteButKnownNonAudioStaysManual() {
     var candidate=DeviceCandidate(id:"fixture",name:"Device",audioConnected:true,classicAddress:"fixture",
                                   systemAudioOnly:true,visibility:.unknown)

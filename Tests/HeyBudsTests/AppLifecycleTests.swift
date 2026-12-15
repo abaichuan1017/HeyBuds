@@ -540,6 +540,74 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(radio.noiseWrites == 2 && f.app.state.noise == .deep && f.app.error == nil)
 }
 
+@Test @MainActor func guidedNoiseCheckRequiresTwoManualStatesAndTwoConfirmedWrites() async throws {
+    let f = try AppFixture()
+    defer { f.cleanup() }
+    try await f.open()
+    let radio = try #require(f.radios.first)
+    let check = NoiseCheck(device: f.devices[0], app: f.app)
+    check.test()
+    #expect(check.reading == .off && radio.noiseWrites == 0)
+    check.recordManualMode()
+    radio.noiseMask = 16
+    f.app.performRefresh()
+    try await eventually { !f.app.operationBusy }
+    check.recordManualMode()
+    #expect(check.report.offReading == .off && check.report.onReading == .deep)
+    #expect(check.testTarget == .off && radio.noiseWrites == 0)
+    radio.noiseMask = 8
+    check.test()
+    check.test()
+    try await eventually { !f.app.operationBusy }
+    #expect(radio.noiseWrites == 1 && check.testTarget == .deep && check.report.stage == .testOn)
+    radio.noiseMask = 16
+    check.test()
+    try await eventually { !f.app.operationBusy }
+    #expect(check.report.stage == .verified && check.reading == .deep && radio.noiseWrites == 2)
+    check.test()
+    #expect(check.testTarget == nil && !f.app.operationBusy)
+}
+
+@Test @MainActor func guidedNoiseCheckDoesNotTreatAnAckOrUnchangedModeAsSuccess() async throws {
+    let f = try AppFixture()
+    defer { f.cleanup() }
+    try await f.open()
+    let radio = try #require(f.radios.first)
+    let stuck = NoiseCheck(device: f.devices[0], app: f.app)
+    stuck.recordManualMode()
+    stuck.recordManualMode()
+    stuck.test()
+    #expect(stuck.report.stage == .unmatched && radio.noiseWrites == 0)
+    let check = NoiseCheck(device: f.devices[0], app: f.app)
+    check.recordManualMode()
+    radio.noiseMask = 16
+    f.app.performRefresh()
+    try await eventually { !f.app.operationBusy }
+    check.recordManualMode()
+    check.test()
+    try await eventually { !f.app.operationBusy }
+    #expect(check.report.stage == .failedOff && check.testTarget == nil && radio.noiseWrites == 1)
+}
+
+@Test @MainActor func guidedNoiseCheckIsBoundToTheOriginalSession() async throws {
+    let f = try AppFixture()
+    defer { f.cleanup() }
+    try await f.open()
+    let radio = try #require(f.radios.first)
+    let check = NoiseCheck(device: f.devices[0], app: f.app)
+    check.recordManualMode()
+    radio.noiseMask = 16
+    f.app.performRefresh()
+    try await eventually { !f.app.operationBusy }
+    check.recordManualMode()
+    try #require(check.testTarget == .off)
+    f.app.select(f.devices[1].id)
+    try await eventually { f.app.ready }
+    check.test()
+    #expect(!check.current && check.reading == nil && check.testTarget == nil)
+    #expect(f.radios.allSatisfy { $0.noiseWrites == 0 })
+}
+
 @Test @MainActor func unchangedReportsDoNotRedrawMenuOrRepeatConnectionTips() async throws {
     let f=try AppFixture()
     defer { f.cleanup() }

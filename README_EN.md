@@ -64,9 +64,9 @@
 
 ## Add support for your device
 
-Connect your headphones to your Mac, [download the assistant](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) and follow the [guide](docs/ADAPT_DEVICE.md#english) to check battery readings locally and create a device profile.
+In **1.4 development builds**, choose **Device support** in the device menu. Switch ANC off and on using your headphones, check the readings, then test the controls or send feedback. You can also enable system battery levels locally.
 
-[Pull requests](docs/ADAPT_DEVICE.md#share-your-profile) are welcome. Help bring HeyBuds to more headphones and speakers.
+[ANC and battery guide](docs/ADAPT_DEVICE.md#english) · [Standalone battery assistant for 1.3](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) · [Contribute a profile](docs/ADAPT_DEVICE.md#share-your-profile)
 
 ## Install and use
 

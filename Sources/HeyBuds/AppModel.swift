@@ -12,6 +12,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
 
 @MainActor @Observable final class AppModel {
     let catalog:ModelCatalog
+    let localBatteries: LocalBatteryProfiles
     @ObservationIgnored private let defaults:UserDefaults
     @ObservationIgnored private let services:AppServices
     private(set) var sessionID=UUID()
@@ -38,6 +39,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     var onDeviceConnected:((DeviceCandidate) -> Void)?
     var onDeviceDisconnected:((DeviceCandidate) -> Void)?
     var onPreviewConnectionTip:(() -> Void)?
+    var onOpenAdaptation: ((DeviceCandidate) -> Void)?
     var backgroundMode:Bool {
         didSet { defaults.set(backgroundMode,forKey:"backgroundMode"); onStatusChange?() }
     }
@@ -95,6 +97,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
 
     init(catalog:ModelCatalog,defaults:UserDefaults = .standard,services:AppServices?=nil) {
         self.catalog=catalog;self.defaults=defaults;self.services=services ?? AppServices()
+        localBatteries = LocalBatteryProfiles(defaults: defaults)
         selectedID=defaults.string(forKey:"selectedDevice")
         backgroundMode=defaults.bool(forKey:"backgroundMode")
         connectionTips=defaults.object(forKey:"connectionTips") as? Bool ?? true
@@ -489,7 +492,14 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     func perform(_ action:@escaping (DeviceSession) async throws -> WriteOutcome) {
         run(.write) { try await action($0) }
     }
-    private func run(_ kind: Operation, _ action:@escaping (DeviceSession) async throws -> WriteOutcome?) {
+    func checkNoise(_ mode: NoiseMode, completion: @escaping (Bool) -> Void) {
+        guard ready, !operationBusy, model?.noiseOptions.contains(where: { $0.mode == mode }) == true,
+              canWrite(Command.setNoise, reading: model?.isT500 == true ? nil : Command.noise),
+              state.noise?.group != mode.group else { completion(false); return }
+        run(.noise(mode), verification: completion) { try await $0.setNoise(mode) }
+    }
+    private func run(_ kind: Operation, verification: ((Bool) -> Void)? = nil,
+                     _ action:@escaping (DeviceSession) async throws -> WriteOutcome?) {
         guard !operationBusy, ready, let session else { return }
         let token=UUID();operationToken=token
         operation=kind; error=nil; notice=nil; noiseControlHint=nil
@@ -501,7 +511,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 guard let result=try await action(session) else { return }
                 guard self.session === session,self.operationToken == token,!Task.isCancelled else { return }
                 let feedback=result == .confirmed ? L("已从耳机确认","Confirmed by earbuds") : L("请求已发送，设备未提供状态回读","Request sent; device provides no readback")
-                if case .noise = kind {
+                if case .noise(let target) = kind {
+                    verification?(result == .confirmed && self.state.noise?.group == target.group)
                     // The confirmed selection already conveys success. Keep any ACK-only
                     // feedback in the reserved noise caption instead of resizing the footer.
                     self.noiseControlHint=result == .confirmed ? nil : feedback
@@ -509,6 +520,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             } catch is CancellationError { }
             catch {
                 guard self.session === session,self.operationToken == token,!Task.isCancelled else { return }
+                verification?(false)
                 if case .noise = kind, let hint=self.noiseWearHint(for:error) {
                     self.noiseControlHint=hint
                 } else {

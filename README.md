@@ -63,9 +63,9 @@
 
 ## 为自己的设备适配
 
-耳机还没适配？连上 Mac，[下载适配助手](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb)，按[使用指南](docs/ADAPT_DEVICE.md)在本机核对电量并生成适配文件。
+**1.4 开发版**在设备菜单里提供「设备适配」。先用耳机切换关闭和降噪，按提示核对读数、测试开关或反馈型号。系统电量可单独适配，在本机生效。
 
-欢迎[提交 PR](docs/ADAPT_DEVICE.md#提交-pr)，一起支持更多耳机和音箱。
+[降噪与电量适配指南](docs/ADAPT_DEVICE.md) · [下载独立电量助手（1.3）](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) · [提交 PR](docs/ADAPT_DEVICE.md#提交-pr)
 
 ## 安装与使用
 

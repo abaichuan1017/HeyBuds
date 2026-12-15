@@ -115,6 +115,12 @@ struct PanelView: View {
                     }
                 }
                 if !app.candidates.isEmpty { Divider() }
+                if let device = app.candidate, device.visibility != .nonAudio,
+                   device.audioConnected || app.localBatteries.profile(for: device) != nil {
+                    Button(L("设备适配…","Device support…")) {
+                        app.onOpenAdaptation?(device)
+                    }
+                }
                 Button(L("重新查找设备","Refresh devices")) { Task { await app.rescan() } }
                 Button(L("管理设备…","Manage devices…")) { manualDevices=true }
                 Button(L("蓝牙设置…","Bluetooth Settings…")) { app.bluetoothSettings() }
@@ -152,13 +158,28 @@ struct PanelView: View {
     @ViewBuilder private var home:some View {
         if let device=app.candidate, app.usesSystemAudioControls(device), !app.ready {
             if app.interactive, device.systemAudioOnly, device.audioConnected, device.visibility != .nonAudio,
-               let address = device.classicAddress, let profile = app.catalog.systemBatteryProfile(named: device.name) {
+               let address = device.classicAddress, let profile = app.batteryProfile(for: device) {
                 SystemBatteryRow(address: address, profile: profile, threshold: app.lowThreshold)
                     .id(device.id)
             }
             VStack(alignment:.leading,spacing:12) {
                 Text(app.status).font(.system(size:14,weight:.semibold))
                 if device.audioConnected { OutputVolumeView(route:device.audioRoute,service:app.volume) }
+                if app.canAdapt(device) {
+                    Divider()
+                    Button {
+                        app.onOpenAdaptation?(device)
+                    } label: {
+                        HStack(spacing: 7) {
+                            Image(systemName: "waveform").foregroundStyle(.tint)
+                            Text(L("为此设备适配", "Add support for this device"))
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+                        }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help(L("检查降噪开关或添加电量显示。", "Check ANC or add battery levels."))
+                }
             }.card()
         } else if app.ready {
             if let device=app.candidate, device.audioConnected, app.usesSystemAudioControls(device) {

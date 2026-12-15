@@ -89,7 +89,12 @@ import HeyBudsBluetooth
         model.onDeviceConnected = { [weak self] device in self?.announce(device,disconnected:false) }
         model.onDeviceDisconnected = { [weak self] device in self?.announce(device,disconnected:true) }
         model.onPreviewConnectionTip = { [weak self] in self?.previewConnectionTip() }
-        model.updater.onWillPresentUI = { [weak self] in self?.dismissPanelForUpdate() }
+        model.onOpenAdaptation = { [weak self] device in
+            guard let self else { return }
+            self.dismissPanel()
+            AdaptationWindow.show(device: device, app: self.model)
+        }
+        model.updater.onWillPresentUI = { [weak self] in self?.dismissPanel() }
         connectionToast.onDismiss = { [weak self] in self?.explicitAccess=false; self?.updateStatus() }
         UNUserNotificationCenter.current().delegate=self
         let center=NSWorkspace.shared.notificationCenter
@@ -236,9 +241,9 @@ import HeyBudsBluetooth
             self.popover.performClose(nil); return nil
         }
     }
-    private func dismissPanelForUpdate() {
+    private func dismissPanel() {
         guard popover.isShown else { return }
-        // Finish closing the higher-level popover before Sparkle shows its window.
+        // Finish closing the higher-level popover before opening a separate window.
         let animates=popover.animates
         popover.animates=false
         popover.performClose(nil)
