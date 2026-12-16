@@ -13,6 +13,10 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
 @MainActor @Observable final class AppModel {
     let catalog:ModelCatalog
     let localBatteries: LocalBatteryProfiles
+    let localProfiles: LocalProfiles
+    private var activeLocal: (id: String, key: String, service: LocalService, peer: String?)?
+    @ObservationIgnored private var attached: [String: AttachedBLE] = [:]
+    private(set) var learningID: String?
     @ObservationIgnored private let defaults:UserDefaults
     @ObservationIgnored private let services:AppServices
     private(set) var sessionID=UUID()
@@ -98,6 +102,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     init(catalog:ModelCatalog,defaults:UserDefaults = .standard,services:AppServices?=nil) {
         self.catalog=catalog;self.defaults=defaults;self.services=services ?? AppServices()
         localBatteries = LocalBatteryProfiles(defaults: defaults)
+        localProfiles = LocalProfiles(defaults)
         selectedID=defaults.string(forKey:"selectedDevice")
         backgroundMode=defaults.bool(forKey:"backgroundMode")
         connectionTips=defaults.object(forKey:"connectionTips") as? Bool ?? true
@@ -156,7 +161,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         if family == .xiaomi, let name=candidate?.name, XiaomiProfile.named(name) != nil { return false }
         return family.allowsModelOverride
     }
-    var modelOverrideAllowed:Bool? { connectionFamily.map(allowsModelOverride(for:)) }
+    var modelOverrideAllowed:Bool? { activeLocal != nil ? false : connectionFamily.map(allowsModelOverride(for:)) }
     var overrideModels:[DeviceModel] {
         guard let family=connectionFamily, allowsModelOverride(for:family) else { return [] }
         return catalog.overrideModels(for:family)
@@ -213,8 +218,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 let needsFollowUp=self.connectionEventPending
                 self.connectionEventPending=false
                 guard await self.rescan(), !Task.isCancelled else { return }
-                if self.autoReconnect, !self.manualDisconnect, !self.ready, !self.connecting, self.retryTask == nil,
-                   self.candidate?.audioConnected == true, self.candidate?.systemAudioOnly == false { self.connect() }
+                if self.autoReconnect, self.learningID == nil, !self.manualDisconnect, !self.ready, !self.connecting, self.retryTask == nil,
+                   let device=self.candidate, device.audioConnected, self.supportsConnection(device) { self.connect() }
                 // Read immediately, then recheck once the OS has had time to settle.
                 // Notifications arriving in the same window share the next scan.
                 guard needsFollowUp || self.connectionEventPending else { break }
@@ -234,15 +239,15 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             defer { if !Task.isCancelled { self.startupTask=nil } }
             guard await self.rescan(), !Task.isCancelled, !self.sleeping, !self.manualDisconnect,
                   self.connectTask == nil, !self.ready, !self.connecting,
-                  let candidate=self.candidate, candidate.audioConnected, !candidate.systemAudioOnly else { return }
+                  let candidate=self.candidate, candidate.audioConnected, self.supportsConnection(candidate) else { return }
             self.connect()
         }
     }
     func panelOpened() async {
         let token = connectionToken
         guard await rescan(), token == connectionToken, !stopped, !sleeping, !manualDisconnect,
-              autoReconnect, connectTask == nil, !ready, !connecting,
-              let candidate, candidate.audioConnected, !candidate.systemAudioOnly else { return }
+              autoReconnect, learningID == nil, connectTask == nil, !ready, !connecting,
+              let candidate, candidate.audioConnected, supportsConnection(candidate) else { return }
         connect()
     }
     @discardableResult func rescan() async -> Bool {
@@ -266,7 +271,17 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     }
     private func applyDiscoveredDevices(manualChange:Bool=false) {
         var visible:[DeviceCandidate]=[],hidden:[DeviceCandidate]=[]
-        for device in discovered {
+        for var device in discovered {
+            if device.audioConnected, device.automaticallyVisible, let key = device.controlKey, unlisted(device),
+               discovered.filter({ $0.name.caseInsensitiveCompare(device.name) == .orderedSame }).count == 1 {
+                if let match = attached[key] {
+                    device.addEndpoints(peer: match.key, services: match.services)
+                } else if let saved = localProfiles.saved(for: device), let peer = saved.peer {
+                    // Only a hint. BLETransport rechecks the unique connected
+                    // peripheral, service and characteristic UUIDs before use.
+                    device.addEndpoints(peer: peer, services: [saved.service])
+                }
+            }
             if !manualExcluded.contains(device.id), device.automaticallyVisible || manualIncluded.contains(device.id) {
                 visible.append(device)
             } else {
@@ -284,6 +299,17 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         }
         if candidates != visible { candidates=visible }
         if hiddenDevices != hidden { hiddenDevices=hidden }
+        if let activeLocal {
+            let valid = candidate.map {
+                $0.id == activeLocal.id && $0.controlKey == activeLocal.key &&
+                $0.localServices.contains(activeLocal.service) && matchesForLearning($0) &&
+                (!activeLocal.service.isBLE || $0.blePeer == activeLocal.peer)
+            } ?? false
+            if !valid {
+                disconnect(audio: false)
+                manualDisconnect = false
+            }
+        }
         services.monitor?.watch(visible)
         if !ready, !connecting {
             let connected=knownConnectedDevices
@@ -327,16 +353,28 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         guard id != selectedID, candidates.contains(where:{ $0.id == id }) else { return }
         disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0
         error=nil
-        if candidate?.systemAudioOnly == true { onStatusChange?() }
+        if let candidate, !supportsConnection(candidate) { onStatusChange?() }
         else { connect() }
     }
     func connect() {
+        connect(learning: nil)
+    }
+    private func connect(learning: LocalService?) {
         guard !connecting, !sleeping else { return }
         guard let candidate else { error=L("先在系统蓝牙设置中配对耳机。","Pair your earbuds in Bluetooth settings first."); return }
-        guard !candidate.systemAudioOnly else { return }
-        guard let family=connectionFamily else { error=L("无法识别耳机控制协议。","The earbud control protocol could not be identified.");return }
+        let saved = applicableProfile(candidate)
+        let local = learning ?? saved?.service
+        let family = connectionFamily
+        if let local {
+            guard matchesForLearning(candidate), candidate.localServices.contains(local) else { return }
+        } else {
+            guard !candidate.systemAudioOnly else { return }
+            guard family != nil else { error=L("无法识别耳机控制协议。","The earbud control protocol could not be identified.");return }
+        }
         if services.hasCompetitor() { error=L("请先退出另一个耳机控制器，再连接 HeyBuds。","Quit the other earbud controller before connecting HeyBuds."); return }
         cancelRetry();connectTask?.cancel();invalidateOperation();sessionID=UUID();session?.close();session=nil
+        activeLocal = local.flatMap { route in candidate.controlKey.map { (candidate.id, $0, route, candidate.blePeer) } }
+        learningID = learning == nil ? nil : candidate.id
         let token=UUID(); connectionToken=token
         manualDisconnect=false; error=nil; notice=nil; noiseControlHint=nil; phase="connecting"; onStatusChange?()
         let override=overrideID
@@ -349,11 +387,17 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 await self.services.openAudio(address)
             }
             var errors:[String]=[]
-            let kinds=family.transportKinds(for:candidate.protocolName)
+            let kinds = local.map { [$0.label] } ?? family?.transportKinds(for:candidate.protocolName) ?? []
             for kind in kinds {
                 guard !Task.isCancelled, self.connectionToken == token, !self.sleeping, !self.manualDisconnect else { return }
                 do {
-                    let s=try self.services.makeSession(candidate,family,kind,override,self.catalog)
+                    let s: DeviceSession
+                    if let local {
+                        guard self.matchesForLearning(candidate) else { throw ProtocolError.disconnected }
+                        s = try self.services.makeLocalSession(candidate, local, saved?.service == local ? saved : nil, self.catalog)
+                    } else if let family {
+                        s = try self.services.makeSession(candidate,family,kind,override,self.catalog)
+                    } else { throw ProtocolError.unsupported }
                     self.session=s
                     s.interactive=self.interactive
                     var previousModel = s.model?.id
@@ -416,7 +460,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         retryToken=UUID();retryTask?.cancel();retryTask=nil
     }
     private func scheduleReconnect() {
-        guard autoReconnect,!manualDisconnect,!sleeping,!ready,retryTask == nil,candidate?.systemAudioOnly != true else { return }
+        guard autoReconnect,!manualDisconnect,!sleeping,!ready,retryTask == nil,learningID == nil,
+              candidate.map(supportsConnection) != false else { return }
         retry += 1
         let delay=min(60,pow(2,Double(min(retry,6))))
         let token=UUID(),connection=connectionToken,device=selectedID
@@ -439,6 +484,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         operationToken=UUID();operationTask?.cancel();operationTask=nil;operation=nil
     }
     func disconnect(audio:Bool=true) {
+        learningID=nil; activeLocal=nil
         manualDisconnect=true;cancelRetry();connectTask?.cancel();connectTask=nil
         connectionToken=UUID()
         invalidateOperation();sessionID=UUID()
@@ -485,6 +531,71 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     func selectNoise(_ mode: NoiseMode) {
         guard mode != state.noise, model?.noiseOptions.contains(where:{ $0.mode == mode }) == true else { return }
         run(.noise(mode)) { try await $0.setNoise(mode) }
+    }
+    func findLocalServices(_ device: DeviceCandidate) async -> Bool {
+        guard matchesForLearning(device), let address = device.classicAddress else { return false }
+        let token = connectionToken
+        let completed = await services.refreshServices(address)
+        guard !Task.isCancelled, token == connectionToken, matchesForLearning(device) else { return false }
+        if let scanTask { _ = await scanTask.value }
+        guard !Task.isCancelled, token == connectionToken, await rescan(), matchesForLearning(device) else { return false }
+        if let key = device.controlKey, let name = candidate?.name, !name.isEmpty,
+           discovered.filter({ $0.name.caseInsensitiveCompare(name) == .orderedSame }).count == 1 {
+            let match = await services.attachedServices(name)
+            guard !Task.isCancelled, token == connectionToken, matchesForLearning(device), candidate?.name == name else { return false }
+            attached[key] = match
+            applyDiscoveredDevices()
+        }
+        return completed
+    }
+
+    func learn(_ service: LocalService, for device: DeviceCandidate) {
+        guard !stopped, !sleeping, !operationBusy, localSession?.awaitingRestore != true, matchesForLearning(device),
+              candidate?.localServices.contains(service) == true else { return }
+        disconnect(audio: false)
+        connect(learning: service)
+    }
+
+    func saveLocal(_ device: DeviceCandidate) {
+        guard ready, !operationBusy, matchesForLearning(device), let local = localSession, !local.busy, !local.awaitingRestore,
+              let current = candidate, current.localServices.contains(local.service) else { return }
+        localProfiles.set(local.profile, for: current)
+        if localProfiles.saved(for: current) == local.profile {
+            local.activateSavedProfile()
+            learningID = nil
+        }
+    }
+
+    func finishLearning(_ device: DeviceCandidate) {
+        guard device.id == selectedID, device.controlKey == activeLocal?.key else { return }
+        guard learningID == device.id || localSession?.busy == true ||
+            (localSession != nil && localSession?.profile != localProfiles.saved(for: device)) else {
+            localSession?.resetTrial()
+            return
+        }
+        disconnect(audio: false)
+        manualDisconnect = false
+        if let current = candidate, current.audioConnected, applicableProfile(current) != nil { connect() }
+    }
+
+    func removeLocal(_ device: DeviceCandidate) {
+        guard device.controlKey != nil else { return }
+        if device.controlKey == activeLocal?.key { disconnect(audio: false); manualDisconnect = false }
+        localProfiles.set(nil, for: device)
+    }
+
+    enum LearningAction { case capture(LocalControl), test }
+    func performLearning(_ action: LearningAction, device: DeviceCandidate) {
+        guard matchesForLearning(device), let link = localSession, !link.busy,
+              candidate?.localServices.contains(link.service) == true else { return }
+        run(.write) { [weak self] current in
+            guard self?.matchesForLearning(device) == true, current.local === link else { throw ProtocolError.disconnected }
+            switch action {
+            case .capture(let key): try await link.capture(key)
+            case .test: try await link.testNext()
+            }
+            return nil
+        }
     }
     func performRefresh() {
         run(.refresh) { session in await session.refresh(); return nil }

@@ -12,6 +12,20 @@ import HeyBudsProtocol
     var monitor:BluetoothConnectionMonitor? = BluetoothConnectionMonitor()
     var observeOutputs:((@escaping () -> Void) -> (() -> Void))? = SystemAudio.observeOutputs
     var volume=SystemAudio.VolumeService()
+    var refreshServices: (String) async -> Bool = { await Discovery.refreshServices(address: $0) }
+    var attachedServices: (String) async -> AttachedBLE? = { await AttachedBLE.connected(name: $0) }
+    var makeLocalSession: (DeviceCandidate, LocalService, LocalProfile?, ModelCatalog) throws -> DeviceSession = {
+        device, service, profile, catalog in
+        guard device.audioConnected, device.automaticallyVisible, device.localServices.contains(service),
+              let address = device.classicAddress else { throw ProtocolError.unsupported }
+        if service.isBLE {
+            guard let peer = device.blePeer, let settings = BLEControlProfile.local(service) else { throw ProtocolError.unsupported }
+            let transport = BLETransport(name: device.name, profile: settings, pinnedPeer: peer)
+            return try DeviceSession(transport: transport, catalog: catalog, service: service, saved: profile, peer: peer)
+        }
+        return try DeviceSession(transport: RFCOMMTransport(address: address, serviceUUID: service.uuid),
+                                 catalog: catalog, service: service, saved: profile)
+    }
     var makeSession:(DeviceCandidate,EarbudFamily,String,String?,ModelCatalog) throws -> DeviceSession = { device,family,kind,override,catalog in
         let transport=try ControlTransportFactory.make(device:device,family:family,kind:kind)
         let local=IOBluetoothHostController.default()?.addressAsString().split(whereSeparator:{$0 == ":" || $0 == "-"}).compactMap { UInt8($0,radix:16) }

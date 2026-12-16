@@ -535,3 +535,54 @@ import IOBluetooth
     #expect(!session.ready && session.state.batteries.isEmpty && session.state.noise == nil)
     #expect(!session.canWrite(Command.setNoise))
 }
+
+@Test @MainActor func learnMaestroWithoutModelAndRejectForeignEndpoint() async throws {
+    let f = GoogleExpansionFixture(), catalog = try ModelCatalog()
+    f.radio.serviceUUID = LocalService.opo.uuid
+    #expect(throws: ProtocolError.unsupported) {
+        _ = try DeviceSession(transport: f.radio, catalog: catalog, service: .maestro, saved: nil)
+    }
+    f.radio.serviceUUID = LocalService.maestro.uuid
+    let session = try DeviceSession(transport: f.radio, catalog: catalog, service: .maestro, saved: nil)
+    defer { session.close() }
+    try await session.open()
+    let link = try #require(session.local)
+    #expect(session.state.firmware == "1.0" && session.state.batteries[.left]?.percent == 70)
+    #expect(link.available == [.listening, .equalizer])
+    #expect(session.model?.noiseOptions.isEmpty == true)
+    try await link.capture(.listening)
+    f.noise = 1
+    try await link.capture(.listening)
+    #expect(f.commands.allSatisfy { $0.method != GoogleMaestro.hash("WriteSetting") })
+    try await link.testNext()
+    try await link.testNext()
+    link.activateSavedProfile()
+    #expect(session.model?.noiseOptions.map(\.mode) == [.off, .anc])
+    #expect(try await session.setNoise(.anc) == .confirmed)
+    #expect(session.state.noise == .anc && f.noise == 2)
+    #expect(!session.canWrite(Command.setEQ))
+}
+
+@Test @MainActor func fastPairStatusOnlyUsesGETAndIgnoresSensitiveOrInvalidReports() async throws {
+    let radio = ExpansionTransport()
+    radio.serviceUUID = LocalService.fastPair.uuid
+    let status: [UInt8] = [3, 0x0A, 0, 8] + Array(repeating: 1, count: 8) + [3, 1, 0, 3, 9, 8, 7,
+        3, 3, 0, 3, 0x80|23, 0, 127, 3, 9, 0, 3, 49, 46, 50, 8, 0x13, 0, 4, 2, 0xA8, 0xA8, 8]
+    radio.responder = { data in
+        #expect(data == FastPairStatus.requestNoise)
+        return status.map { Data([$0]) }
+    }
+    let session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .fastPair, saved: nil)
+    defer { session.close() }
+    try await session.open()
+    #expect(session.state.productID == "090807" && session.state.firmware == "1.2")
+    #expect(session.state.batteries[.left]?.charging == true && session.state.batteries[.right]?.percent == 0)
+    #expect(session.state.batteries[.enclosure] == nil && session.state.noise == .anc)
+    #expect(!session.canWrite(Command.setNoise) && session.local?.available.isEmpty == true)
+    radio.onEvent?(.data(Data([8, 0x13, 0, 4, 2, 0xA8, 0xA8, 0x28])))
+    #expect(session.state.noise == .anc)
+    radio.onEvent?(.data(Data([8, 0x13, 0, 4, 2, 0xA8, 0, 0x20])))
+    #expect(session.state.noise == .off)
+    await #expect(throws: ProtocolError.unsupported) { try await session.setNoise(.anc) }
+    #expect(radio.packets == [FastPairStatus.requestNoise])
+}

@@ -6,6 +6,7 @@ import HeyBudsProtocol
 @MainActor private final class BrandRadio:EarbudTransport {
     var onEvent:((TransportEvent)->Void)?
     let label="Mock brand transport"
+    var serviceUUID:String? { family.serviceUUID }
     let family:EarbudFamily
     var decoder:BrandFrameCodec
     var active=false
@@ -332,4 +333,71 @@ private func huaweiHostFrame(count:UInt8,index:UInt8,device:UInt8,preferred:Bool
     defer { s.close() };try await s.open()
     #expect(s.model?.family == .huawei && s.model?.name.contains("Pro 3") == true)
     #expect(radio.packets.allSatisfy { $0.first == 0x5A })
+}
+
+@Test @MainActor func learnEdifierWithoutCatalogAndRestoreBothModes() async throws {
+    let radio = BrandRadio(.edifier)
+    var mode: UInt8 = 3
+    radio.response = { frame in
+        switch frame.command {
+        case 0xD0: return BrandFrame(0xD0, [91])
+        case 0xCC: return BrandFrame(0xCC, [mode])
+        case 0xC1: mode = frame.payload[0]; return nil
+        default: Issue.record("Unexpected Edifier command"); return nil
+        }
+    }
+    let session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .edifier, saved: nil)
+    defer { session.close() }
+    try await session.open()
+    let link = try #require(session.local)
+    #expect(session.state.batteries[.left]?.percent == 91 && session.model?.singleBattery == true)
+    try await link.capture(.listening)
+    mode = 2
+    try await link.capture(.listening)
+    #expect(radio.commands.allSatisfy { $0.command != 0xC1 })
+    try await link.testNext()
+    #expect(mode == 3 && session.state.noise == .transparency && link.profile.verified.isEmpty)
+    try await link.testNext()
+    #expect(mode == 2 && link.profile.verified[.listening] == [.mode(.transparency), .mode(.anc)])
+    #expect(!session.canWrite(Command.setNoise))
+    link.activateSavedProfile()
+    #expect(session.canWrite(Command.setNoise))
+    await #expect(throws: ProtocolError.unsupported) { try await session.setNoise(.off) }
+    #expect(try await session.setNoise(.transparency) == .confirmed)
+}
+
+@Test @MainActor func learnGAIA4SwitchRequiresSuccessAndFreshRecovery() async throws {
+    let radio = BrandRadio(.vivo)
+    var game: UInt8 = 0
+    radio.response = { f in
+        switch f.command {
+        case 0x0300: return BrandFrame(0x8300, [0])
+        case 0x0207: return BrandFrame(0x8207, [0, 60, 90, 20, 1])
+        case 0x021C: return BrandFrame(0x821C, [0, 49])
+        case 0x020D: return BrandFrame(0x820D, [0, 1])
+        case 0x0230: return BrandFrame(0x8230, [0, 1, 4])
+        case 0x0203: return BrandFrame(0x8203, [0, 1])
+        case 0x0218: return BrandFrame(0x8218, [0, 6])
+        case 0x0239: return BrandFrame(0x8239, [0, 0, 1])
+        case 0x0251: return BrandFrame(0x8251, [0, game])
+        case 0x0151: game = f.payload[0]; return nil
+        default: Issue.record("Unexpected GAIA command"); return nil
+        }
+    }
+    let session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .gaia, saved: nil)
+    defer { session.close() }
+    try await session.open()
+    let link = try #require(session.local)
+    #expect(session.state.firmware == "1" && session.state.placement[.right] == 1)
+    #expect(link.available == [.listening, .game, .wear, .spatial])
+    #expect(session.gameFeature == nil && !session.canWrite(Command.setEQ))
+    try await link.capture(.game)
+    try await link.testNext()
+    #expect(game == 1 && !session.canWrite(Command.setSwitch))
+    try await link.testNext()
+    link.activateSavedProfile()
+    #expect(game == 0 && session.gameFeature == FeatureDefinition("game", 6))
+    #expect(!session.canSetFeature(FeatureDefinition("wear", 4)))
+    #expect(try await session.setFeature(FeatureDefinition("game", 6), enabled: true) == .confirmed)
+    #expect(game == 1)
 }

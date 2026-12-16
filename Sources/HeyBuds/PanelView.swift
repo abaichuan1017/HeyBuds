@@ -116,7 +116,7 @@ struct PanelView: View {
                 }
                 if !app.candidates.isEmpty { Divider() }
                 if let device = app.candidate, device.visibility != .nonAudio,
-                   device.audioConnected || app.localBatteries.profile(for: device) != nil {
+                   device.audioConnected || app.localBatteries.profile(for: device) != nil || app.localProfiles.saved(for: device) != nil {
                     Button(L("设备适配…","Device support…")) {
                         app.onOpenAdaptation?(device)
                     }
@@ -143,7 +143,7 @@ struct PanelView: View {
         let state = connected ? L("蓝牙已连接","Bluetooth connected") : L("蓝牙未连接","Bluetooth disconnected")
         let action: () -> Void
         let actionLabel: String
-        if app.candidate == nil || app.candidate?.systemAudioOnly == true {
+        if app.candidate == nil || (app.candidate.map(app.supportsConnection) == false && app.localSession == nil) {
             action = app.bluetoothSettings
             actionLabel = L("打开系统蓝牙设置","Open Bluetooth Settings")
         } else if app.ready || app.connecting {
@@ -157,42 +157,40 @@ struct PanelView: View {
     }
     @ViewBuilder private var home:some View {
         if let device=app.candidate, app.usesSystemAudioControls(device), !app.ready {
-            if app.interactive, device.systemAudioOnly, device.audioConnected, device.visibility != .nonAudio,
-               let address = device.classicAddress, let profile = app.batteryProfile(for: device) {
-                SystemBatteryRow(address: address, profile: profile, threshold: app.lowThreshold)
-                    .id(device.id)
-            }
+            systemBattery(device)
             VStack(alignment:.leading,spacing:12) {
                 Text(app.status).font(.system(size:14,weight:.semibold))
                 if device.audioConnected { OutputVolumeView(route:device.audioRoute,service:app.volume) }
-                if app.canAdapt(device) {
-                    Divider()
-                    Button {
-                        app.onOpenAdaptation?(device)
-                    } label: {
-                        HStack(spacing: 7) {
-                            Image(systemName: "waveform").foregroundStyle(.tint)
-                            Text(L("为此设备适配", "Add support for this device"))
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
-                        }.contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help(L("检查降噪开关或添加电量显示。", "Check ANC or add battery levels."))
-                }
+                if device.audioConnected, device.visibility != .nonAudio { Divider(); setupButton(device) }
             }.card()
         } else if app.ready {
-            if let device=app.candidate, device.audioConnected, app.usesSystemAudioControls(device) {
+            if let device=app.candidate, device.audioConnected, app.unlisted(device) || app.usesSystemAudioControls(device) {
                 OutputVolumeView(route:device.audioRoute,service:app.volume).card()
             }
             if app.showsBattery {
                 BatteryRow(display:app.batteryDisplay,threshold:app.lowThreshold).padding(.vertical,6)
+            } else if let device = app.candidate, app.localSession != nil {
+                systemBattery(device)
             }
             if app.model?.noiseOptions.isEmpty == false { noiseCard }
+            if let device = app.candidate, device.audioConnected, app.unlisted(device) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let local = app.localSession {
+                        LocalStatusRows(app: app, session: local, includeVerified: false).font(.callout)
+                        if let feature = app.features.first(where: { $0.key == "outputMute" }) {
+                            featureToggle(feature, title: featureLabel(feature.key), detail: nil, symbol: "speaker.slash")
+                        }
+                    }
+                    setupButton(device)
+                }.card()
+            }
             if app.session?.canQuery(Command.hosts) == true || app.features.contains(where:{$0.key == "dual"}) {
                 navRow(L("多设备连接","Connected devices"),symbol:"laptopcomputer.and.iphone",target:.hosts)
             }
-            navRow(L("高级功能","Advanced features"),symbol:"slider.horizontal.3",target:.advanced)
+            if app.localSession == nil || hasSoundControls || hasGameControls || hasEarbudControls ||
+                availableFeature("longBattery") != nil {
+                navRow(L("高级功能","Advanced features"),symbol:"slider.horizontal.3",target:.advanced)
+            }
         } else {
             VStack(alignment:.leading,spacing:10) {
                 if app.candidate == nil, !app.hiddenDevices.isEmpty {
@@ -221,6 +219,25 @@ struct PanelView: View {
                 }
             }.card()
         }
+    }
+    @ViewBuilder private func systemBattery(_ device: DeviceCandidate) -> some View {
+        if app.interactive, device.systemAudioOnly, device.audioConnected, device.visibility != .nonAudio,
+           let address = device.classicAddress, let profile = app.batteryProfile(for: device) {
+            SystemBatteryRow(address: address, profile: profile, threshold: app.lowThreshold).id(device.id)
+        }
+    }
+    private func setupButton(_ device: DeviceCandidate) -> some View {
+        Button { app.onOpenAdaptation?(device) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "slider.horizontal.3").foregroundStyle(.tint)
+                Text(app.localProfiles.saved(for: device) != nil ? L("管理本机适配", "Manage local controls") :
+                    L("为此设备适配", "Add support for this device"))
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.secondary)
+            }.contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(L("读取蓝牙状态，适配降噪和功能开关。", "Read Bluetooth status and set up noise control and switches."))
     }
     @ViewBuilder private var noiseCard:some View {
         if app.model?.family == .sony {
@@ -933,6 +950,10 @@ func noiseSymbol(_ mode:NoiseMode) -> String { [.off:"circle.dashed",.anc:"wavef
 func spatialLabel(_ mode:UInt8) -> String { mode == 0 ? L("关闭","Off") : mode == 1 ? L("固定空间音频","Fixed spatial audio") : L("头部追踪","Head tracking") }
 func featureLabel(_ key:String) -> String {
     switch key {
+    case "outputMute":return L("输出静音","Mute output")
+    case "wear":return L("佩戴检测","In-ear detection")
+    case "game":return L("游戏模式","Game mode")
+    case "dual":return L("双设备连接","Dual connection")
     case "voice":return L("人声增强","Voice enhancement")
     case "hearingProtection":return L("听力保护","Hearing protection")
     case "hearing":return L("听力增强","Hearing enhancement")

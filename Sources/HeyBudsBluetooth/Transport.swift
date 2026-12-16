@@ -92,6 +92,11 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     public var systemAudioOnly:Bool
     /// Diagnostic hints only. Never used to select a protocol or enable a write.
     public internal(set) var advertisedControlFamilies: Set<EarbudFamily> = []
+    /// A dedicated SDP endpoint permits a user-initiated read, never a write.
+    package var localServices: [LocalService] = []
+    package var blePeer: String?
+    package var permitsVendorBLE = true
+    package var audioServices: [String] = []
     public var audioRoute:BluetoothAudioRoute?
     public init(id: String, name: String, audioConnected: Bool, classicAddress: String?, family:EarbudFamily?=nil,controlServiceUUID:String?=nil,
                 protocolName:String?=nil, advertisedModelID:String?=nil, systemAudioOnly:Bool=false, audioRoute:BluetoothAudioRoute?=nil, hasFastPairService:Bool=false,
@@ -166,6 +171,14 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                                protocolName:systemOnly ? name : protocolName,advertisedModelID:systemOnly ? nil : hardwareModelID,
                                systemAudioOnly:systemOnly,hasFastPairService:hasFastPairService)
         result.advertisedControlFamilies = services.subtracting([.huawei, .soundcore])
+        result.permitsVendorBLE = hardwareFamily == nil && !hardwareSamsung && productIDs.count <= 1
+        let direct = result.advertisedControlFamilies
+        if productIDs.count <= 1, hardwareFamily == nil, !hardwareSamsung, direct.count == 1,
+           let only = direct.first, let route = LocalService.allCases.first(where: { !$0.isBLE && $0.family == only }),
+           advertised[only] == [route.uuid] {
+            result.localServices.append(route)
+        }
+        if hasFastPairService { result.localServices.append(.fastPair) }
         return result
     }
     /// Keep every paired identity for manual selection, including devices with
@@ -196,10 +209,15 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                 guard var deviceInfo=candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,
                                                advertised:advertised,samsungID:samsungID,isAudio:true,
                                                includingSystemAudio:true,productIDs:productIDs,
-                                               hasFastPairService:advertised[.nothing] != nil && device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil) else { continue }
+                                               hasFastPairService:device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil) else { continue }
                 // A2DP Sink, Headset and Hands-Free. Source/AG profiles don't count.
                 deviceInfo.visibility=visibility(classOfDevice:device.classOfDevice,hasAudioSink:
                     [UInt16(0x110B),0x1108,0x111E].contains { device.getServiceRecord(for:IOBluetoothSDPUUID(uuid16:$0)) != nil })
+                if deviceInfo.visibility != .nonAudio && deviceInfo.audioConnected {
+                    for (id, label): (UInt16, String) in [(0x110B,"A2DP"), (0x111E,"HFP"), (0x1108,"HSP"), (0x110E,"AVRCP")] {
+                        if device.getServiceRecord(for: IOBluetoothSDPUUID(uuid16: id)) != nil { deviceInfo.audioServices.append(label) }
+                    }
+                }
                 devices.append(deviceInfo)
             }
             return devices.sorted { $0.audioConnected == $1.audioConnected ? $0.name < $1.name : $0.audioConnected }
@@ -208,5 +226,18 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     /// Automatic candidates only. Manual overrides are applied by the app.
     public static func paired(catalog:ModelCatalog?=nil,includingSystemAudio:Bool=false) async -> [DeviceCandidate] {
         await pairedDevices(catalog:catalog).filter { $0.automaticallyVisible && (includingSystemAudio || !$0.systemAudioOnly) }
+    }
+    /// Refresh the selected, already paired audio accessory only. Never scan
+    /// channel numbers or infer an endpoint from an editable Bluetooth name.
+    package static func refreshServices(address: String) async -> Bool {
+        guard let device = IOBluetoothDevice(addressString: address), device.isPaired(), device.isConnected() else { return false }
+        let previous = device.getLastServicesUpdate()
+        guard device.performSDPQuery(nil) == kIOReturnSuccess else { return false }
+        for _ in 0..<40 {
+            do { try await Task.sleep(for: .milliseconds(150)) } catch { return false }
+            guard device.isConnected() else { return false }
+            if let next = device.getLastServicesUpdate(), next != previous { return true }
+        }
+        return false
     }
 }

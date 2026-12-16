@@ -8,6 +8,7 @@ struct DeviceFeedback {
     typealias Parts = Set<SystemBatteryProfile.Part>
     enum Outcome: Equatable {
         case noise(NoiseReport)
+        case controls(LocalReport)
         case enabled(Parts)
         case unavailable(Parts, Parts?)
         case missingIdentity
@@ -30,11 +31,16 @@ struct DeviceFeedback {
         }
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let title: String
-        if case .noise = outcome { title = "[ANC] " + name }
-        else { title = "[Device] " + name }
+        switch outcome {
+        case .noise: title = "[ANC] " + name
+        case .controls: title = "[Controls] " + name
+        default: title = "[Device] " + name
+        }
         var lines = ["HeyBuds \(AppIdentity.version) · macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"]
         switch outcome {
         case .noise(let report):
+            lines += report.lines
+        case .controls(let report):
             lines += report.lines
         case .enabled(let parts):
             lines.append(L("断开重连后已核对，并在本机启用电量显示。", "Checked after reconnecting and enabled locally."))

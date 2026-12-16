@@ -20,10 +20,13 @@ import HeyBudsProtocol
     private let controls=RequestGate()
     private let refreshes=RequestGate()
 
-    init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=3) {
+    init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=3,learning:Bool=false) {
         let known=["Pixel Buds Pro":"google:pixel-buds-pro","Pixel Buds Pro 2":"google:pixel-buds-pro-2"]
         let n=EarbudFamily.normalize(name)
         model=known.first { n == EarbudFamily.normalize($0.key) || n == EarbudFamily.normalize("Google "+$0.key) }.flatMap { catalog.model(id:$0.value) }
+        if learning, transport.serviceUUID == GoogleMaestro.service {
+            model = .readOnly(name: LocalService.maestro.label, family: .google)
+        }
         var codec=GoogleFrameCodec()
         channel=ControlChannel(transport:transport,timeout:timeout,decode:{codec.feed($0)},reset:{codec.reset()})
         channel.onMessage={ [weak self] in self?.receive($0) }
@@ -182,5 +185,28 @@ import HeyBudsProtocol
     func close() {
         ready=false;generation=UUID();poll?.cancel();poll=nil;streams.removeAll();route=nil
         channel.close();state=DeviceState();eqBands=nil;eqSupported=false;lastBattery = .distantPast;onChange?()
+    }
+}
+
+extension GoogleSession: LocalLink {
+    func readStatus(initial: Bool) async throws {
+        if initial || Date().timeIntervalSince(lastBattery) >= 30 { await refresh() }
+        guard ready else { throw ProtocolError.disconnected }
+    }
+    func sample(_ key: LocalControl) async throws -> LocalValue {
+        switch key {
+        case .listening: return .mode(try await readNoise())
+        case .equalizer:
+            guard eqSupported, let id = GoogleMaestro.preset(try await readEQ()) else { throw ProtocolError.unsupported }
+            return .preset(id)
+        default: throw ProtocolError.unsupported
+        }
+    }
+    func apply(_ key: LocalControl, _ value: LocalValue) async throws -> WriteOutcome {
+        switch (key, value) {
+        case (.listening, .mode(let mode)): return try await setNoise(mode)
+        case (.equalizer, .preset(let id)): return try await setEQ(id)
+        default: throw ProtocolError.unsupported
+        }
     }
 }

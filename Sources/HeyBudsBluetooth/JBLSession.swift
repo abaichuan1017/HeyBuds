@@ -15,9 +15,18 @@ import HeyBudsProtocol
     private var poll:Task<Void,Never>?
     private var lastSend:ContinuousClock.Instant?
     private let minimumInterval:Duration
-    init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=8,minimumInterval:Duration = .seconds(2)) {
+    private let learning: Bool
+    init(transport:EarbudTransport,name:String,catalog:ModelCatalog,timeout:Double=8,minimumInterval:Duration = .seconds(2),learning:Bool=false) {
         self.minimumInterval=minimumInterval
-        profile=JBLProfile.named(name);model=profile.flatMap { catalog.model(id:$0.modelID) }
+        self.learning=learning
+        if learning {
+            // Both BLE decoders share the Protocol 3 noise frames. No
+            // model-specific information query or RACE fallback is used.
+            profile = transport.serviceUUID == JBLProfile.service ? .tune230 : nil
+            model = .readOnly(name: LocalService.jbl.label, family: .jbl)
+        } else {
+            profile=JBLProfile.named(name);model=profile.flatMap { catalog.model(id:$0.modelID) }
+        }
         var codec=JBLFrameCodec(profile:profile ?? .tune230)
         channel=ControlChannel(transport:transport,timeout:timeout,decode:{ codec.feed($0) },reset:{ codec.reset() })
         channel.onClose={ [weak self] reason in self?.close();self?.onClose?(reason) }
@@ -55,8 +64,11 @@ import HeyBudsProtocol
         guard let profile,model != nil,!active else { throw ProtocolError.unsupported };let token=generation;active=true
         do {
             try await channel.open()
-            if profile.usesBLE { try await spacing();try await channel.send(JBLFrameCodec.encode(JBLFrame(0x9B,[1,1]),profile:profile)) }
-            try await readNoise();try await readBattery();try check(token);ready=true;onChange?()
+            if !learning {
+                if profile.usesBLE { try await spacing();try await channel.send(JBLFrameCodec.encode(JBLFrame(0x9B,[1,1]),profile:profile)) }
+                try await readNoise();try await readBattery()
+            }
+            try check(token);ready=true;onChange?()
         } catch { if generation == token { close() };throw error }
     }
     func initialize() async {
@@ -86,4 +98,20 @@ import HeyBudsProtocol
         throw ProtocolError.readbackMismatch
     }
     func close() { active=false;ready=false;generation=UUID();poll?.cancel();poll=nil;channel.close();state=DeviceState();lastSend=nil;onChange?() }
+}
+
+extension JBLSession: LocalLink {
+    func readStatus(initial: Bool) async throws {
+        guard ready, learning else { throw ProtocolError.unsupported }
+    }
+    func sample(_ key: LocalControl) async throws -> LocalValue {
+        guard learning, ready, key == .listening else { throw ProtocolError.unsupported }
+        try await readNoise()
+        guard let mode = state.noise else { throw ProtocolError.invalidPayload }
+        return .mode(mode)
+    }
+    func apply(_ key: LocalControl, _ value: LocalValue) async throws -> WriteOutcome {
+        guard learning, key == .listening, case .mode(let mode) = value else { throw ProtocolError.unsupported }
+        return try await setNoise(mode)
+    }
 }

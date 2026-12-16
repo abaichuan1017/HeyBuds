@@ -14,6 +14,8 @@ public struct BrandFrameCodec:Sendable {
     public let family:EarbudFamily
     public let gaiaVersion:UInt8
     public let mbb:Bool
+    /// A newly learned GAIA profile must not assume a v3 model's v4 suffix.
+    package var requireGAIA4 = false
     private var buffer:[UInt8]=[]
     public init(family:EarbudFamily,gaiaVersion:UInt8=4,mbb:Bool=false) { self.family=family;self.gaiaVersion=gaiaVersion;self.mbb=mbb }
     public func encode(_ frame:BrandFrame) throws -> Data {
@@ -91,7 +93,10 @@ public struct BrandFrameCodec:Sendable {
             }
             if family == .xiaomi,bytes.last != 0xEF { buffer.removeFirst();continue }
             switch family {
-            case .vivo:frames.append(BrandFrame(UInt16(bytes[6])<<8 | UInt16(bytes[7]),Array(bytes[8...])))
+            case .vivo:
+                if !requireGAIA4 || (bytes[1] == 4 && (bytes[6] == 0x83 || bytes[5] == 0x1B)) {
+                    frames.append(BrandFrame(UInt16(bytes[6])<<8 | UInt16(bytes[7]),Array(bytes[8...])))
+                }
             case .huawei:frames.append(BrandFrame(UInt16(bytes[4])<<8 | UInt16(bytes[5]),Array(bytes[6..<total-2])))
             case .edifier:frames.append(BrandFrame(UInt16(bytes[2]),Array(bytes[3..<total-2])))
             case .xiaomi:frames.append(BrandFrame(UInt16(bytes[4]),Array(bytes[8..<total-1]),sequence:bytes[7],kind:bytes[3]))

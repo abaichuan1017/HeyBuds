@@ -28,6 +28,15 @@ import HeyBudsProtocol
     private var spatialScene:UInt8?
     private var sequence:UInt8=0x90
     private let localHostAddress:[UInt8]?
+    private var learning = false
+    convenience init(learning service: LocalService, transport: EarbudTransport, catalog: ModelCatalog) throws {
+        guard service == .gaia || service == .edifier, let family = service.family,
+              transport.serviceUUID == service.uuid else { throw ProtocolError.unsupported }
+        self.init(transport: transport, name: "", catalog: catalog, family: family, overrideID: nil)
+        learning = true
+        model = .localDecoder(service)
+        codec.requireGAIA4 = true
+    }
     init(transport:EarbudTransport,name:String,catalog:ModelCatalog,family:EarbudFamily,overrideID:String?,localHostAddress:[UInt8]?=nil) {
         self.transport=transport;self.name=name;self.catalog=catalog;self.family=family;self.localHostAddress=localHostAddress
         model=Self.resolveModel(catalog:catalog,family:family,name:name,productID:nil,override:overrideID)
@@ -54,7 +63,7 @@ import HeyBudsProtocol
         case .vivo:
             let handshake=try await request(0x0300)
             guard handshake.payload.isEmpty || handshake.payload.first == 0 else { throw ProtocolError.invalidPayload }
-            for c in UInt16(0x0202)...0x0206 { try await send(c) }
+            if !learning { for c in UInt16(0x0202)...0x0206 { try await send(c) } }
             try await read(Command.battery)
         case .huawei:
             guard model.raw["route"].text != nil else { throw ProtocolError.unsupported }
@@ -190,6 +199,11 @@ import HeyBudsProtocol
     }
     private func readRequest(_ command:UInt16,payload:[UInt8]=[],sequence:UInt8=0,accepts:((BrandFrame)->Bool)?=nil) async throws -> DeviceState {
         let frame=try await request(command,payload:payload,sequence:sequence,accepts:accepts)
+        // Do not confirm a preset using a custom EQ that the catalog groups
+        // under the same display name. Require the literal device value.
+        if learning, family == .vivo, command == 0x0218 {
+            guard frame.payload.count >= 2, frame.payload[0] == 0, frame.payload[1] < 6 else { throw ProtocolError.unsupported }
+        }
         var sample=DeviceState()
         guard BrandState.apply(frame,model:model,to:&sample) else { throw ProtocolError.invalidPayload }
         return sample
@@ -231,7 +245,7 @@ import HeyBudsProtocol
             if family == .vivo,frame.command == 0x8249 {
                 state.hosts=state.hosts.map { host in var value=host;if value.address == localHostAddress { value.flags |= 1 };return value }
             }
-            if family == .vivo,frame.command == 0x8509 {
+            if !learning,family == .vivo,frame.command == 0x8509 {
                 let c=Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second],from:Date())
                 let year=c.year ?? 0
                 let payload=[year/100,year%100,c.month ?? 1,c.day ?? 1,c.hour ?? 0,c.minute ?? 0,c.second ?? 0].map { UInt8(clamping:$0) }
@@ -388,12 +402,51 @@ import HeyBudsProtocol
         try await send(0x0120,payload:[enabled ? 1 : 0]);return .sent
     }
     func setModelOverride(_ id:String?) {
+        guard !learning else { return }
         model=Self.resolveModel(catalog:catalog,family:family,name:name,productID:state.productID,override:id)
         codec=BrandFrameCodec(family:family,gaiaVersion:UInt8(model.raw["gaiaVersion"].int ?? 4));onChange?()
     }
     func close() {
         generation=UUID();ready=false;poll?.cancel();poll=nil
         pending?.exchange.cancel();pending=nil
-        codec=BrandFrameCodec(family:family,gaiaVersion:UInt8(model.raw["gaiaVersion"].int ?? 4));transport.onEvent=nil;transport.close();state=DeviceState();onChange?()
+        codec=BrandFrameCodec(family:family,gaiaVersion:UInt8(model.raw["gaiaVersion"].int ?? 4));codec.requireGAIA4=learning;transport.onEvent=nil;transport.close();state=DeviceState();onChange?()
+    }
+}
+
+extension BrandSession: LocalLink {
+    func readStatus(initial: Bool) async throws {
+        guard learning, ready else { throw ProtocolError.disconnected }
+        if !initial { _ = try? await read(Command.battery) }
+        if family == .vivo {
+            if initial { _ = try? await read(Command.firmware) }
+            _ = try? await read(Command.wear)
+        }
+        try Task.checkCancellation()
+    }
+    func sample(_ key: LocalControl) async throws -> LocalValue {
+        guard learning, ready else { throw ProtocolError.disconnected }
+        let snapshot: DeviceState
+        switch key {
+        case .listening: snapshot = try await read(Command.noise)
+        case .game where family == .vivo: snapshot = try await readRequest(0x0251)
+        case .wear where family == .vivo: snapshot = try await readRequest(0x0203)
+        case .spatial where family == .vivo: snapshot = try await read(Command.spatial)
+        case .equalizer where family == .vivo: snapshot = try await read(Command.equalizer)
+        default: throw ProtocolError.unsupported
+        }
+        guard let value = key.value(in: snapshot) else { throw ProtocolError.invalidPayload }
+        return value
+    }
+    func apply(_ key: LocalControl, _ value: LocalValue) async throws -> WriteOutcome {
+        guard learning else { throw ProtocolError.unsupported }
+        switch (key, value) {
+        case (.listening, .mode(let mode)): return try await setNoise(mode)
+        case (.equalizer, .preset(let id)): return try await setEQ(id)
+        case (.spatial, .scene(let id)): return try await setSpatial(id)
+        case (_, .flag(let enabled)):
+            guard let feature = key.feature else { throw ProtocolError.unsupported }
+            return try await setFeature(feature, enabled: enabled)
+        default: throw ProtocolError.unsupported
+        }
     }
 }

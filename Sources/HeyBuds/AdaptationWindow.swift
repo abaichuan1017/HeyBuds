@@ -35,7 +35,7 @@ import HeyBudsProtocol
 }
 
 struct AdaptationView: View {
-    static let size = NSSize(width: 444, height: 448)
+    static let size = NSSize(width: 454, height: 500)
     let app: AppModel
     let wizard: DeviceAdaptation
     let close: () -> Void
@@ -43,6 +43,8 @@ struct AdaptationView: View {
     @ViewState private var sharing = false
     @ViewState private var confirmRemoval = false
     @ViewState private var batteryTab = false
+
+    private var local: Bool { app.unlisted(wizard.device) || app.localProfiles.saved(for: wizard.device) != nil }
 
     private var hasBatteryTab: Bool {
         wizard.device.systemAudioOnly && app.catalog.systemBatteryProfile(named: wizard.device.name) == nil
@@ -52,12 +54,15 @@ struct AdaptationView: View {
         VStack(spacing: 0) {
             if hasBatteryTab {
                 Picker(L("适配项目", "Check"), selection: $batteryTab) {
-                    Text(L("降噪开关", "ANC switch")).tag(false)
-                    Text(L("电量", "Battery")).tag(true)
+                    Text(L("蓝牙状态与功能", "Status & controls")).tag(false)
+                    Text(L("系统电量", "System battery")).tag(true)
                 }
                 .labelsHidden().pickerStyle(.segmented).padding(.horizontal, 22).padding(.top, 16)
+                .disabled(app.operationBusy || app.localSession?.awaitingRestore == true || app.learningID == wizard.device.id && app.connecting)
             }
-            if !batteryTab {
+            if !batteryTab && local {
+                LocalSetupView(app: app, device: wizard.device, close: close)
+            } else if !batteryTab {
                 NoiseCheckView(app: app, device: wizard.device, close: close)
             } else if sharing {
                 DeviceFeedbackView(outcome: wizard.feedback, back: { sharing = false })

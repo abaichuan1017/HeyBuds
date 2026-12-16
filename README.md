@@ -63,9 +63,9 @@
 
 ## 为自己的设备适配
 
-**1.4 开发版**在设备菜单里提供「设备适配」。先用耳机切换关闭和降噪，按提示核对读数、测试开关或反馈型号。系统电量可单独适配，在本机生效。
+**1.4 开发版**支持为未收录的耳机添加本机控制。连接后点「为此设备适配」，读取蓝牙状态，逐项测试降噪、通透、EQ 等功能。耳机支持相应协议并通过双向验证后，保存即可在面板使用。
 
-[降噪与电量适配指南](docs/ADAPT_DEVICE.md) · [下载独立电量助手（1.3）](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) · [提交 PR](docs/ADAPT_DEVICE.md#提交-pr)
+[设备适配指南](docs/ADAPT_DEVICE.md) · [下载独立电量助手（1.3）](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) · [提交 PR](docs/ADAPT_DEVICE.md#提交-pr)
 
 ## 安装与使用
 

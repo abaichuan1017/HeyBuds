@@ -27,6 +27,15 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     public private(set) var ready:Bool { get { additionalSession?.ready ?? brandSession?.ready ?? opoReady } set { opoReady=newValue } }
     private var brandSession:BrandSession?
     private var additionalSession:(any AdditionalSession)?
+    package var local: LocalSession? { additionalSession as? LocalSession }
+    package convenience init(transport: EarbudTransport, catalog: ModelCatalog, service: LocalService,
+                             saved: LocalProfile?, peer: String? = nil) throws {
+        self.init(transport: transport, name: "", catalog: catalog)
+        let backend = try LocalSession(transport: transport, catalog: catalog, service: service, saved: saved, peer: peer)
+        additionalSession = backend
+        backend.onChange = { [weak self] in self?.onChange?() }
+        backend.onClose = { [weak self] reason in self?.onClose?(reason) }
+    }
     public var onChange: (() -> Void)?
     public var onClose: ((String?) -> Void)?
     public var interactive=false { didSet { brandSession?.interactive=interactive;additionalSession?.interactive=interactive } }
@@ -138,6 +147,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         onChange?()
     }
     public var supportsSpatialAudio: Bool {
+        if let local { return local.canWrite(Command.setSpatial, reading: Command.spatial) }
         if let xiaomi=additionalSession as? XiaomiSession { return xiaomi.canWrite(Command.setSpatial) }
         if additionalSession != nil { return false }
         if let brandSession { return brandSession.supportsSpatialAudio }
@@ -377,6 +387,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         return try await samsung.setANCLevel(level)
     }
     public func setSpatial(_ mode:UInt8) async throws -> WriteOutcome {
+        if let local { return try await local.setSpatial(mode) }
         if let xiaomi=additionalSession as? XiaomiSession { return try await xiaomi.setSpatial(mode) }
         if let brandSession { return try await brandSession.setSpatial(mode) }
         guard model?.spatialModes.contains(mode) == true else { throw ProtocolError.unsupported }
@@ -395,6 +406,9 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             readPayload:FeatureCodec.switchQuery(model:model)) { $0.switches[feature.switchID] == enabled }
     }
     public func canSetFeature(_ feature:FeatureDefinition) -> Bool {
+        if let local {
+            return local.availableFeatures.contains(feature) && local.canWrite(Command.setSwitch, reading: Command.switches)
+        }
         if let brandSession { return brandSession.canSetFeature(feature) }
         guard availableFeatures.contains(feature) || gameFeature == feature,
               state.switches[feature.switchID] != nil,
@@ -402,6 +416,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         return feature.key != "hearing" || (state.supportedCommands?.isSuperset(of:[0x0115,0x040D]) ?? false)
     }
     public var gameFeature: FeatureDefinition? {
+        if let local { return local.availableFeatures.first { $0.key == "game" } }
         if let brandSession { return brandSession.gameFeature }
         guard model?.supportsGame == true else { return nil }
         let modern=state.switches[0x28] != nil, legacy=state.switches[6] != nil
@@ -528,5 +543,80 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         guard let control=model?.function["control"].elements.first(where:{$0["action"].int == Int(entry.gesture)}),
               let mask=control["support"].int, mask > 0 else { return [] }
         return [UInt8(0),1,3,5,6,7,0x0A,0x11].filter { mask & (1 << Int($0)) != 0 }
+    }
+}
+
+// This conformance is internal. LocalSession only creates this link for an
+// unlisted product on the exact OPOv1 service with an explicit capability map.
+extension DeviceSession: LocalLink {
+    private var localOPO: Bool {
+        guard ready, family == .oppo, model == nil, overrideID == nil,
+              transport.serviceUUID == LocalService.opo.uuid, state.supportedCommands != nil,
+              let product = state.productID, product != "000000", product != "FFFFFF" else { return false }
+        return true
+    }
+    func readStatus(initial: Bool) async throws {
+        guard localOPO else { throw ProtocolError.unsupported }
+        for id in initial ? [Command.firmware, Command.wear, Command.codec] : [Command.battery, Command.wear, Command.codec] {
+            if canQuery(id) { _ = try? await query(id, timeout: 1) }
+            try Task.checkCancellation()
+        }
+    }
+
+    func sample(_ key: LocalControl) async throws -> LocalValue {
+        guard localOPO, LocalService.opo.controls.contains(key),
+              let commands = state.supportedCommands, commands.contains(key.query) else { throw ProtocolError.unsupported }
+        let payload: [UInt8]
+        switch key {
+        case .listening: payload = [1, 1]
+        case .spatial, .equalizer: payload = []
+        default:
+            guard let id = key.feature?.switchID, let flag = try await localSwitches()[id] else {
+                throw ProtocolError.invalidPayload
+            }
+            return .flag(flag)
+        }
+        let frame = try await query(key.query, payload: payload, timeout: 1.5)
+        var fresh = DeviceState()
+        fresh.apply(frame)
+        guard fresh.observedQueries.contains(key.query), let value = key.value(in: fresh) else {
+            throw ProtocolError.invalidPayload
+        }
+        if case let .mode(mode) = value {
+            let p = frame.payload
+            guard p.count >= 5, p[1] != 4, p[2] == 1,
+                  LocalService.opoNoise[mode]?.report == UInt16(p[3]) | UInt16(p[4]) << 8 else {
+                throw ProtocolError.unsupported
+            }
+        }
+        return value
+    }
+
+    func localSwitches() async throws -> [UInt8: Bool] {
+        guard localOPO else { throw ProtocolError.unsupported }
+        let ids = LocalService.opo.controls.compactMap { $0.feature?.switchID }.sorted()
+        let frame = try await query(Command.switches, payload: [UInt8(ids.count)] + ids, timeout: 1.5)
+        var fresh = DeviceState()
+        fresh.apply(frame)
+        guard fresh.observedQueries.contains(Command.switches) else { throw ProtocolError.invalidPayload }
+        return fresh.switches
+    }
+
+    func apply(_ key: LocalControl, _ value: LocalValue) async throws -> WriteOutcome {
+        guard localOPO, LocalService.opo.accepts(key, value),
+              state.supportedCommands?.isSuperset(of: [key.query, key.write]) == true else { throw ProtocolError.unsupported }
+        let payload: [UInt8]
+        switch value {
+        case .mode(let mode):
+            guard let option = LocalService.opoNoise[mode] else { throw ProtocolError.unsupported }
+            payload = [1, 1] + option.write
+        case .preset(let id), .scene(let id): payload = [id]
+        case .flag(let on):
+            guard let id = key.feature?.switchID, state.switches[id] != nil else { throw ProtocolError.unsupported }
+            payload = [id, on ? 1 : 0]
+        }
+        _ = try await request(key.write, payload: payload)
+        guard try await sample(key) == value else { throw ProtocolError.readbackMismatch }
+        return .confirmed
     }
 }

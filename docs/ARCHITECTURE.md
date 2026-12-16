@@ -6,6 +6,15 @@
 
 OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由 `BrandSession` 处理自己的线制，明确列出的小米型号使用独立 `XiaomiSession` 或只读 `XiaomiBatterySession`，均不调用 OPO 握手或封包。RFCOMM 按各品牌服务 UUID 的 SDP 记录获取通道；Tune 770NC 单独使用该型号上游明确给出的通道 21，不扫描候选通道。标准 SPP 只用于已识别的指定型号，不凭通用串口服务判定品牌。OPPO BLE 只发现已知控制服务和写入／通知特征，先检索系统已连接外设，再定向扫描。传输间按序切换，同一会话不会同时打开两条链路。
 
+## 未收录设备的本机控制
+
+`LocalSession` 复用主面板的 `DeviceSession` 生命周期。首次由用户启动，先核对当前配对记录和音频连接。经典蓝牙只匹配专用 SDP 服务。BLE 从[系统已连接的外设](https://developer.apple.com/documentation/corebluetooth/cbcentralmanager/retrieveconnectedperipherals%28withservices%3A%29)中按服务筛选，需要名称唯一、外设标识摘要匹配，再检查服务与特征。出现身份冲突时停止，不扫描附近的同名设备。
+
+- 各协议独立解码。OPOv1 需要产品 ID 和能力位图，写入前同时检查读写能力。GAIA 限定版本 4。JBL 只使用 Protocol 3 的听音模式帧。Maestro 需要正常的设备握手。
+- 标准 GATT 依据 [Bluetooth SIG 分配表](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Assigned_Numbers/out/en/index-en.html)识别电量与音量服务。输出静音遵循 [Volume Control Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/77401-VCS-html5/out/en/index-en.html)，要求回读目标状态且变更计数器正好加一。电量特征只读，多个未标明部位的电量服务不会被当作左右耳。
+- [Fast Pair 消息流](https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream)只解析[设备信息](https://developers.google.com/nearby/fast-pair/specifications/extensions/deviceinformation)和[听音模式](https://developers.google.com/nearby/fast-pair/specifications/extensions/hearablecontrols)。模式写入需要[消息认证](https://developers.google.com/nearby/fast-pair/specifications/extensions/mac)，应用不收集密钥，也不发送该写入。
+- 单次测试按顺序读取当前值、写入用户确认的目标、重新读取。切换与恢复都通过后，才把这一对取值加入草稿。用户保存后，主面板只显示实际可用且通过验证的选项。本机配置保留设备和协议身份摘要、服务类型及验证过的取值，不保存报文、昵称或实时读数，不修改公共型号库。
+
 ## 生命周期与写入
 
 - 设备会话将所有请求放入异步串行队列，发送完成和响应到达后才释放队列。响应按命令和序列匹配，避免超时旧响应确认新请求。写完成回调有独立超时与取消处理；未结束的写入会关闭通道后交还控制权。

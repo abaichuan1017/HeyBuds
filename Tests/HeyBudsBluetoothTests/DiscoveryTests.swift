@@ -97,3 +97,26 @@ import HeyBudsProtocol
     #expect(!generic.automaticallyVisible)
     #expect(generic.systemAudioOnly && generic.family == nil && generic.controlServiceUUID == nil)
 }
+
+@Test func unlistedAdaptationRoutesComeFromDedicatedServicesNotNicknamesOrSerialPorts() throws {
+    let catalog = try ModelCatalog()
+    func candidate(_ records: [EarbudFamily: [String]], fastPair: Bool = false,
+                   name: String = "New headphones", products: Set<BluetoothProductID> = []) throws -> DeviceCandidate {
+        try #require(Discovery.candidate(name: name, address: "test", connected: true, catalog: catalog,
+            advertised: records, samsungID: .absent, isAudio: true, includingSystemAudio: true,
+            productIDs: products, hasFastPairService: fastPair))
+    }
+    #expect(try candidate([:], name: "OPPO Custom").localServices.isEmpty)
+    #expect(try candidate([.huawei: [EarbudFamily.huawei.serviceUUID!]]).localServices.isEmpty)
+    #expect(try candidate([.oppo: [GoogleMaestro.service]]).localServices.isEmpty)
+    #expect(try candidate([.oppo: [LocalService.opo.uuid], .vivo: [LocalService.gaia.uuid]]).localServices.isEmpty)
+    #expect(try candidate([.oppo: [LocalService.opo.uuid]], products: [.init(source: 2, vendor: 0x054C, product: 9)]).localServices.isEmpty)
+    for route in LocalService.allCases where !route.isBLE {
+        if let family = route.family {
+            let device = try candidate([family: [route.uuid]], fastPair: true)
+            #expect(device.localServices == [route, .fastPair])
+            if route == .maestro { #expect(device.systemAudioOnly && device.family == nil) }
+        }
+    }
+    #expect(try candidate([:], fastPair: true).localServices == [.fastPair])
+}

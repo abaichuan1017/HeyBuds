@@ -2,10 +2,10 @@
 
 ## 1.4-dev
 
-- 新增降噪开关检查。先用耳机手动切换，再在支持控制和回读的型号上分别测试关闭和开启。可复制结果或通过 GitHub 反馈。
-- 未适配的耳机和音箱可在断开重连后核对系统电量，在本机启用显示。
-- Check ANC by switching modes on the headset, then test Off and ANC on models that support control and readback. Copy the results or share them on GitHub.
-- Check macOS battery levels after reconnecting an unsupported headset or speaker and enable them locally.
+- 未收录的耳机可以在本机读取蓝牙状态。识别到兼容协议后，可逐项验证降噪、通透、佩戴检测、游戏模式、EQ 等功能，保存后从面板控制。
+- 支持单独核对系统电量。已收录的耳机可以检查降噪开关。适配结果可以复制或在 GitHub 反馈。
+- Set up unlisted headphones locally. With a compatible protocol, read device status and verify controls such as ANC, transparency, in-ear detection, gaming mode and EQ. Save them for use in the panel.
+- Check system battery levels independently or test ANC on a listed model. Copy results or share them on GitHub.
 
 ## 1.3 — 2026-12-14
 

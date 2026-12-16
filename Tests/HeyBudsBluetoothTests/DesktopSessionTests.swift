@@ -309,3 +309,23 @@ import Testing
     withBattery=false;await s.refresh()
     #expect(s.state.batteries[.enclosure] == nil && s.state.batteries[.left]?.percent == 70)
 }
+
+@Test @MainActor func localBLEJBLReadsOnlyProtocol3AndConfirmsBothDirections() async throws {
+    let radio = DesktopRadio()
+    radio.serviceUUID = JBLProfile.service
+    var anc: UInt8 = 0
+    radio.answer = { data in
+        guard data[1] == 0x91 else { throw ProtocolError.unsupported }
+        if data[3] == 0x10 { anc = data[5]; return [Data([0xAA,0x91,1,0])] }
+        return [Data([0xAA,0x91,7,0x12,1,anc,2,0,3,0])]
+    }
+    let link = JBLSession(transport: radio, name: "", catalog: try ModelCatalog(),
+                          timeout: 0.1, minimumInterval: .zero, learning: true)
+    defer { link.close() }
+    try await link.open()
+    #expect(try await link.sample(.listening) == .mode(.off))
+    #expect(radio.sent.count == 1 && radio.sent[0][3] == 0x11)
+    #expect(try await link.apply(.listening, .mode(.anc)) == .confirmed)
+    #expect(try await link.apply(.listening, .mode(.off)) == .confirmed)
+    #expect(radio.sent.count == 5 && anc == 0)
+}
