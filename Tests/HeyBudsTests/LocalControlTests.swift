@@ -17,6 +17,7 @@ import HeyBudsBluetooth
     var product: [UInt8] = [1, 2, 3]
     var caps: [UInt8] = [0x91, 5, 2, 0, 0, 0x80]
     var packets: [OPOFrame] = []
+    var onWrite: (() -> Void)?
     var ignore = false
     var malformed = false
     var openCount = 0
@@ -29,6 +30,7 @@ import HeyBudsBluetooth
         var codec = OPOFrameCodec()
         let frame = try #require(codec.feed(bytes).first)
         packets.append(frame)
+        if Command.allowedWrites.contains(frame.command) { onWrite?() }
         var payload: [UInt8] = [0]
         switch frame.command {
         case Command.product: payload += product
@@ -178,6 +180,20 @@ import HeyBudsBluetooth
     try await waitForLocal { f.app.ready }
     #expect(f.radio.openCount == 2 && f.radio.writes.count == total)
     #expect(f.app.canWrite(Command.setNoise, reading: Command.noise))
+    let game = FeatureDefinition("game", 6)
+    var checkedPending = false
+    f.radio.onWrite = { [weak app = f.app] in
+        checkedPending = true
+        #expect(app?.operationBusy == true && app?.localSession?.busy == true)
+        #expect(app?.canWrite(Command.setSwitch) == false)
+        #expect(app?.session?.canSetFeature(game) == true)
+        #expect(app?.session?.canWrite(Command.setEQ) == true && app?.supportsSpatialAudio == true)
+    }
+    f.app.perform { try await $0.setFeature(game, enabled: true) }
+    try await waitForLocal { !f.app.operationBusy }
+    f.radio.onWrite = nil
+    #expect(checkedPending && f.radio.game == 1)
+    #expect(try await f.app.session?.setFeature(game, enabled: false) == .confirmed)
     f.app.selectNoise(.off)
     try await waitForLocal { !f.app.operationBusy }
     #expect(f.radio.mode == 8 && f.app.state.noise == .off)

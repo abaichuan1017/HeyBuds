@@ -207,7 +207,9 @@ import HeyBudsProtocol
     var availableFeatures: [FeatureDefinition] { service.controls.filter { active.contains($0) }.compactMap(\.feature) }
     func canQuery(_ command: UInt16) -> Bool { ready && state.observedQueries.contains(command) }
     func canWrite(_ command: UInt16, reading: UInt16?) -> Bool {
-        ready && !busy && !awaitingRestore && active.contains { $0.write == command && (reading == nil || $0.query == reading) }
+        // Availability controls the view hierarchy. The app disables input
+        // during an operation, and locked() rejects overlapping requests.
+        ready && !awaitingRestore && active.contains { $0.write == command && (reading == nil || $0.query == reading) }
     }
 
     /// Hold the request gate across the complete before/write/after sequence.

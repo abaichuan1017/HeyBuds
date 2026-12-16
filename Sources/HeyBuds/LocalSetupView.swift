@@ -87,7 +87,7 @@ struct LocalStatusRows: View {
 
     var body: some View {
         let state = app.state
-        if let mode = state.noise, includeVerified || app.model?.noiseOptions.isEmpty == true {
+        if let mode = state.noise, includeVerified || app.model?.noiseOptions.contains(where: { $0.mode == mode }) != true {
             StatusLine(LocalControl.listening.title, value: LocalValue.mode(mode).title)
         }
         ForEach(session.service.controls.filter { $0 != .listening && session.available.contains($0) }) { key in
@@ -152,7 +152,11 @@ struct LocalSetupView: View {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 12) {
                                 readings(link)
-                                if !choices.isEmpty { controlSetup(link) }
+                                if saved, existing == link.profile {
+                                    Label(L("已保存在本机，重连后自动核对。", "Saved locally. Rechecked on reconnect."), systemImage: "checkmark.circle.fill")
+                                        .foregroundStyle(.green)
+                                    Button(L("继续适配", "Continue setup")) { saved = false }
+                                } else if !choices.isEmpty { controlSetup(link) }
                                 else {
                                     Text(link.service == .fastPair ?
                                          L("Fast Pair 可读取状态，切换降噪还需要厂商支持的认证。", "Fast Pair reports status. Changing ANC requires authentication.") :
@@ -176,10 +180,6 @@ struct LocalSetupView: View {
                                     Text(L("设备信息已变化，旧开关已停用，请重新验证。", "Device information changed. Verify the controls again."))
                                         .foregroundStyle(.orange)
                                 }
-                                if saved, existing == link.profile {
-                                    Label(L("已保存在本机，重连后自动核对。", "Saved locally. Rechecked on reconnect."), systemImage: "checkmark.circle.fill")
-                                        .foregroundStyle(.green)
-                                }
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }.scrollBounceBehavior(.basedOnSize)
                     } else {
@@ -196,7 +196,7 @@ struct LocalSetupView: View {
                         }.disabled(busy)
                         Spacer()
                         if let link {
-                            Button(link.profile.verified.isEmpty && choices.isEmpty ? L("保存状态显示", "Save status") : L("保存到本机", "Save locally")) {
+                            Button(link.profile.verified.isEmpty ? L("仅保存状态", "Save status only") : L("保存到本机", "Save locally")) {
                                 if let existing, existing.service != link.service { replace = true }
                                 else { save(link) }
                             }.buttonStyle(.glassProminent).disabled(busy || needsRestore || existing == link.profile)
