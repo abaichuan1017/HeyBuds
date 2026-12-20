@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 — 2026-12-20
+
+- 修复 REDMI Buds 8 Pro 音频已连接、控制通道却反复重试的问题。HeyBuds 会等待蓝牙连接就绪并重新查询控制服务。连接卡住时，自动重试会暂停，可点「重新连接耳机」恢复连接。重连会短暂中断音频。
+
+- Fixed repeated attempts to connect to REDMI Buds 8 Pro controls while audio was already connected. HeyBuds now waits for the Bluetooth link and checks the control service again. If the connection stalls, automatic retries pause. Choose “Reconnect earbuds” to try again. Audio will briefly pause.
+
+感谢反馈 / Thanks to [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/abaichuan1017/HeyBuds/issues/6)
+
 ## 1.3 — 2026-12-14
 
 - 应用图标沿用蓝底白色双耳设计，增加分层玻璃效果，适配深色和着色外观。菜单栏符号保持不变。

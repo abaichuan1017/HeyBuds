@@ -16,7 +16,7 @@ Check batteries, switch noise modes, tune your sound and manage connections from
 
 | Apple silicon build | Supported systems |
 | --- | --- |
-| **[Download HeyBuds 1.3](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate, 26 Tahoe |
+| **[Download HeyBuds 1.3.1](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3.1/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate, 26 Tahoe |
 | [Download HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg) | macOS 15 Sequoia, 14 Sonoma, 13 Ventura |
 
 The classic edition still needs testing on Ventura and Sonoma.

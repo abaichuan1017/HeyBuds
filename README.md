@@ -16,7 +16,7 @@
 
 | Apple Silicon 版本 | 适用系统 |
 | --- | --- |
-| **[下载 HeyBuds 1.3](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate、26 Tahoe |
+| **[下载 HeyBuds 1.3.1](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3.1/HeyBuds-arm64.dmg)** | macOS 27 Golden Gate、26 Tahoe |
 | [下载 HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg) | macOS 15 Sequoia、14 Sonoma、13 Ventura |
 
 传统版在 Ventura 和 Sonoma 上的实机运行仍待验证。
