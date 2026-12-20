@@ -617,3 +617,48 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     let generic=TransportFailure.unavailable("Control service connection timed out")
     #expect(AppModel.connectionFailureMessage(kind:"RFCOMM",error:generic) == "RFCOMM: "+generic.localizedDescription)
 }
+
+@Test @MainActor func stalledRedmiControlsPauseUntilAnExplicitReconnectOrFreshAudioLink() async throws {
+    var connected = true
+    var changes: (() -> Void)?
+    var actions: [String] = []
+    var scans = 0
+    let fixture = try AppFixture(discover: { _ in
+        scans += 1
+        return [DeviceCandidate(id: "fixture-a", name: "REDMI Buds 8 Pro", audioConnected: connected,
+                                classicAddress: "fixture-address", family: .xiaomi)]
+    }, configure: { services in
+        services.observeOutputs = { changes = $0; return {} }
+        services.delay = { duration in
+            if duration != .milliseconds(300) { Issue.record("Automatic retry while stalled") }
+        }
+        services.closeAudio = { _ in actions.append("disconnect") }
+        services.openAudio = { _ in actions.append("connect") }
+        services.makeSession = { _, _, kind, _, _ in
+            actions.append(kind)
+            throw TransportFailure.rfcommStalled(status: 29)
+        }
+    })
+    defer { fixture.cleanup() }
+    let app = try #require(fixture.app)
+    app.autoReconnect = true
+    app.start()
+    try await eventually { app.controlReconnectRequired }
+    #expect(app.bluetoothConnected && !app.ready && app.error != nil)
+    let count = scans
+    changes?()
+    try await eventually { scans >= count + 2 }
+    await app.panelOpened()
+    #expect(actions == ["RFCOMM"])
+    app.reconnectBluetooth()
+    app.reconnectBluetooth()
+    try await eventually { app.controlReconnectRequired && actions.count > 1 }
+    #expect(actions == ["RFCOMM", "disconnect", "connect", "RFCOMM"])
+    connected = false
+    await app.rescan()
+    #expect(!app.controlReconnectRequired && app.error == nil)
+    connected = true
+    await app.panelOpened()
+    try await eventually { app.controlReconnectRequired }
+    #expect(actions == ["RFCOMM", "disconnect", "connect", "RFCOMM", "RFCOMM"])
+}

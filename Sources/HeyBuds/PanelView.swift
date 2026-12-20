@@ -187,6 +187,9 @@ struct PanelView: View {
                         Spacer()
                         if app.connecting {
                             Button(L("取消","Cancel")) { app.disconnect(audio:false) }.buttonStyle(.glass)
+                        } else if app.controlReconnectRequired, app.bluetoothConnected, app.candidate?.classicAddress != nil {
+                            Button(L("重新连接耳机","Reconnect earbuds"),action:app.reconnectBluetooth)
+                                .buttonStyle(.glassProminent)
                         } else {
                             Button(app.bluetoothConnected ? L("连接控制通道","Enable controls") : L("连接","Connect"),
                                    action:app.connect).buttonStyle(.glassProminent)

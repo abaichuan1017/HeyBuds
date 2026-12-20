@@ -9,10 +9,13 @@ public enum TransportFailure: Error, LocalizedError, Equatable {
     /// `unavailable` so callers can describe the usual causes instead of
     /// matching an English message.
     case timedOut
+    /// Reopening a stale control channel on the same Bluetooth link can loop indefinitely.
+    case rfcommStalled(status: Int32?)
     public var errorDescription: String? {
         switch self {
         case .unavailable(let reason):return reason
         case .timedOut:return "Control service connection timed out"
+        case .rfcommStalled:return "Bluetooth control connection stalled"
         }
     }
 }
