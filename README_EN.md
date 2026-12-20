@@ -14,7 +14,7 @@
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia, 14 Sonoma, 13 Ventura</td>
-    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
+    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
   </tr>
 </table>
 

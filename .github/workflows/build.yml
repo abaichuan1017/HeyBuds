@@ -236,4 +236,4 @@ jobs:
           EXPECTED: ${{ inputs.release_tag }}
         run: |
           gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
-          python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "${EXPECTED#v}"
+          python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED"
