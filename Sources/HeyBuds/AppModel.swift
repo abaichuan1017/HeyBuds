@@ -95,6 +95,13 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     @ObservationIgnored private var sleeping=false
     @ObservationIgnored private var stopped=false
     @ObservationIgnored private var retry=0
+    private var stalledControlID: String?
+    var controlReconnectRequired: Bool {
+        selectedID != nil && selectedID == stalledControlID
+    }
+    private var canAutoReconnect: Bool {
+        autoReconnect && !manualDisconnect && !controlReconnectRequired
+    }
     @ObservationIgnored private var lowAlerts=LowBatteryAlerts()
     @ObservationIgnored private var history:[String]=[]
     var interactive=false { didSet { session?.interactive=interactive } }
@@ -218,7 +225,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 let needsFollowUp=self.connectionEventPending
                 self.connectionEventPending=false
                 guard await self.rescan(), !Task.isCancelled else { return }
-                if self.autoReconnect, self.learningID == nil, !self.manualDisconnect, !self.ready, !self.connecting, self.retryTask == nil,
+                if self.canAutoReconnect, self.learningID == nil, !self.ready, !self.connecting, self.retryTask == nil,
                    let device=self.candidate, device.audioConnected, self.supportsConnection(device) { self.connect() }
                 // Read immediately, then recheck once the OS has had time to settle.
                 // Notifications arriving in the same window share the next scan.
@@ -237,7 +244,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         startupTask=Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             defer { if !Task.isCancelled { self.startupTask=nil } }
-            guard await self.rescan(), !Task.isCancelled, !self.sleeping, !self.manualDisconnect,
+            guard await self.rescan(), !Task.isCancelled, !self.sleeping, !self.manualDisconnect, !self.controlReconnectRequired,
                   self.connectTask == nil, !self.ready, !self.connecting,
                   let candidate=self.candidate, candidate.audioConnected, self.supportsConnection(candidate) else { return }
             self.connect()
@@ -245,8 +252,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     }
     func panelOpened() async {
         let token = connectionToken
-        guard await rescan(), token == connectionToken, !stopped, !sleeping, !manualDisconnect,
-              autoReconnect, learningID == nil, connectTask == nil, !ready, !connecting,
+        guard await rescan(), token == connectionToken, !stopped, !sleeping,
+              canAutoReconnect, learningID == nil, connectTask == nil, !ready, !connecting,
               let candidate, candidate.audioConnected, supportsConnection(candidate) else { return }
         connect()
     }
@@ -320,6 +327,13 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 selectedID=visible.first?.id
             }
         }
+        // A fresh system connection can try again. Repeated route notifications
+        // and panel opens while the same audio link is up must not restart the loop.
+        if let stalledControlID, selectedID != stalledControlID || candidate?.audioConnected == false {
+            self.stalledControlID = nil
+            error = nil
+            retry = 0
+        }
         updateConnectionPresence(announce:!manualChange)
     }
     func setManualVisibility(_ id:String,visible:Bool) {
@@ -352,6 +366,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     func select(_ id:String) {
         guard id != selectedID, candidates.contains(where:{ $0.id == id }) else { return }
         disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0
+        stalledControlID = nil
         error=nil
         if let candidate, !supportsConnection(candidate) { onStatusChange?() }
         else { connect() }
@@ -359,8 +374,12 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     func connect() {
         connect(learning: nil)
     }
-    private func connect(learning: LocalService?) {
-        guard !connecting, !sleeping else { return }
+    func reconnectBluetooth() {
+        guard controlReconnectRequired, candidate?.audioConnected == true, candidate?.classicAddress != nil else { return }
+        connect(learning: nil, restartBluetooth: true)
+    }
+    private func connect(learning: LocalService?, restartBluetooth: Bool = false) {
+        guard !connecting, !sleeping, !stopped else { return }
         guard let candidate else { error=L("先在系统蓝牙设置中配对耳机。","Pair your earbuds in Bluetooth settings first."); return }
         let saved = applicableProfile(candidate)
         let local = learning ?? saved?.service
@@ -376,6 +395,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         activeLocal = local.flatMap { route in candidate.controlKey.map { (candidate.id, $0, route, candidate.blePeer) } }
         learningID = learning == nil ? nil : candidate.id
         let token=UUID(); connectionToken=token
+        stalledControlID = nil
         manualDisconnect=false; error=nil; notice=nil; noiseControlHint=nil; phase="connecting"; onStatusChange?()
         let override=overrideID
         connectTask=Task { [weak self] in
@@ -383,9 +403,17 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             defer { if self.connectionToken == token { self.connectTask=nil } }
             await self.audioCloseTask?.value
             guard !Task.isCancelled, self.connectionToken == token else { return }
-            if !candidate.audioConnected, let address=candidate.classicAddress {
-                await self.services.openAudio(address)
+            if let address = candidate.classicAddress {
+                // Only the explicit recovery button may interrupt working audio.
+                if restartBluetooth {
+                    let closing = Task { [services = self.services] in await services.closeAudio(address) }
+                    self.audioCloseTask = closing
+                    await closing.value
+                    guard !Task.isCancelled, self.connectionToken == token else { return }
+                }
+                if restartBluetooth || !candidate.audioConnected { await self.services.openAudio(address) }
             }
+            var stalled = false
             var errors:[String]=[]
             let kinds = local.map { [$0.label] } ?? family?.transportKinds(for:candidate.protocolName) ?? []
             for kind in kinds {
@@ -436,10 +464,16 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                     guard !Task.isCancelled, self.connectionToken == token else { return }
                     self.session?.close(); self.session=nil
                     errors.append(AppModel.connectionFailureMessage(kind:kind,error:error))
-                    self.recordDiagnostic("\(kind) connection failed (\((error as NSError).code))")
+                    if case let TransportFailure.rfcommStalled(status) = error {
+                        stalled = true
+                        self.recordDiagnostic("RFCOMM stalled (" + (status.map(String.init) ?? "no status") + ")")
+                    } else {
+                        self.recordDiagnostic("\(kind) connection failed (\((error as NSError).code))")
+                    }
                 }
             }
             guard !Task.isCancelled, self.connectionToken == token else { return }
+            if stalled { self.stalledControlID = candidate.id }
             self.phase="idle"; self.error=errors.joined(separator:"\n"); self.revision += 1; self.onStatusChange?()
             self.scheduleReconnect()
         }
@@ -449,6 +483,9 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     static func connectionFailureMessage(kind:String,error:Error) -> String {
         guard let failure=error as? TransportFailure else { return "\(kind): \(error.localizedDescription)" }
         switch failure {
+        case .rfcommStalled:
+            return L("耳机控制连接失败，已暂停自动重试。重新连接耳机会短暂中断音频。",
+                     "Controls could not connect. Automatic retries are paused. Reconnecting the earbuds will briefly interrupt audio.")
         case .timedOut:
             return L("控制连接超时。请确认耳机在附近，若已连接手机，请先退出手机上的耳机 App 再重试。",
                      "Controls timed out. Keep the earbuds nearby. If also connected to your phone, close its earbuds app and try again.")
@@ -460,7 +497,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         retryToken=UUID();retryTask?.cancel();retryTask=nil
     }
     private func scheduleReconnect() {
-        guard autoReconnect,!manualDisconnect,!sleeping,!ready,retryTask == nil,learningID == nil,
+        guard canAutoReconnect,!sleeping,!ready,retryTask == nil,learningID == nil,
               candidate.map(supportsConnection) != false else { return }
         retry += 1
         let delay=min(60,pow(2,Double(min(retry,6))))
@@ -473,7 +510,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             let scanned=await self.rescan()
             guard !Task.isCancelled,self.retryToken == token else { return }
             self.retryTask=nil
-            guard scanned,self.autoReconnect,!self.sleeping,!self.manualDisconnect,!self.ready,!self.connecting,
+            guard scanned,self.canAutoReconnect,!self.sleeping,!self.ready,!self.connecting,
                   self.connectionToken == connection else { return }
             // Discovery may select a different connected device. It gets a new attempt.
             if self.selectedID != device { self.retry=0 }

@@ -10,7 +10,7 @@
   <tr><th width="700">Supported systems</th><th width="380">Version</th></tr>
   <tr>
     <td align="center">macOS 27 Golden Gate, 26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3/HeyBuds-arm64.dmg">HeyBuds 1.3</a></strong></td>
+    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3.1/HeyBuds-arm64.dmg">HeyBuds 1.3.1</a></strong></td>
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia, 14 Sonoma, 13 Ventura</td>

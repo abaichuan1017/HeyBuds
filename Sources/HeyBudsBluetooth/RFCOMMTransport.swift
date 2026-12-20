@@ -19,14 +19,12 @@ import HeyBudsProtocol
     private var writeRefcon:UnsafeMutableRawPointer?
     private var writeBuffer: NSData?
     private var timeout: Task<Void,Never>?
-    private var sdpPoll:Task<Void,Never>?
+    private var discoveryTask: Task<Void, Never>?
     private var channelOpening=false
     private var isClosing=false
-    /// Only the verified Buds 4 Pro profile distinguishes an open timeout from a
-    /// generic failure. Dual-connection firmware allows one control channel at a
-    /// time, so a timeout most often means the phone-side app still holds it.
-    /// No other brand's error text or behaviour changes.
-    private var reportsOccupiedChannel=false
+    private var xiaomiProfile: XiaomiProfile?
+    private var discoveryHandle: BluetoothConnectionHandle?
+    private var openTimeout: Duration = .seconds(10)
 
     public init(address: String,serviceUUID:String?="0000079A-D102-11E1-9B23-00025B00A5A5") throws {
         guard let device=IOBluetoothDevice(addressString:address) else { throw ProtocolError.disconnected }
@@ -39,10 +37,18 @@ import HeyBudsProtocol
         soundcoreService=true
     }
     public convenience init(address:String,xiaomi:XiaomiProfile) throws {
-        guard !xiaomi.systemBatteryOnly,let service=xiaomi.services.first else { throw ProtocolError.unsupported }
-        try self.init(address:address,serviceUUID:service)
-        alternativeServices=Array(xiaomi.services.dropFirst())
-        reportsOccupiedChannel = xiaomi == .buds4pro
+        guard let device = IOBluetoothDevice(addressString: address) else { throw ProtocolError.disconnected }
+        try self.init(device: device, xiaomi: xiaomi)
+    }
+
+    init(device: IOBluetoothDevice, xiaomi: XiaomiProfile, openTimeout: Duration = .seconds(10)) throws {
+        guard !xiaomi.systemBatteryOnly, let service = xiaomi.services.first else { throw ProtocolError.unsupported }
+        self.device = device
+        self.serviceUUID = service
+        self.openTimeout = openTimeout
+        alternativeServices = Array(xiaomi.services.dropFirst())
+        xiaomiProfile = xiaomi
+        super.init()
     }
     public convenience init(address:String,bose:BoseProfile) throws {
         try self.init(address:address,serviceUUID:BoseProfile.bmapServiceUUID)
@@ -72,41 +78,72 @@ import HeyBudsProtocol
         return nil
     }
     public func open() async throws {
+        try Task.checkCancellation()
         guard opening == nil, channel == nil else { throw TransportFailure.unavailable("Control channel already opening") }
-        isClosing=false
+        isClosing = false
         try await withTaskCancellationHandler(operation: {
             try await withCheckedThrowingContinuation { continuation in
-                opening=continuation
-                timeout=Task { [weak self] in
-                    try? await Task.sleep(for:.seconds(10))
-                    guard !Task.isCancelled, let self else { return }
-                    self.failOpen(self.reportsOccupiedChannel
-                        ? TransportFailure.timedOut
-                        : TransportFailure.unavailable("Control service connection timed out"))
+                opening = continuation
+                timeout = Task { [weak self, openTimeout] in
+                    do { try await Task.sleep(for: openTimeout) } catch { return }
+                    guard let self, self.opening != nil else { return }
+                    // Buds 4 Pro can be occupied by the companion app on a second device.
+                    let failure = self.xiaomiProfile == .buds4pro
+                        ? TransportFailure.timedOut : self.openFailure("Control service connection timed out")
+                    self.failOpen(failure)
                 }
                 if let modelChannel { openChannel(modelChannel); return }
-                // Cached records alone are insufficient on some firmware. Refresh using the SDK callback.
-                let result=device.performSDPQuery(self)
-                if result != kIOReturnSuccess { failOpen(TransportFailure.unavailable("SDP query failed (\(result))")) }
-                else {
-                    // Some macOS releases refresh the cache without delivering the SDP
-                    // callback. Match the same service UUID in that cache, never a bare port.
-                    sdpPoll=Task { [weak self] in
-                        for _ in 0..<40 {
-                            try? await Task.sleep(for:.milliseconds(50))
-                            guard !Task.isCancelled, let self, self.opening != nil, !self.isClosing else { return }
-                            if let record=self.controlRecord() { self.openRecord(record); return }
-                        }
-                    }
-                }
+                discoveryTask = Task { [weak self] in await self?.discoverChannel() }
             }
         }, onCancel: { Task { @MainActor [weak self] in self?.close() } })
     }
+
+    private var liveHandle: BluetoothConnectionHandle? {
+        guard device.isConnected() else { return nil }
+        let handle = device.connectionHandle
+        guard handle != 0, handle != kBluetoothConnectionHandleNone else { return nil }
+        return handle
+    }
+
+    private func discoverChannel() async {
+        guard !Task.isCancelled, opening != nil else { return }
+        // On Redmi Buds 8 Pro the audio route can survive a lost baseband link.
+        // Wait only during this open, within its existing timeout.
+        if xiaomiProfile == .redmi8pro {
+            while discoveryHandle == nil {
+                discoveryHandle = liveHandle
+                if discoveryHandle != nil { break }
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            }
+            guard !Task.isCancelled, opening != nil else { return }
+        }
+        let previousUpdate = discoveryHandle == nil ? nil : device.getLastServicesUpdate()
+        let result = device.performSDPQuery(self)
+        guard result == kIOReturnSuccess else {
+            failOpen(openFailure("SDP query failed", status: result))
+            return
+        }
+        // Some systems refresh the service cache without delivering a callback.
+        // For the affected profile, never open from the pre-query cache.
+        for _ in 0..<40 {
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            guard opening != nil, !channelOpening, !isClosing else { return }
+            if discoveryHandle != nil {
+                guard let updated = device.getLastServicesUpdate(), updated > (previousUpdate ?? .distantPast) else { continue }
+            }
+            if let record = controlRecord() { openRecord(record); return }
+        }
+    }
+
     @objc public func sdpQueryComplete(_ device: IOBluetoothDevice!, status: IOReturn) {
-        guard opening != nil, !isClosing, !channelOpening else { return }
-        guard status == kIOReturnSuccess,
-              let record=self.controlRecord() else {
-            failOpen(TransportFailure.unavailable("Earbud control service not found")); return
+        guard device === self.device, opening != nil, !isClosing, !channelOpening else { return }
+        guard status == kIOReturnSuccess else {
+            failOpen(openFailure("SDP query failed", status: status))
+            return
+        }
+        guard let record = controlRecord() else {
+            failOpen(TransportFailure.unavailable("Earbud control service not found"))
+            return
         }
         openRecord(record)
     }
@@ -121,24 +158,80 @@ import HeyBudsProtocol
         // Channel is accepted only from the selected service record.
         openChannel(id)
     }
-    private func openChannel(_ id:BluetoothRFCOMMChannelID) {
-        guard !channelOpening,opening != nil,!isClosing else { return }
-        channelOpening=true
+
+    private func openFailure(_ message: String, status: IOReturn? = nil) -> TransportFailure {
+        // bluetoothd can report "already connected" as 29 or 0x76e. A failed
+        // Redmi open can also return no channel and no actionable status at all.
+        if xiaomiProfile == .redmi8pro || status == 29 || status == 0x76e || status == 911 {
+            return .rfcommStalled(status: status)
+        }
+        guard let status, status != kIOReturnSuccess else { return .unavailable(message) }
+        return .unavailable("\(message) (\(status))")
+    }
+
+    private func openChannel(_ id: BluetoothRFCOMMChannelID) {
+        guard !channelOpening, opening != nil, !isClosing else { return }
+        guard discoveryHandle == nil || discoveryHandle == liveHandle else {
+            failOpen(TransportFailure.rfcommStalled(status: nil))
+            return
+        }
+        discoveryTask?.cancel()
+        discoveryTask = nil
+        channelOpening = true
         var opened: IOBluetoothRFCOMMChannel?
-        let result=self.device.openRFCOMMChannelAsync(&opened,withChannelID:id,delegate:self)
-        if result == kIOReturnSuccess { channel=opened }
-        else { failOpen(TransportFailure.unavailable("RFCOMM open failed (\(result))")) }
+        let result = device.openRFCOMMChannelAsync(&opened, withChannelID: id, delegate: self)
+        // A delegate may have completed the open inline.
+        guard opening != nil else {
+            if opened !== channel { retire(opened) }
+            return
+        }
+        channel = opened
+        if result != kIOReturnSuccess || opened == nil {
+            failOpen(openFailure("RFCOMM open failed", status: result))
+        }
     }
+
     public func rfcommChannelOpenComplete(_ channel: IOBluetoothRFCOMMChannel!, status error: IOReturn) {
-        guard !isClosing, opening != nil else { channel?.close(); return }
-        guard error == kIOReturnSuccess else { failOpen(TransportFailure.unavailable("RFCOMM connection failed (\(error))")); return }
-        self.channel=channel; timeout?.cancel(); timeout=nil; sdpPoll?.cancel(); sdpPoll=nil
-        let c=opening; opening=nil; c?.resume()
+        guard !isClosing, opening != nil, channelOpening else {
+            if channel !== self.channel { retire(channel) }
+            return
+        }
+        guard self.channel == nil || channel == nil || channel === self.channel else {
+            retire(channel)
+            return
+        }
+        if let channel { self.channel = channel }
+        guard error == kIOReturnSuccess, let channel, channel.isOpen(),
+              discoveryHandle == nil || discoveryHandle == liveHandle else {
+            failOpen(openFailure("RFCOMM connection failed", status: error))
+            return
+        }
+        finishOpening()?.resume()
     }
+
+    private func finishOpening() -> CheckedContinuation<Void, Error>? {
+        let pending = opening
+        opening = nil
+        timeout?.cancel()
+        timeout = nil
+        discoveryTask?.cancel()
+        discoveryTask = nil
+        discoveryHandle = nil
+        channelOpening = false
+        return pending
+    }
+
+    private func retire(_ channel: IOBluetoothRFCOMMChannel?) {
+        channel?.setDelegate(nil)
+        channel?.close()
+    }
+
     private func failOpen(_ error: Error) {
-        let c=opening; opening=nil; timeout?.cancel(); timeout=nil; sdpPoll?.cancel(); sdpPoll=nil; channelOpening=false
-        channel?.setDelegate(nil); channel?.close(); channel=nil
-        c?.resume(throwing:error)
+        let pending = finishOpening()
+        let stale = channel
+        channel = nil
+        retire(stale)
+        pending?.resume(throwing: error)
     }
     public func send(_ bytes: Data) async throws {
         guard let channel, channel.isOpen(), !isClosing else { throw ProtocolError.disconnected }
@@ -173,13 +266,18 @@ import HeyBudsProtocol
         onEvent?(.data(Data(bytes:pointer,count:length)))
     }
     public func rfcommChannelClosed(_ channel: IOBluetoothRFCOMMChannel!) {
-        guard channel === self.channel else { return }
+        guard let channel, channel === self.channel else { return }
+        self.channel = nil
+        channel.setDelegate(nil)
+        if opening != nil {
+            failOpen(openFailure("RFCOMM closed during connection"))
+            return
+        }
         close(); onEvent?(.closed(nil))
     }
     public func close() {
-        isClosing=true; timeout?.cancel(); timeout=nil; sdpPoll?.cancel(); sdpPoll=nil; channelOpening=false
-        channel?.setDelegate(nil); channel?.close(); channel=nil
-        let o=opening; opening=nil; o?.resume(throwing:ProtocolError.disconnected)
+        isClosing = true
+        failOpen(ProtocolError.disconnected)
         let w=writing; writing=nil; w?.finish(.failure(ProtocolError.disconnected))
         writeBuffer=nil;writeRefcon=nil
     }
