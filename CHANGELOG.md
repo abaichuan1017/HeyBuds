@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.3 — 2026-12-21
+
+- 修复 REDMI Buds 8 Pro 切换空间音频后可能误报「操作未确认」的问题。
+- 改善关闭降噪后的状态显示。固件版本只显示耳机返回的有效读数，无有效版本时显示「—」。
+
+- Fixed a false “action not confirmed” warning when switching spatial audio modes on REDMI Buds 8 Pro.
+- HeyBuds now recognizes when noise cancellation is off even if the earbuds keep the previous strength. Firmware shows “—” when neither earbud reports a valid version.
+
+感谢反馈和复测 / Thanks for reporting and retesting [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/abaichuan1017/HeyBuds/issues/6) · [#7](https://github.com/abaichuan1017/HeyBuds/issues/7) · [#8](https://github.com/abaichuan1017/HeyBuds/issues/8)
+
 ## 1.3.2 — 2026-12-21
 
 - 针对 REDMI Buds 8 Pro 音频已连接却无法使用控制功能的问题，调整了连接流程。即使 macOS 没有提供蓝牙连接标识，HeyBuds 也会查询耳机的控制服务。

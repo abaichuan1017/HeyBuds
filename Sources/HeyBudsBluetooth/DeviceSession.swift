@@ -74,6 +74,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
                 additionalSession=profile.systemBatteryOnly
                     ? XiaomiBatterySession(transport:transport,name:name,catalog:catalog)
                     : XiaomiSession(transport:transport,name:name,catalog:catalog)
+                (additionalSession as? XiaomiSession)?.onDiagnostic={ [weak self] line in self?.onDiagnostic?(line) }
                 break
             }
             fallthrough

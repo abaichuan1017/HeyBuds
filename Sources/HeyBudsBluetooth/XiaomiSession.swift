@@ -21,6 +21,7 @@ import HeyBudsProtocol
     var interactive=false
     var onChange:(() -> Void)?
     var onClose:((String?) -> Void)?
+    var onDiagnostic:((String) -> Void)?
     private let profile:XiaomiProfile?
     private let channel:ControlChannel<XiaomiFrame>
     private let authentication=XiaomiAuthContext()
@@ -127,7 +128,15 @@ import HeyBudsProtocol
             state.productID=String(format:"%04X:%04X",identity.vendor,identity.product)
         } else if ![.clip,.redmi6lite,.buds4pro].contains(profile) { throw ProtocolError.invalidPayload }
         guard let bytes=records[7],applyBattery(bytes) else { throw ProtocolError.invalidPayload }
-        if let bytes=records[1],let firmware=XiaomiProtocol.firmware(bytes) { state.firmware=firmware;state.observedQueries.insert(Command.firmware) }
+        let firmware=records[1].flatMap { XiaomiProtocol.firmware($0,for:profile) }
+        if profile == .redmi8pro, !identified || firmware != state.firmware {
+            onDiagnostic?(firmware == nil ? "Redmi DeviceInfo firmware unavailable" : "Redmi DeviceInfo firmware reported")
+        }
+        if let firmware {
+            state.firmware=firmware;state.observedQueries.insert(Command.firmware)
+        } else if profile == .redmi8pro {
+            state.firmware=nil;state.observedQueries.remove(Command.firmware)
+        }
         identified=true;onChange?()
     }
     /// Publish a DeviceInfo/notification battery triple.
@@ -152,10 +161,14 @@ import HeyBudsProtocol
         case 9:return value.count == 2 && value[0] <= 1 && value[1] <= 3 && (value[0] == 0 || value[1] != 0)
         case 11:
             guard let mode=XiaomiProtocol.noise(value,options:model.noiseOptions),!model.noiseOptions.isEmpty else { return false }
-            if profile == .redmi8pro { return mode == .anc ? value[1] <= 19 : mode == .transparency ? value[1] <= 2 : value[1] == 0 }
+            // Off can retain the last ANC level (00 13 in redmi_buds_control).
+            if profile == .redmi8pro { return value[1] <= (mode == .transparency ? 2 : 19) }
             return true
         case 12:return value.count == 1 && value[0] & 0xF0 == 0
-        case 29:return value.count == 1 && value[0] & 0xF0 == 0
+        case 29:
+            // The 8 Pro also reports the surround flag (bit 4).
+            let reserved:UInt8=profile == .redmi8pro ? 0xE0 : 0xF0
+            return value.count == 1 && value[0] & reserved == 0
         case 30:return value.count == 1 // Preference bits outside bit 0 are retained, not interpreted.
         case 55:return XiaomiProtocol.customEQ(value) != nil
         default:return false
@@ -305,11 +318,17 @@ import HeyBudsProtocol
         return reading == nil || reading == read
     }
     private func writeConfig(_ id:UInt16,_ value:[UInt8],readbackID:UInt16?=nil,confirm:([UInt8]) -> Bool) async throws -> WriteOutcome {
+        let token=generation
         try await send(0xF2,XiaomiProtocol.config(id,value))
         for attempt in 0..<3 {
+            try check(token)
             let actual=try await readConfig(readbackID ?? id)
             if confirm(actual) { return .confirmed }
-            if attempt < 2 { try await Task.sleep(for:.milliseconds(120)) }
+            if attempt < 2 {
+                // Keep the fast retry. Allow a slow 8 Pro spatial change to settle before the final read.
+                let lateSpatialRead = profile == .redmi8pro && id == 29 && attempt == 1
+                try await Task.sleep(for:.milliseconds(lateSpatialRead ? 1500 : 120))
+            }
         }
         throw ProtocolError.readbackMismatch
     }
@@ -328,7 +347,7 @@ import HeyBudsProtocol
             // C0/F2 is captured on the Mac endpoint. Retain an observed strength
             // for the target mode; zero is the documented first level/preset.
             let value:[UInt8]=[code,mode == .off ? 0 : noiseStrengths[mode] ?? 0]
-            return try await writeConfig(11,value,confirm:{ $0 == value })
+            return try await writeConfig(11,value,confirm:{ mode == .off ? $0.first == 0 : $0 == value })
         }
         let revision=noiseRevision
         try await send(8,[2,4,code])
@@ -379,8 +398,15 @@ import HeyBudsProtocol
     func setSpatial(_ mode:UInt8) async throws -> WriteOutcome {
         guard canWrite(Command.setSpatial),model?.spatialModes.contains(mode) == true else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
-        let current=try await readConfig(29)[0],value=(current & ~UInt8(9)) | (mode == 0 ? 0 : mode == 1 ? 1 : 9)
-        return try await writeConfig(29,[value],confirm:{ $0 == [value] })
+        let modeBits:UInt8=0x09 // enabled and head tracking
+        let current=try await readConfig(29)[0],value=(current & ~modeBits) | (mode == 0 ? 0 : mode == 1 ? 1 : modeBits)
+        return try await writeConfig(29,[value]) { actual in
+            guard profile == .redmi8pro else { return actual == [value] }
+            // EncoDeck #23: firmware can change preference and surround bits during a mode switch.
+            let changed=value ^ actual[0]
+            onDiagnostic?("Redmi spatial requested \(mode), enabled \(actual[0] & 1 != 0), tracking \(actual[0] & 8 != 0), preferences changed \(changed & ~modeBits != 0)")
+            return changed & modeBits == 0
+        }
     }
     func saveEQ(_ entry:CustomEQEntry) async throws -> WriteOutcome {
         guard canWrite(Command.setCustomEQ) else { throw ProtocolError.unsupported }

@@ -165,11 +165,17 @@ public enum XiaomiProtocol {
         guard let bytes=records[3],bytes.count == 4 else { return nil }
         return (UInt16(bytes[0]) << 8 | UInt16(bytes[1]),UInt16(bytes[2]) << 8 | UInt16(bytes[3]))
     }
-    public static func firmware(_ bytes:[UInt8]) -> String? {
+    public static func firmware(_ bytes:[UInt8],for profile:XiaomiProfile?=nil) -> String? {
         guard bytes.count == 2 || bytes.count == 4 else { return nil }
-        func version(_ offset:Int) -> String { [bytes[offset] >> 4,bytes[offset] & 15,bytes[offset+1] >> 4,bytes[offset+1] & 15].map(String.init).joined(separator:".") }
+        func version(_ offset:Int) -> String? {
+            let a=bytes[offset],b=bytes[offset+1]
+            // DeviceInfo may contain a placeholder for just one earbud.
+            if profile == .redmi8pro, a == b, a == 0 || a == 0xFF { return nil }
+            return [a >> 4,a & 15,b >> 4,b & 15].map(String.init).joined(separator:".")
+        }
         let first=version(0)
-        return bytes.count == 4 && Array(bytes.prefix(2)) != Array(bytes.suffix(2)) ? first+" / "+version(2) : first
+        guard bytes.count == 4,let second=version(2),second != first else { return first }
+        return first.map { $0+" / "+second } ?? second
     }
     public static func noise(_ value:[UInt8]) -> NoiseMode? {
         guard value.count == 2 else { return nil }
