@@ -22,6 +22,12 @@
 | Redmi Buds 3 | macOS 系统上报 | 只读电量及可用固件信息 |
 | Mi True Wireless Earbuds Basic S / TWSEJ05LS | macOS 系统上报 | 只读电量及可用固件信息 |
 
+## REDMI Buds 8 Pro
+
+- [1.3.2 真机反馈](https://github.com/abaichuan1017/HeyBuds/issues/6#issuecomment-7904306051)确认保留配对即可建立控制连接，蓝牙链路恢复后也能重新连接。控制通道来自当次 FD2D 服务查询。降噪关闭时写入 `00 00`，允许耳机在回读或通知中保留原强度。
+- 空间音频由耳机控制。写配置 29 时保留偏好和环绕标记，只核对新回读的开关和头部跟踪位。若回读一直是关闭，开启操作仍会提示未确认。诊断导出记录目标模式和读回的开关状态。
+- 固件来自耳机的 DeviceInfo。左右耳分别排除全零和全 FF 的占位值。没有有效版本时显示「—」。macOS 蓝牙日志中的 `FV` 是系统自己的记录。
+
 ## Xiaomi Buds 4 Pro
 
 [贡献者 shlllshlll](https://github.com/abaichuan1017/HeyBuds/pull/5) 报告于 2026-10-31 在 macOS 27.0（26A428）上测试了固件 2.5.7.4 的连接和表列功能。报告未记录产品 ID。全球版、其他固件和合入后的改动仍待实机验证。Redmi Buds 4 Pro 是另一款设备，仅使用系统上报。

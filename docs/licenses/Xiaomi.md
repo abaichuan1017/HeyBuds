@@ -4,6 +4,9 @@ The explicit Xiaomi profiles use a separate handwritten MMA frame codec, model-b
 
 | Reference | Fixed revision | Use |
 | --- | --- | --- |
+| [TIANLI0/EncoDeck](https://github.com/TIANLI0/EncoDeck/tree/50f492e26c3b6378042671bf8ea786aeb9c1fba5) | `50f492e26c3b6378042671bf8ea786aeb9c1fba5` | GPL v3. 8 Pro spatial mode confirmation, delayed readback and [issue 23](https://github.com/TIANLI0/EncoDeck/issues/23) test cases |
+| [NeiDev-png/redmi_buds_control](https://github.com/NeiDev-png/redmi_buds_control/tree/87300d90e58937f1de833592cb03bc336ea3fd41) | `87300d90e58937f1de833592cb03bc336ea3fd41` | MIT, Julián Molina. FD2D discovery, noise mode bytes and notification layouts. No Windows code or assets included |
+| [CesurPolat/MiBudsClient spatial protocol](https://github.com/CesurPolat/MiBudsClient/blob/fcce0e776714942d1d373c73ca6a9ead95e7dfbc/features/spatial/protocol.py) | `fcce0e776714942d1d373c73ca6a9ead95e7dfbc` | GPL v3. Cross-check for the surround flag in the spatial bit field |
 | [maniacx/BudsLink](https://github.com/maniacx/BudsLink/tree/e0b8466ade194ca1fb0b9f87a45bf22d0c3a020f) | `e0b8466ade194ca1fb0b9f87a45bf22d0c3a020f` | GPL v3 authentication algorithm/tables ported to Swift; model and setting interoperability facts |
 | [CesurPolat/MiBudsClient](https://github.com/CesurPolat/MiBudsClient/tree/0959df35c6e866c7b95ae1278ab9ec58657256c6) | `0959df35c6e866c7b95ae1278ab9ec58657256c6` | GPL v3 device-catalog facts, per-gesture action allowlists, command IDs and mutual-authentication observations/tests |
 | [robin-liquidium/redmi-buds-bar](https://github.com/robin-liquidium/redmi-buds-bar/tree/4fd941610415b7e3e78931267e0010fd61a2050d) | `4fd941610415b7e3e78931267e0010fd61a2050d` | GPL v3 documented Mac 8 Pro endpoint, public non-identifying frame vectors, mode/strength and notification semantics |

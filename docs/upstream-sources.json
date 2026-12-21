@@ -655,6 +655,49 @@
       "sourceFiles": {
         "xiaomi/PROTOCOL.md": "c408505f89499ef9a7e41bb2a53e597a289c10efcda7d36cda11a48acbec74e9"
       }
+    },
+    {
+      "name": "TIANLI0/EncoDeck (REDMI Buds 8 Pro)",
+      "url": "https://github.com/TIANLI0/EncoDeck",
+      "license": "GPL-3.0-only",
+      "commit": "50f492e26c3b6378042671bf8ea786aeb9c1fba5",
+      "checkedDate": "2026-12-21",
+      "usage": "REDMI Buds 8 Pro spatial mode bit mask, delayed verification and noise settings. Protocol facts and regression scenarios only.",
+      "sourceFiles": {
+        "LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+        "src/EncoDeck.Protocol/Brands/Xiaomi/XiaomiDeviceController.Features.cs": "6d6c0ff8ace0e4c248cbd0d9031ffe54fef6861e0704cee67523b8ab5a07587a",
+        "src/EncoDeck.Protocol/Brands/Xiaomi/XiaomiProtocol.cs": "5e02d6ea5a616c87f7cfe861446287b38288b5e4136d1d912af64bceeb15da9b",
+        "tests/EncoDeck.Tests/Protocol/Xiaomi/XiaomiFakeEarbuds.cs": "0b51b642096a65b95a10aa63097fe46d2111e55152e3d99428edea6e583924c4",
+        "tests/EncoDeck.Tests/Protocol/Xiaomi/XiaomiFeaturesTests.cs": "c3e14e8c143e4871f97641f04ee70db20a50206d2a5c8f5235442df4475053d8"
+      }
+    },
+    {
+      "name": "NeiDev-png/redmi_buds_control (REDMI Buds 8 Pro)",
+      "url": "https://github.com/NeiDev-png/redmi_buds_control",
+      "license": "MIT",
+      "commit": "87300d90e58937f1de833592cb03bc336ea3fd41",
+      "checkedDate": "2026-12-21",
+      "usage": "REDMI Buds 8 Pro FD2D discovery and noise mode frames. No Rust source, executables or assets included.",
+      "sourceFiles": {
+        "LICENSE": "d6e4019f868975ce57310e6164983d1d74a2a420e62ab62bb2ef849e0608bb77",
+        "docs/PROTOCOLO.md": "8d57c5ea3131278582d335939cb0fada9fa08df55e5312d1e1ed186d2cfce04d",
+        "src/bluetooth.rs": "5ea69ca4f27c6ec3cb1f373af1d841cb2f4c78b0c70244fb8f240e8adde3f96b",
+        "src/device.rs": "f4d2cfa1ff51b0a2e02fd4cb268676a4317434c1f58cdd76735b295e2875670d",
+        "src/protocol.rs": "178da2afff041e500c761f4dbd27665db747f7b5b657fc675d91eb15913bae53"
+      }
+    },
+    {
+      "name": "CesurPolat/MiBudsClient (REDMI Buds 8 Pro)",
+      "url": "https://github.com/CesurPolat/MiBudsClient",
+      "license": "GPL-3.0",
+      "commit": "fcce0e776714942d1d373c73ca6a9ead95e7dfbc",
+      "checkedDate": "2026-12-21",
+      "usage": "Spatial preference and surround bit definitions for REDMI Buds 8 Pro. Protocol facts only.",
+      "sourceFiles": {
+        "LICENSE": "3c7778357929ff3299b56be48c0ab33ba00189cbdca838b0b11102e9e95c28e7",
+        "docs/redmi-buds-8-pro.md": "fd560d75b466a43810b59a474bf4d7bbc26948ee215d6f1eb3cab1fe4d1600af",
+        "features/spatial/protocol.py": "a8986499b1fb9635b2f9546769b5405fa3f3373e80df2a9e1cc3f32345a4d94b"
+      }
     }
   ],
   "referenceFileSHA256": {
