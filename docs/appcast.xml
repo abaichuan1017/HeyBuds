@@ -4,14 +4,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 1.3.2</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v1.3.2</link>
-      <sparkle:version>1305</sparkle:version>
-      <sparkle:shortVersionString>1.3.2</sparkle:shortVersionString>
+      <title>HeyBuds 1.3.3</title>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v1.3.3</link>
+      <sparkle:version>1307</sparkle:version>
+      <sparkle:shortVersionString>1.3.3</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text">• 针对 REDMI Buds 8 Pro 音频已连接却无法使用控制功能的问题，调整了连接流程。即使 macOS 没有提供蓝牙连接标识，HeyBuds 也会查询耳机的控制服务。 • 「重试控制连接」只重试控制通道，保留正在播放的音频。
-• HeyBuds now checks for the REDMI Buds 8 Pro control service even when macOS provides no Bluetooth connection handle. • “Retry controls” retries the control channel without disconnecting audio.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3.2/HeyBuds-arm64.dmg" length="4426662" type="application/octet-stream" sparkle:edSignature="S9h7l4htAe1Qx+iMCZoQiWNPLuEHSaolp+lCvF4oYf+W/fo1G+0+ed/gNiieAFNkxfpJtjJxeJzow4MQSRIYAw=="></enclosure>
+      <description sparkle:format="plain-text">• 修复 REDMI Buds 8 Pro 切换空间音频后可能误报「操作未确认」的问题。 • 改善关闭降噪后的状态显示。固件版本只显示耳机返回的有效读数，无有效版本时显示「—」。
+• Fixed a false “action not confirmed” warning when switching spatial audio modes on REDMI Buds 8 Pro. • HeyBuds now recognizes when noise cancellation is off even if the earbuds keep the previous strength. Firmware shows “—” when neither earbud reports a valid version.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3.3/HeyBuds-arm64.dmg" length="4427218" type="application/octet-stream" sparkle:edSignature="T1B2Jm5G2IHrQT+B8hfSp9qigOrqGgy9UoL2xYmUm0l+rpkhBFBuUG2w9rvsZs1DkBrpDs7MaJzoyCJGKFP9Dg=="></enclosure>
     </item>
     <item>
       <title>HeyBuds 0.6.8</title>
@@ -26,6 +26,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: NSrdj9oNaJp9Xxtwo8JKzCqNbClx5h93lhzYVcrUGf5sTywNBKO2b+98aD8Qfkqanuo7HXzRVshnQY0tXQ4NDQ==
-length: 2770
+edSignature: gQv+wPMCLp+NE+KE6liMF/Xljby2FSo7hOUWcjzjlRqIrgDZlUYJw+XUP2x0cr74qd4vxqUs7YfZQ61IpLoRDQ==
+length: 2798
 -->
