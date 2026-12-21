@@ -33,6 +33,9 @@ private final class TestPeer: IOBluetoothDevice {
     let channel = TestChannel()
     var handle: BluetoothConnectionHandle = 57
     var connected = true
+    var hasControlService = true
+    var identity = "fixture-peer"
+    override var addressString: String! { identity }
     var lastUpdate = Date(timeIntervalSince1970: 100)
     var queries = 0
     var opens: [BluetoothRFCOMMChannelID] = []
@@ -46,7 +49,7 @@ private final class TestPeer: IOBluetoothDevice {
         return kIOReturnSuccess
     }
     override func getServiceRecord(for uuid: IOBluetoothSDPUUID!) -> IOBluetoothSDPServiceRecord! {
-        uuid.isEqual(Discovery.uuid(XiaomiProfile.service)) ? record : nil
+        hasControlService && uuid.isEqual(Discovery.uuid(XiaomiProfile.service)) ? record : nil
     }
     override func openRFCOMMChannelAsync(_ output: AutoreleasingUnsafeMutablePointer<IOBluetoothRFCOMMChannel?>!,
                                          withChannelID id: BluetoothRFCOMMChannelID, delegate: Any!) -> IOReturn {
@@ -63,16 +66,14 @@ private final class TestPeer: IOBluetoothDevice {
     try #require(predicate())
 }
 
-@Test @MainActor func redmiWaitsForLiveLinkAndFreshServiceBeforeOpening() async throws {
+@Test @MainActor func redmiQueriesImmediatelyButDoesNotOpenFromAnOldServiceRecord() async throws {
     let peer = TestPeer()
     peer.handle = 0
     let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro)
     defer { transport.close() }
     let pending = Task { try await transport.open() }
-    try await Task.sleep(for: .milliseconds(140))
-    #expect(peer.queries == 0 && peer.opens.isEmpty)
-    peer.handle = 56
     try await waitForRadio { peer.queries == 1 }
+    peer.handle = 56
     try await Task.sleep(for: .milliseconds(120))
     #expect(peer.opens.isEmpty)
     peer.record.number = 17
@@ -139,21 +140,118 @@ func rejectedOpensRetirePartialChannelsAndKeepTheStatus(status: Int32) async thr
     peer.handle = BluetoothConnectionHandle(kBluetoothConnectionHandleNone)
     let waiting = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro, openTimeout: .milliseconds(150))
     await #expect(throws: TransportFailure.rfcommStalled(status: nil)) { try await waiting.open() }
-    #expect(peer.queries == 0 && peer.opens.isEmpty)
+    #expect(peer.queries == 1 && peer.opens.isEmpty)
 
     peer.handle = 57
     let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro, openTimeout: .milliseconds(400))
     let pending = Task { try await transport.open() }
-    try await waitForRadio { peer.queries == 1 }
+    try await waitForRadio { peer.queries == 2 }
     transport.sdpQueryComplete(peer, status: kIOReturnSuccess)
     await #expect(throws: TransportFailure.rfcommStalled(status: nil)) { try await pending.value }
     #expect(peer.channel.detached && peer.channel.closeCount == 1)
 
     let cancelled = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro)
     let attempt = Task { try await cancelled.open() }
-    try await waitForRadio { peer.queries == 2 }
+    try await waitForRadio { peer.queries == 3 }
     attempt.cancel()
     await #expect(throws: ProtocolError.disconnected) { try await attempt.value }
     cancelled.sdpQueryComplete(peer, status: kIOReturnSuccess)
     #expect(peer.opens == [28])
+}
+
+@Test(arguments: [UInt16(0), UInt16(kBluetoothConnectionHandleNone)]) @MainActor
+func redmiSuccessfulSDPOpensControlsWithoutAVisibleHandle(handle: UInt16) async throws {
+    let peer = TestPeer()
+    peer.handle = handle
+    let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro, openTimeout: .seconds(1))
+    defer { transport.close() }
+    var events: [String] = []
+    transport.onDiagnostic = { events.append($0) }
+    let pending = Task { try await transport.open() }
+    try await waitForRadio { peer.queries == 1 }
+    #expect(peer.opens.isEmpty)
+    transport.sdpQueryComplete(peer, status: kIOReturnSuccess)
+    #expect(peer.opens == [28])
+    peer.channel.open = true
+    transport.rfcommChannelOpenComplete(peer.channel, status: kIOReturnSuccess)
+    try await pending.value
+    #expect(peer.opens == [28] && peer.channel.open)
+    #expect(events == ["SDP start, link handle unavailable", "SDP service confirmed",
+                       "RFCOMM open requested", "RFCOMM open confirmed"])
+}
+
+@Test @MainActor func redmiMatchesTheSDPPeerAndUsesTheUpdatedServiceOnly() async throws {
+    let peer = TestPeer()
+    let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro, openTimeout: .seconds(1))
+    defer { transport.close() }
+    let pending = Task { try await transport.open() }
+    try await waitForRadio { peer.queries == 1 }
+    let other = TestPeer()
+    other.identity = "different-peer"
+    other.record.number = 3
+    transport.sdpQueryComplete(other, status: kIOReturnSuccess)
+    #expect(peer.opens.isEmpty)
+    let callbackPeer = TestPeer()
+    callbackPeer.record.number = 17
+    transport.sdpQueryComplete(callbackPeer, status: kIOReturnSuccess)
+    #expect(peer.opens == [17] && other.opens.isEmpty)
+    peer.channel.open = true
+    transport.rfcommChannelOpenComplete(peer.channel, status: kIOReturnSuccess)
+    try await pending.value
+}
+
+@Test @MainActor func redmiMissingOrInvalidServiceNeverOpensAnotherChannel() async throws {
+    for absent in [true, false] {
+        let peer = TestPeer()
+        peer.hasControlService = !absent
+        peer.record.number = 0
+        let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro, openTimeout: .seconds(1))
+        defer { transport.close() }
+        let pending = Task { try await transport.open() }
+        try await waitForRadio { peer.queries == 1 }
+        transport.sdpQueryComplete(peer, status: kIOReturnSuccess)
+        await #expect(throws: TransportFailure.rfcommStalled(status: nil)) { try await pending.value }
+        #expect(peer.opens.isEmpty)
+    }
+}
+
+@Test @MainActor func redmiNewServiceWithoutTimestampOrCallbackOpensOnlyOnce() async throws {
+    let peer = TestPeer()
+    peer.handle = 0
+    peer.connected = false
+    peer.hasControlService = false
+    let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro)
+    defer { transport.close() }
+    let pending = Task { try await transport.open() }
+    try await waitForRadio { peer.queries == 1 }
+    peer.hasControlService = true
+    peer.connected = true
+    try await waitForRadio { !peer.opens.isEmpty }
+    transport.sdpQueryComplete(peer, status: kIOReturnSuccess)
+    peer.channel.open = true
+    transport.rfcommChannelOpenComplete(peer.channel, status: kIOReturnSuccess)
+    try await pending.value
+    #expect(peer.opens == [28])
+}
+
+@Test @MainActor func redmiRejectsLinkReplacementDuringOpenAndFailedServiceQuery() async throws {
+    for failedQuery in [true, false] {
+        let peer = TestPeer()
+        let transport = try RFCOMMTransport(device: peer, xiaomi: .redmi8pro)
+        defer { transport.close() }
+        let pending = Task { try await transport.open() }
+        try await waitForRadio { peer.queries == 1 }
+        if failedQuery {
+            transport.sdpQueryComplete(peer, status: 911)
+            await #expect(throws: TransportFailure.rfcommStalled(status: 911)) { try await pending.value }
+            #expect(peer.opens.isEmpty)
+        } else {
+            transport.sdpQueryComplete(peer, status: kIOReturnSuccess)
+            peer.handle = 92
+            peer.channel.open = true
+            transport.rfcommChannelOpenComplete(peer.channel, status: kIOReturnSuccess)
+            await #expect(throws: TransportFailure.rfcommStalled(status: 0)) { try await pending.value }
+            #expect(peer.opens == [28] && !peer.channel.open)
+        }
+    }
 }
