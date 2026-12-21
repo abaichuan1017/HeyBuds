@@ -618,7 +618,7 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(AppModel.connectionFailureMessage(kind:"RFCOMM",error:generic) == "RFCOMM: "+generic.localizedDescription)
 }
 
-@Test @MainActor func stalledRedmiControlsPauseUntilAnExplicitReconnectOrFreshAudioLink() async throws {
+@Test @MainActor func stalledRedmiControlRetryPreservesAudioAndWaitsForUserOrNewLink() async throws {
     var connected = true
     var changes: (() -> Void)?
     var actions: [String] = []
@@ -650,15 +650,33 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     try await eventually { scans >= count + 2 }
     await app.panelOpened()
     #expect(actions == ["RFCOMM"])
-    app.reconnectBluetooth()
-    app.reconnectBluetooth()
+    app.connect()
+    app.connect()
     try await eventually { app.controlReconnectRequired && actions.count > 1 }
-    #expect(actions == ["RFCOMM", "disconnect", "connect", "RFCOMM"])
+    #expect(actions == ["RFCOMM", "RFCOMM"])
     connected = false
     await app.rescan()
     #expect(!app.controlReconnectRequired && app.error == nil)
     connected = true
     await app.panelOpened()
     try await eventually { app.controlReconnectRequired }
-    #expect(actions == ["RFCOMM", "disconnect", "connect", "RFCOMM", "RFCOMM"])
+    #expect(actions == ["RFCOMM", "RFCOMM", "RFCOMM"])
+}
+
+@Test @MainActor func redmiManualConnectionStartsDiscoveryWithoutBlockingOnAudio() async throws {
+    let device = DeviceCandidate(id: "fixture-a", name: "My headphones", audioConnected: false,
+                                 classicAddress: "fixture-address", family: .xiaomi, protocolName: "REDMI Buds 8 Pro")
+    var requests: [String] = []
+    let fixture = try AppFixture(discover: { _ in [device] }, configure: { services in
+        services.makeSession = { _, _, kind, _, _ in
+            requests.append(kind)
+            throw TransportFailure.rfcommStalled(status: nil)
+        }
+    })
+    defer { fixture.cleanup() }
+    await fixture.app.rescan()
+    fixture.app.connect()
+    try await eventually { fixture.app.controlReconnectRequired }
+    #expect(requests == ["RFCOMM"])
+    #expect(!fixture.app.ready && !fixture.app.connecting)
 }

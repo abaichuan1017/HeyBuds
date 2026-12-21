@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.2 — 2026-12-21
+
+- 针对 REDMI Buds 8 Pro 音频已连接却无法使用控制功能的问题，调整了连接流程。即使 macOS 没有提供蓝牙连接标识，HeyBuds 也会查询耳机的控制服务。
+- 「重试控制连接」只重试控制通道，保留正在播放的音频。
+
+- HeyBuds now checks for the REDMI Buds 8 Pro control service even when macOS provides no Bluetooth connection handle.
+- “Retry controls” retries the control channel without disconnecting audio.
+
+感谢复测 / Thanks for retesting [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/abaichuan1017/HeyBuds/issues/6)
+
 ## 1.3.1 — 2026-12-20
 
 - 修复 REDMI Buds 8 Pro 音频已连接、控制通道却反复重试的问题。HeyBuds 会等待蓝牙连接就绪并重新查询控制服务。连接卡住时，自动重试会暂停，可点「重新连接耳机」恢复连接。重连会短暂中断音频。

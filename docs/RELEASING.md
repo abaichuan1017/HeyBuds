@@ -38,7 +38,7 @@ python3 scripts/package-source.py
 
 When releasing from a classic tag, pass the current signed feed from main using `--previous-feed` to preserve the modern item. Publish the tagged DMG before updating the live feed on main; mark only the modern edition as GitHub Latest.
 
-For a revised build with the same display version, use an independent tag such as `v0.6.8-build31`. Pass this tag to both release scripts using `--release-tag`. Keep the original tag and archive available.
+For a revised build with the same display version, use an independent tag such as `v0.6.8-build31`. Pass this tag to both release scripts using `--release-tag`. Keep the original tag and archive available. The existing classic 0.6.8 build 31 archive is hosted under the GitHub tag `0.6.9`. Preserve its signed feed entry when publishing a modern release.
 
 ## Publication
 

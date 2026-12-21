@@ -140,9 +140,12 @@ struct PanelView: View {
         if app.candidate == nil || app.candidate?.systemAudioOnly == true {
             action = app.bluetoothSettings
             actionLabel = L("打开系统蓝牙设置","Open Bluetooth Settings")
-        } else if app.ready || app.connecting {
-            action = { app.disconnect(audio:!app.connecting) }
-            actionLabel = app.connecting ? L("取消连接","Cancel connection") : L("断开耳机","Disconnect earbuds")
+        } else if app.connecting {
+            action = { app.disconnect(audio:false) }
+            actionLabel = L("取消连接","Cancel connection")
+        } else if app.ready {
+            action = { app.disconnect(audio:true) }
+            actionLabel = L("断开耳机","Disconnect earbuds")
         } else {
             action = app.connect
             actionLabel = connected ? L("连接耳机控制通道","Connect earbud controls") : L("连接耳机","Connect earbuds")
@@ -187,8 +190,8 @@ struct PanelView: View {
                         Spacer()
                         if app.connecting {
                             Button(L("取消","Cancel")) { app.disconnect(audio:false) }.buttonStyle(.glass)
-                        } else if app.controlReconnectRequired, app.bluetoothConnected, app.candidate?.classicAddress != nil {
-                            Button(L("重新连接耳机","Reconnect earbuds"),action:app.reconnectBluetooth)
+                        } else if app.controlReconnectRequired, app.bluetoothConnected {
+                            Button(L("重试控制连接","Retry controls"),action:app.connect)
                                 .buttonStyle(.glassProminent)
                         } else {
                             Button(app.bluetoothConnected ? L("连接控制通道","Enable controls") : L("连接","Connect"),

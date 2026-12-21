@@ -343,13 +343,6 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         else { connect() }
     }
     func connect() {
-        connect(restartBluetooth: false)
-    }
-    func reconnectBluetooth() {
-        guard controlReconnectRequired, candidate?.audioConnected == true, candidate?.classicAddress != nil else { return }
-        connect(restartBluetooth: true)
-    }
-    private func connect(restartBluetooth: Bool) {
         guard !connecting, !sleeping, !stopped else { return }
         guard let candidate else { error=L("先在系统蓝牙设置中配对耳机。","Pair your earbuds in Bluetooth settings first."); return }
         guard !candidate.systemAudioOnly else { return }
@@ -365,15 +358,12 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             defer { if self.connectionToken == token { self.connectTask=nil } }
             await self.audioCloseTask?.value
             guard !Task.isCancelled, self.connectionToken == token else { return }
-            if let address = candidate.classicAddress {
-                // Only the explicit recovery button may interrupt working audio.
-                if restartBluetooth {
-                    let closing = Task { [services = self.services] in await services.closeAudio(address) }
-                    self.audioCloseTask = closing
-                    await closing.value
-                    guard !Task.isCancelled, self.connectionToken == token else { return }
-                }
-                if restartBluetooth || !candidate.audioConnected { await self.services.openAudio(address) }
+            // Retrying controls must leave a working audio connection alone.
+            // This profile starts a bounded async SDP query which also brings
+            // up the baseband link. Do not block it on a synchronous openConnection.
+            let startsWithSDP = family == .xiaomi && XiaomiProfile.named(candidate.protocolName) == .redmi8pro
+            if !candidate.audioConnected, !startsWithSDP, let address = candidate.classicAddress {
+                await self.services.openAudio(address)
             }
             var stalled = false
             var errors:[String]=[]
@@ -408,6 +398,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                         if self.connectTask == nil { self.scheduleReconnect() }
                     }
                     s.onDiagnostic = { [weak self] line in self?.recordDiagnostic(line) }
+                    (s.transport as? RFCOMMTransport)?.onDiagnostic = s.onDiagnostic
                     try await s.open()
                     guard !Task.isCancelled, self.connectionToken == token else { s.close(); return }
                     self.cancelRetry();self.phase="ready"; self.retry=0; self.revision += 1
@@ -440,8 +431,8 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         guard let failure=error as? TransportFailure else { return "\(kind): \(error.localizedDescription)" }
         switch failure {
         case .rfcommStalled:
-            return L("耳机控制连接失败，已暂停自动重试。重新连接耳机会短暂中断音频。",
-                     "Controls could not connect. Automatic retries are paused. Reconnecting the earbuds will briefly interrupt audio.")
+            return L("已暂停自动重试。若重试后仍无法控制，请在蓝牙设置中断开并重新连接耳机。",
+                     "Automatic retries paused. If retrying fails, disconnect and reconnect in Bluetooth Settings.")
         case .timedOut:
             return L("控制连接超时。请确认耳机在附近，若已连接手机，请先退出手机上的耳机 App 再重试。",
                      "Controls timed out. Keep the earbuds nearby. If also connected to your phone, close its earbuds app and try again.")
@@ -475,7 +466,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     private func invalidateOperation() {
         operationToken=UUID();operationTask?.cancel();operationTask=nil;operation=nil
     }
-    func disconnect(audio:Bool=true) {
+    func disconnect(audio:Bool) {
         manualDisconnect=true;cancelRetry();connectTask?.cancel();connectTask=nil
         connectionToken=UUID()
         invalidateOperation();sessionID=UUID()

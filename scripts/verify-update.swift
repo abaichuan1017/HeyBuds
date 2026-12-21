@@ -44,7 +44,11 @@ for item in items {
     try require(ranges.allSatisfy { minimum > $0.maximum || maximum < $0.minimum }, "Overlapping system ranges")
     ranges.append((minimum, maximum))
     try require(versions.insert(version).inserted && builds.insert(build).inserted && minimum <= maximum, "Invalid release identity or system range")
-    let tags = ["v" + version, "v" + version + "-build" + String(build)]
+    var tags = ["v" + version, "v" + version + "-build" + String(build)]
+    // The original classic build 31 archive was moved to this GitHub release.
+    if version == "0.6.8", build == 31, minimum == 13, maximum == 15 {
+        tags.append("0.6.9")
+    }
     let validURL = tags.contains { tag in
         item.elements(forName: "link").first?.stringValue == "https://github.com/abaichuan1017/HeyBuds/releases/tag/" + tag &&
             enclosure.attribute(forName: "url")?.stringValue == "https://github.com/abaichuan1017/HeyBuds/releases/download/" + tag + "/HeyBuds-arm64.dmg"
