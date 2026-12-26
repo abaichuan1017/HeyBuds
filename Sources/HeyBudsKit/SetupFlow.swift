@@ -18,6 +18,7 @@ import HeyBudsProtocol
     package private(set) var completed = false
     @ObservationIgnored private var task: Task<Void, Never>?
     private var run = UUID()
+    @ObservationIgnored package var onFinish: ((SetupResults, String?) -> Void)?
 
     package init(app: AppModel) { self.app = app }
 
@@ -77,13 +78,14 @@ import HeyBudsProtocol
     }
     package var identityWarning: String? {
         guard let device = app.candidate, device.audioConnected, device.controlKey == nil else { return nil }
-        return L("无法确认这台设备的蓝牙身份。请在系统设置中允许 HeyBuds Helper 使用蓝牙，确认耳机已配对后刷新设备。",
-                 "The Bluetooth identity is unavailable. Allow Bluetooth access for HeyBuds Helper in System Settings, confirm pairing, then refresh devices.")
+        return L("无法确认这台设备的蓝牙身份。请在系统设置中允许 HeySound Helper 使用蓝牙，确认耳机已配对后刷新设备。",
+                 "The Bluetooth identity is unavailable. Allow Bluetooth access for HeySound Helper in System Settings, confirm pairing, then refresh devices.")
     }
 
     package func start(batteryOnly: Bool = false) {
         guard device == nil, let choice = app.candidate, choice.audioConnected,
               choice.automaticallyVisible, choice.controlKey != nil else { return }
+        app.setupResults = SetupResults()
         device = choice
         checked = false
         completed = false
@@ -166,14 +168,36 @@ import HeyBudsProtocol
     }
     package func recheckController() {
         guard device != nil, app.legacyControllerRunning else { return }
-        stop()
         let reason = L("旧版 HeyBuds 正在运行，适配已停止。请退出旧版后重试。",
                        "An older HeyBuds app is running. Quit it before resuming setup.")
-        warning = [reason, warning].compactMap { $0 }.joined(separator: " ")
+        finish(reason: reason)
     }
 
-    package func stop() {
+    package func advance() {
+        guard !busy, let key = active, let link, !link.awaitingRestore else { return }
+        if case .test(_, let target, let original) = link.trial {
+            app.setupResults.record(key, [target, original], "skipped")
+        } else {
+            app.setupResults.record(key, [], "skipped")
+        }
+        choose(next)
+    }
+
+    package func stop() { finish(reason: nil) }
+
+    private func finish(reason: String?) {
         guard let device else { return }
+        var summary = app.setupResults
+        if let battery {
+            // beginSetup has verified the original audio route. A profile from
+            // an earlier run is not evidence of a fresh two-reading test.
+            summary.results["connection"] = "passed"
+            summary.results["battery"] = battery.resultForThisRun
+        } else if current != nil && app.ready {
+            summary.connected(app: app)
+        } else if checked && !busy && summary.results["connection"] != "passed" {
+            summary.results["connection"] = "failed"
+        }
         let needsRestore = app.setupMayNeedRestore || link?.awaitingRestore == true || app.operation == .write || app.pendingNoise != nil
         let unsaved = link.map { !$0.profile.verified.isEmpty && $0.profile != saved } ?? false
         let retained = app.localProfiles.saved(for: device) != nil || app.localBatteries.profile(for: device) != nil
@@ -188,12 +212,13 @@ import HeyBudsProtocol
         checked = false
         completed = false
         app.error = nil
-        var messages: [String] = []
+        var messages = [reason].compactMap { $0 }
         if needsRestore {
             messages.append(L("已停止。请在耳机上核对并恢复原设置。","Stopped. Check and restore the previous setting on your headphones."))
         }
         if unsaved { messages.append(L("未保存的更改未启用。","Unsaved changes were not enabled.")) }
         if retained { messages.append(L("已保存的项目可在 HeyBuds 使用。","Saved controls are available in HeyBuds.")) }
         warning = messages.isEmpty ? nil : messages.joined(separator: " ")
+        onFinish?(summary, warning)
     }
 }

@@ -8,7 +8,7 @@ OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由
 
 ## 未收录设备的本机控制
 
-主程序与独立的 HeyBuds Helper 共用 `HeyBudsKit` 的设备状态、控件、配置和连接规则。主程序始终负责菜单栏、设置和应用内更新。Helper 只在用户选择设备、测试连接后接管控制通道。应用存活与控制权使用分开的文件锁。停止、退出或中断后由主程序重新核对设备与已保存的配置，无需切断音频。
+主程序与独立的 HeySound Helper 共用 `HeyBudsKit` 的设备状态、控件、配置和连接规则。主程序始终负责菜单栏、设置和应用内更新。Helper 只在用户选择设备、测试连接后接管控制通道。应用存活与控制权使用分开的文件锁。停止、退出或中断后由主程序重新核对设备与已保存的配置，无需切断音频。
 
 显式选择绑定原蓝牙设备。身份缺失、同名冲突或控制权不明时停止适配。连接和状态首次验证成功后可以单独保存。开始切换前写下设备摘要与待恢复的项目，正常恢复后清除。意外退出时保留提醒，下次只提示用户核对，应用不会凭提醒发送指令。
 
@@ -18,6 +18,12 @@ OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由
 - 标准 GATT 依据 [Bluetooth SIG 分配表](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Assigned_Numbers/out/en/index-en.html)识别电量与音量服务。输出静音遵循 [Volume Control Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/77401-VCS-html5/out/en/index-en.html)，要求回读目标状态且变更计数器正好加一。电量特征只读，多个未标明部位的电量服务不会被当作左右耳。
 - [Fast Pair 消息流](https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream)只解析[设备信息](https://developers.google.com/nearby/fast-pair/specifications/extensions/deviceinformation)和[听音模式](https://developers.google.com/nearby/fast-pair/specifications/extensions/hearablecontrols)。模式写入需要[消息认证](https://developers.google.com/nearby/fast-pair/specifications/extensions/mac)，应用不收集密钥，也不发送该写入。
 - 单次测试按顺序读取当前值、写入用户确认的目标、重新读取。切换与恢复都通过后，才逐项原子保存这一对取值。主面板只显示实际可用且通过验证的选项。本机配置保留设备和协议身份摘要、服务类型及验证过的取值，不保存报文、昵称或实时读数，不修改公共型号库。
+
+## 适配版本与反馈
+
+助手每次选择产品时分页核对 GitHub 正式发行记录、附件和对应的兼容标记。标记只能选择编译进助手的配置，不能提供指令或请求地址。耳机与音箱使用独立连接流程和互斥锁。音箱测试回读原值、目标和恢复值，历史结果只供查看，不能替代当前连接的身份与能力核对。
+
+适配结果与设备配置分开保存。报告只使用公开型号白名单、版本和枚举化的测试结果，未知设备用通用类别。用户选择私下反馈时，固定 HTTPS 端点将经过校验的报告写入私有 Issue。自动发送默认关闭。网络失败不会改投公开渠道。公开 Issue 和邮件由用户选择并确认。详见[适配指南](ADAPT_DEVICE.md#结果与隐私)。
 
 ## 生命周期与写入
 
@@ -40,7 +46,7 @@ OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由
 
 使用 `NSStatusItem` 和 `NSPopover` 的系统开合行为，SwiftUI 管理可滚动的 360pt 面板。SDK 27 同名 State 宏在 CLT 中没有插件，代码用指向原生 `SwiftUI.State` 的类型别名选择标准属性包装器；没有改动 SDK。
 
-主分支的 1.x 最低支持 macOS 26，使用原生 Liquid Glass 控件。macOS 13 至 15 使用独立维护的 0.6.8 传统版。减少透明度时，面板、连接弹窗和降噪按钮使用实色背景。
+主分支的 2.0 最低支持 macOS 26，使用原生 Liquid Glass 控件。macOS 13 至 15 使用独立维护的 HeyBuds Classic 1.0。减少透明度时，面板、连接弹窗和降噪按钮使用实色背景。
 
 `PanelNavigation` 记录进入设置前的页面。切页只对新内容做短距离位移，避免系统开关在淡入期间闪烁。降噪按钮分别表示等待回读的目标和设备已报告的模式。刷新、写入和降噪共用操作取消及会话校验。连接弹窗在原窗口完成淡出后才处理队列中的下一项，立即关闭或替换会使旧回调失效。减少动态效果时跳过位移、数值过渡和自定义提示动画。
 

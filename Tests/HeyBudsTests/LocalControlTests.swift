@@ -182,11 +182,8 @@ import HeyBudsBluetooth
     #expect(f.app.localProfiles.set(link.profile, for: f.device))
     #expect(f.app.localProfiles.saved(for: f.device) == link.profile)
     #expect(!f.app.canWrite(Command.setNoise))
-    let report = LocalReport(device: f.device, session: link, scanned: true)
-    let feedback = try #require(DeviceFeedback(model: "New Buds 2026", outcome: .controls(report)))
-    #expect(!feedback.text.contains(f.device.name) && !feedback.text.contains(f.device.classicAddress!))
-    #expect(!feedback.text.contains("030201") && !feedback.text.contains(link.profile.signature))
-    #expect(!feedback.text.contains("51%") && feedback.title == "[Controls] New Buds 2026")
+    // Standalone controller operations must not contribute to a Helper report.
+    #expect(f.app.setupResults == SetupResults())
     let saved = try #require((f.defaults.dictionary(forKey: "localControls.v1") as? [String: Data])?.values.first)
     let raw = String(decoding: saved, as: UTF8.self)
     #expect(!raw.contains(f.device.name) && !raw.contains(f.device.classicAddress!) && !raw.contains("030201"))
@@ -363,6 +360,8 @@ import HeyBudsBluetooth
     try await withSetupPair { f, menu, flow, directory in
         f.radio.dual = 1
         let helper = flow.app
+        var summaries: [SetupResults] = []
+        flow.onFinish = { result, _ in summaries.append(result) }
         @MainActor func act(_ action: AppModel.LearningAction) async throws {
             helper.performLearning(action, device: f.device)
             try await waitForLocal { !helper.operationBusy }
@@ -400,6 +399,20 @@ import HeyBudsBluetooth
         #expect(f.radio.dual == 0)
         flow.stop()
         #expect(!helper.ready && flow.warning != nil)
+        #expect(summaries.count == 1)
+        #expect(summaries.first?.model == "Generic Bluetooth Headphones")
+        #expect(summaries.first?.firmware == nil)
+        let summary = try #require(summaries.first)
+        let feedback = try #require(SetupFeedback(product: "heybuds", version: "2.0", model: summary.model,
+                                                  firmware: summary.firmware, results: summary.results))
+        let text = String(decoding: try feedback.encoded(), as: UTF8.self)
+        let signature = try #require(flow.app.localProfiles.saved(for: f.device)?.signature)
+        for value in [f.device.name, f.device.classicAddress!, "030201", signature, "51%"] {
+            #expect(!text.contains(value))
+        }
+        #expect(summaries.first?.results == ["connection": "passed", "anc": "passed", "off": "passed", "transparency": "passed", "multipoint": "stopped"])
+        flow.stop()
+        #expect(summaries.count == 1)
         try await waitForLocal { !menu.pausedForSetup && menu.ready }
         #expect(f.radio.openCount == 2 && f.radio.writes.count == 5)
         let expected: Set<LocalValue> = [.mode(.off), .mode(.deep), .mode(.transparency)]
@@ -420,6 +433,8 @@ import HeyBudsBluetooth
         #expect(f.radio.dual == 0)
         flow.stop()
         try await waitForLocal { menu.ready && !menu.pausedForSetup }
+        #expect(summaries.count == 2)
+        #expect(summaries.last?.results == ["connection": "passed", "multipoint": "passed"])
         #expect(menu.localProfiles.saved(for: f.device)?.verified[.listening] == expected)
         #expect(menu.features == [FeatureDefinition("dual", 0x11)])
         #expect(menu.session?.canSetFeature(FeatureDefinition("dual", 0x11)) == true)
@@ -478,6 +493,7 @@ import HeyBudsBluetooth
         app.performLearning(.test, device: f.device)
         try await waitForLocal { !app.operationBusy }
         #expect(app.error != nil && flow.saved?.verified.isEmpty == true)
+        #expect(app.setupResults.results == ["connection":"passed", "multipoint":"failed"])
         f.radio.ignore = false
         f.radio.onWrite = { [weak flow] in flow?.stop() }
         app.performLearning(.test, device: f.device)
@@ -491,8 +507,11 @@ import HeyBudsBluetooth
     try await withSetupPair { f, menu, flow, directory in
         f.devices[0].localServices = []
         await flow.app.rescan()
+        var reports: [SetupResults] = []
+        flow.onFinish = { result, _ in reports.append(result) }
         flow.start()
         flow.stop()
+        #expect(reports.map(\.results) == [["connection":"stopped"]])
         for _ in 0..<5 { await Task.yield() }
         #expect(!f.radio.active && f.radio.openCount == 0 && flow.app.setupDeviceID == nil)
         #expect(SessionLease(.setup, directory: directory) != nil)
@@ -500,6 +519,7 @@ import HeyBudsBluetooth
         try await waitForLocal { !flow.scanning && flow.checked }
         #expect(flow.link == nil && flow.saved == nil && f.radio.writes.isEmpty)
         flow.stop()
+        #expect(reports.map(\.results) == [["connection":"stopped"], ["connection":"failed"]])
         try await waitForLocal { !menu.pausedForSetup }
         #expect(SessionLease(.controller, directory: directory) != nil)
     }
@@ -529,7 +549,7 @@ import HeyBudsBluetooth
 }
 
 @Test func helperDownloadIsDirectAndDifferentFromTheSignedUpdateArchive() {
-    #expect(AppIdentity.helperURL.absoluteString == "https://github.com/abaichuan1017/HeyBuds/releases/download/v\(AppIdentity.version)/HeyBudsHelper-arm64.dmg")
+    #expect(AppIdentity.helperURL.absoluteString == "https://github.com/abaichuan1017/HeyBuds/releases/download/v\(AppIdentity.version)/HeySoundHelper-arm64.dmg")
     #expect(AppIdentity.bundleID != AppIdentity.helperID)
 }
 
@@ -719,8 +739,8 @@ import HeyBudsBluetooth
         #expect(await flow.app.beginSetup(audio) == false)
         #expect(!menu.pausedForSetup && !f.radio.active && f.refreshes == 0)
         #expect(SessionLease.status(.setup, directory: directory) == .free)
-        let report = LocalReport(device: audio, session: nil, scanned: false)
-        #expect(!report.lines.joined().contains(audio.name))
+        #expect(flow.app.setupResults.model == "Generic Bluetooth Headphones")
+        #expect(flow.app.setupResults.results == ["connection":"stopped"])
         f.devices = [f.device]
         await flow.app.rescan()
         #expect(flow.app.helperSelectionMissing)

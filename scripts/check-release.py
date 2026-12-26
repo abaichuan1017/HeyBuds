@@ -7,6 +7,7 @@ import re
 import subprocess
 import sys
 from urllib.parse import quote
+from release_images import CLASSIC, IMAGES, verify_notes
 
 
 def asset_bytes(endpoint, asset, image):
@@ -28,17 +29,26 @@ def asset_bytes(endpoint, asset, image):
 
 
 def main(tag, snapshot, dist):
+    classic = tag == 'classic-v1.0'
+    if classic:
+        tag = 'v2.0'
     if not re.fullmatch(r'(?:0\.6\.9|v\d+(?:\.\d+)+(?:-build\d+)?)', tag):
         raise ValueError('Invalid release tag')
     endpoint = 'repos/{owner}/{repo}/releases'
     release = json.loads(subprocess.check_output(['gh', 'api', endpoint + '/tags/' + quote(tag, safe='')]))
-    if release['tag_name'] != tag or release['draft']:
+    if release['tag_name'] != tag or release['draft'] or release['prerelease']:
         raise ValueError('Unexpected release')
     names = ['HeyBuds-arm64.dmg']
-    if (snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file():
-        names.append('HeyBudsHelper-arm64.dmg')
+    if tag == 'v2.0':
+        verify_notes(release['body'])
+        if sorted(item['name'] for item in release['assets']) != sorted(IMAGES):
+            raise ValueError('Release assets differ from the v2.0 product set')
+        names = [CLASSIC] if classic else IMAGES
+    elif (snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file():
+        independent = 'static let helperVersion=' in (snapshot / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()
+        names.append('HeySoundHelper-arm64.dmg' if independent else 'HeyBudsHelper-arm64.dmg')
         if sorted(item['name'] for item in release['assets']) != sorted(names):
-            raise ValueError('Expected exactly the app and Helper DMGs')
+            raise ValueError('Release assets differ from the expected product set')
     for name in names:
         asset, = [item for item in release['assets'] if item['name'] == name]
         subprocess.run(['gh', 'release', 'download', '--pattern', name, '--dir', dist, '--', tag], check=True)

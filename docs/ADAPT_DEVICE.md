@@ -2,13 +2,15 @@
 
 [English](#english) · [型号清单](SUPPORTED_DEVICES.md) · [返回首页](../README.md)
 
-**[下载 HeyBuds Helper](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg)** · [下载 HeyBuds 1.4.2](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg)
+## HeySound Helper 1.0
 
-在 Apple Silicon Mac 上使用 macOS 26 或更新版本。日常使用只需 HeyBuds。想为未收录的耳机添加控制时，打开 HeyBuds 设置，点「为我的设备适配…」即可下载独立的 Helper。把两个应用分别拖入「应用程序」。已安装 1.3 或更早版本的用户请先更新主程序，旧版无法读取本机适配。
+在 Apple Silicon Mac 上使用 macOS 26 或更高版本。日常控制耳机只需 HeyBuds，控制音箱可安装 HeySpeaker。打开 [下载区](../README.md#下载) 或在 HeyBuds 设置中点「为我的设备适配…」获取独立助手。已保存的耳机配置可以继续使用。
+
+先选「蓝牙耳机」或「蓝牙音箱」。助手会在 GitHub 核对所选产品的最新正式版和内置适配配置。版本检查不会上传设备信息。离线、只有测试版或配置不匹配时，请按界面提示重试或更新助手。
 
 ## 测试连接
 
-1. 在 macOS 蓝牙设置中连接耳机，打开 HeyBuds Helper，允许蓝牙访问。若附近有同名设备，先断开其他同名设备。
+1. 在 macOS 蓝牙设置中连接耳机，在 HeySound Helper 选择「蓝牙耳机」，允许蓝牙访问。若附近有同名设备，先断开其他同名设备。
 2. 在左上角选择这副耳机，点「测试连接」。Helper 会读取可用状态。此时不会切换听音模式。测试期间 HeyBuds 暂停控制，音频连接保持不变。
 3. 展开「蓝牙状态」查看电量、固件和可读取的设置。若要继续查找，点「检查其他蓝牙服务」。已有内置支持的型号可以核对现有功能，测试不会覆盖内置适配。
 
@@ -31,11 +33,23 @@
 
 **系统电量**　如果首页提供「系统电量」，可单独核对 macOS 提供的电量。先对照首次读数，在蓝牙设置里断开这台设备并保留配对，等提示后再连接。核对重连读数，确认启用后，主面板只显示两次都读到的电量项。
 
-**反馈**　可填写公开型号，预览并复制检测结果，或选「在 GitHub 打开」。后者会将草稿传给 GitHub，确认创建 Issue 后才会公开。请勿填写昵称、设备地址或序列号。
+## 音箱适配
+
+先退出 HeySpeaker 及手机控制应用，暂停播放。在「蓝牙音箱」中选择一项连接测试。
+
+- 将蓝牙音箱设为 Mac 的默认输出，可检查音量调节。助手会短暂降低音量再恢复。音量低于 10% 时跳过。
+- EDIFIER M60 可检查背光计时与输入源，M90 可检查输入源。Klipsch ProMedia Lumina 2.1 仅在识别到对应硬件和固件 1.0.1 时检查灯光与输入源。切换输入可能中断播放或播放其他来源。
+- 可逐项跳过或停止。测试中停止时，助手会先尝试恢复。恢复未确认时请在音箱或 Mac 上核对。HeySpeaker 可查看最近的本机适配记录，使用控制时仍需重新识别设备。
+
+## 结果与隐私
+
+完成或停止后，先在本机保存结果。可点「在访达中查看」或导出 JSON。预览只显示产品与助手版本、公开型号、可确认的数字固件版本和功能验证结果。未识别的设备只显示类别，不附固件。设备地址、蓝牙昵称、序列号、日志和健康数据不会进入报告。
+
+「私下反馈」无需登录，报告通过 Cloudflare 交给维护者的 GitHub 私有仓库。默认不自动发送。主动勾选记住并成功提交后，后续报告发送前仍可取消，在助手首页可关闭自动发送。失败时报告保留在本机。另可选择邮件草稿并填写收件人，或确认打开预填的公开 GitHub Issue。后者会将预览内容交给 GitHub，提交 Issue 后所有人可见。
 
 ## 贡献者电量脚本
 
-如需向公共型号库贡献电量配置，可用下列脚本生成文件和反馈草稿。日常适配使用上面的 HeyBuds Helper 即可。
+如需向公共型号库贡献电量配置，可用下列脚本生成文件和反馈草稿。日常适配使用上面的 HeySound Helper 即可。
 
 1. 在「系统设置 → 蓝牙」连接耳机或音箱。使用产品出厂蓝牙名，同名设备一次只连接一台。
 2. 打开[适配助手](../scripts/heybuds-adapt.rb)，点击右上角的下载按钮，将 `heybuds-adapt.rb` 保存到「下载」。
@@ -60,13 +74,15 @@ ruby ~/Downloads/heybuds-adapt.rb
 
 ## English
 
-**[Download HeyBuds Helper](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg)** · [Download HeyBuds 1.4.2](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg)
+### HeySound Helper 1.0
 
-Use an Apple Silicon Mac running macOS 26 or later. Only HeyBuds is needed for everyday use. For an unlisted device, choose **Set up my device…** in HeyBuds settings to download the optional Helper. Drag each app into Applications. Update older versions of HeyBuds to 1.4 or later so the app can load your saved controls.
+Use an Apple silicon Mac running macOS 26 or later. Get the optional Helper from the [downloads section](../README_EN.md#download) or choose **Set up my device…** in HeyBuds settings. Existing headphone profiles remain available.
+
+Choose **Bluetooth headphones** or **Bluetooth speakers**. Helper checks the latest stable GitHub release for the selected product against its bundled setup profile. This check sends no device information. If offline, if only a prerelease exists or if the profile does not match, retry later or update Helper.
 
 ### Test the connection
 
-1. Connect your headphones in Bluetooth Settings. Open HeyBuds Helper and grant Bluetooth access. Disconnect other devices with the same name.
+1. Connect your headphones in Bluetooth Settings. Choose **Bluetooth headphones** in HeySound Helper and grant Bluetooth access. Disconnect other devices with the same name.
 2. Select the headphones at the top left and click **Test connection**. The first check reads status without changing listening modes. HeyBuds pauses its controls while Helper is testing. Audio stays connected.
 3. Expand **Bluetooth status** to inspect battery, firmware and reported settings or select **Check other Bluetooth services**. For supported models, testing preserves built-in controls.
 
@@ -89,7 +105,19 @@ Controls require a [recognized service](COMPATIBILITY.md#本机适配) with read
 
 **System battery**. When available, check the first readings against macOS. Disconnect in Bluetooth Settings, keep the device paired, then reconnect when prompted. Confirm both readings to enable fields reported twice.
 
-**Feedback**. Enter the public model name and review the draft. Copy it or choose **Open in GitHub** to send it to GitHub. It becomes public when you create the issue. Omit nicknames, addresses and serial numbers.
+### Speaker setup
+
+Quit HeySpeaker and phone controllers, pause playback and choose **Bluetooth speakers**.
+
+- Choose the default Bluetooth output to check system volume. The test lowers the volume briefly and restores it. It skips levels below 10%.
+- Check input selection on EDIFIER M60 and M90, and backlight timing on M60. Klipsch ProMedia Lumina 2.1 requires a matching hardware identity and firmware 1.0.1 to check lighting and input. Changing inputs may interrupt playback or play another source.
+- Skip a step or stop at any time. If a change is in progress, Helper attempts to restore the setting first. Check your speaker or Mac if restoration cannot be confirmed. The local history shown in HeySpeaker never grants control of an unverified device.
+
+### Results and privacy
+
+Finishing or stopping saves a local report. Reveal it in Finder or export JSON. The preview includes product and Helper versions, a public model, optional numeric firmware and test outcomes. Unknown devices use a generic category without firmware. Reports exclude Bluetooth addresses, nicknames, serial numbers, logs and health data.
+
+Private feedback goes through Cloudflare to the maintainer’s private GitHub repository. No account is required. Automatic sending is off by default. After you opt in and confirm a successful submission, you can still cancel individual reports or turn off automatic sending on the home screen. A failed submission stays local. You can also draft an email and add a recipient, or open a prefilled public GitHub issue. Opening that draft sends the preview to GitHub. Submitting the issue makes it public.
 
 ### Battery script for contributors
 

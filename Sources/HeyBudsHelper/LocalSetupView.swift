@@ -30,7 +30,7 @@ struct LocalSetupView: View {
     let device: DeviceCandidate
     let checkNoise: () -> Void
     private var app: AppModel { flow.app }
-    @ViewState private var sharing: LocalReport?
+    @ViewState private var dualRestore: (session: UUID, original: Bool)?
     @ViewState private var removing = false
     @ViewState private var replacing = false
     @ViewState private var details = false
@@ -59,7 +59,7 @@ struct LocalSetupView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if flow.current != nil, !flow.busy, flow.link?.awaitingRestore != true {
+                    if flow.current != nil, !flow.busy, flow.link?.awaitingRestore != true, dualRestore == nil {
                         ForEach(app.pendingRestorations) { control in
                             VStack(alignment:.leading,spacing:8) {
                                 Label(control.title,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
@@ -106,14 +106,11 @@ struct LocalSetupView: View {
                 if !flow.completed {
                     Button(L("停止适配", "Stop setup"), action: flow.stop).keyboardShortcut(.cancelAction)
                 }
-                Button(L("反馈…", "Feedback…")) {
-                    sharing = LocalReport(device: flow.current ?? device, session: flow.link, scanned: flow.checked)
-                }.disabled(flow.busy || flow.link?.awaitingRestore == true || app.ready && flow.link == nil)
                 Spacer()
                 if flow.link != nil, !flow.completed, !flow.choices.isEmpty, flow.link?.awaitingRestore != true {
-                    Button(skipTitle) { flow.choose(flow.next) }.disabled(flow.busy)
+                    Button(skipTitle) { flow.advance() }.disabled(flow.busy)
                 }
-                if flow.completed {
+                if flow.completed || (!flow.busy && flow.choices.isEmpty && app.ready && app.pendingRestorations.isEmpty) {
                     Button(L("完成", "Done"), action: flow.stop).buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
                 }
             }.controlSize(.large)
@@ -129,9 +126,6 @@ struct LocalSetupView: View {
             }
         }
         .onChange(of: app.sessionID) { _, _ in selectedMode = nil }
-        .sheet(item: $sharing) { report in
-            DeviceFeedbackView(outcome: .controls(report), back: { sharing = nil }).frame(width: 470, height: 450)
-        }
         .alert(L("替换原适配？", "Replace previous setup?"), isPresented: $replacing) {
             Button(L("替换", "Replace"), role: .destructive) { app.checkpoint(device, replace: true) }
             Button(L("取消", "Cancel"), role: .cancel) {}
@@ -171,9 +165,36 @@ struct LocalSetupView: View {
                     BatteryRow(display: app.batteryDisplay, threshold: app.lowThreshold).card()
                 }
                 Text(L("内置功能可以直接在 HeyBuds 使用。","Built-in controls are available in HeyBuds."))
-                if app.model?.noiseOptions.contains(where: { $0.mode.group == .anc }) == true,
-                   app.model?.noiseOptions.contains(where: { $0.mode == .off }) == true {
-                    Button(L("核对降噪开关", "Check noise control"), action: checkNoise).buttonStyle(.glassProminent)
+                if let restore = dualRestore {
+                    if restore.session == app.sessionID && app.builtInDual == !restore.original {
+                        Button(L("恢复双设备连接并核对", "Restore and verify dual connection")) {
+                            app.checkDual(from: !restore.original, restoring: true) { _ in dualRestore = nil }
+                        }.buttonStyle(.glassProminent).disabled(flow.busy)
+                    } else {
+                        Text(L("控制状态已变化，请检查并手动恢复双设备连接。", "Controls changed. Manually check and restore dual connection."))
+                            .foregroundStyle(.orange)
+                    }
+                } else if app.pendingRestorations.isEmpty {
+                    let groups = Set(app.model?.noiseOptions.map { $0.mode.group } ?? [])
+                    if groups.intersection([.off, .anc, .transparency]).count >= 2, app.state.noise != nil,
+                       app.session?.canQuery(Command.noise) == true || app.model?.isT500 == true {
+                        Button(L("核对听音模式", "Check listening modes"), action: checkNoise).buttonStyle(.glassProminent)
+                    }
+                    if let current = app.builtInDual {
+                        VStack(alignment: .leading, spacing: 8) {
+                            LabeledContent(featureLabel("dual"), value: LocalValue.flag(current).title)
+                            Text(L("关闭时另一台设备可能断开，恢复后可能需要手动重连。", "Turning this off may disconnect a second device. You may need to reconnect it manually."))
+                            Button(current ? L("测试关闭双连", "Test turning dual connection off") : L("测试开启双连", "Test turning dual connection on")) {
+                                let session = app.sessionID
+                                app.checkDual(from: current, restoring: false) { exact in
+                                    if exact { dualRestore = (session, current) }
+                                }
+                            }
+                        }.card()
+                    }
+                    if app.setupResults.results["multipoint"] == "passed" {
+                        Label(L("双设备连接已验证切换和恢复", "Dual connection verified and restored"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    }
                 }
             } else {
                 Label(L("音频已连接，未读到控制状态", "Audio connected, controls unavailable"), systemImage: "headphones").font(.headline)

@@ -680,10 +680,10 @@ struct PanelView: View {
                 Divider()
                 settingAction(L("为我的设备适配…","Set up my device…"),symbol:"arrow.up.right") {
                     if !NSWorkspace.shared.open(AppIdentity.helperURL) {
-                        app.error=L("无法打开下载页，请在 GitHub Releases 中下载 HeyBuds Helper。","Open GitHub Releases to download HeyBuds Helper.")
+                        app.error=L("无法打开下载页，请在 GitHub Releases 中下载 HeySound Helper。","Open GitHub Releases to download HeySound Helper.")
                     }
                 }
-                .help(L("从 GitHub 下载 HeyBuds Helper","Download HeyBuds Helper from GitHub"))
+                .help(L("从 GitHub 下载 HeySound Helper","Download HeySound Helper from GitHub"))
                 Divider()
                 settingPicker(L("设备型号","Device model"),helpText:app.modelOverrideAllowed == false ? L("此品牌按型号自动识别协议，不能手动切换型号。","This brand selects its protocol automatically by model; manual overrides are unavailable.") : L("仅在自动识别错误时手动指定。功能仍需耳机响应确认。","Override only if automatic identification is incorrect. Features still require device responses."),isDisabled:app.modelOverrideAllowed != true || app.operationBusy,
                     selection:Binding(get:{app.overrideID ?? "auto"},set:{app.overrideID=$0 == "auto" ? nil : $0}),

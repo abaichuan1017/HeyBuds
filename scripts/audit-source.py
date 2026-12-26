@@ -60,8 +60,13 @@ def audit():
     version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()).group(1)
     if f'<key>CFBundleShortVersionString</key><string>{version}</string>' not in build:
         errors.append('Version mismatch in build.sh')
-    if f'releases/download/v{version}/HeyBudsHelper-arm64.dmg' not in (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text():
+    if f'releases/download/v{version}/HeySoundHelper-arm64.dmg' not in (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text():
         errors.append('Helper download URL must match this release')
+    identity = (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()
+    for key, plist in [('helperVersion', 'CFBundleShortVersionString'), ('helperBuild', 'CFBundleVersion')]:
+        value = re.search(r'static let ' + key + r'="([0-9.]+)"', identity).group(1)
+        if f"{plist}='{value}'" not in build:
+            errors.append('Helper metadata mismatch for ' + key)
     resource_dir = ROOT / 'Sources/HeyBudsProtocol/Resources'
     rows = []
     for name, count in CATALOGS.items():

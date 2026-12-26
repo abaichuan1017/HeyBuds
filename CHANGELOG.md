@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.0 — Unreleased
+
+- **HeyBuds** 新增默认关闭的健康功能，可查看近七天的听音时长和平均音量。部分耳机可试用颈椎健康功能。修复切换显示器后面板可能打不开的问题。
+- **HeyBuds Classic** 为 macOS 13–15 提供 Apple Silicon 与 Intel 通用安装包，修复重新打开时面板偶尔停在屏幕左下角的问题。
+- **HeySound Helper** 可分别验证耳机与音箱。随时跳过或停止，已验证的结果留在本机。预览后可免登录私下反馈。
+- **HeySpeaker** 可从菜单栏查看音箱连接、切换输出和调节音量。部分型号还可调节灯光或切换输入源。
+
+- **HeyBuds** adds an optional Health page with seven days of listening time and average volume. Health is off by default. Selected headphones support experimental posture features. The panel also opens more reliably after switching displays.
+- **HeyBuds Classic** provides one download for Apple silicon and Intel Macs running macOS 13–15. It fixes a panel that could reopen in the bottom-left corner.
+- **HeySound Helper** checks headphones and speakers separately. Skip or stop at any time. Keep verified results on your Mac or review and send private feedback without an account.
+- **HeySpeaker** shows speaker connections and lets you choose an output or adjust the volume from the menu bar. Selected models also support lighting and input controls.
+
 ## 1.4.2 — 2026-12-26
 
 - 修复后台重新打开 HeyBuds 时，面板偶尔仍会停在屏幕左下角的问题。

@@ -33,8 +33,8 @@ import AppKit
         let opened = await MenuBarAnchor.presentWhenStable(fromClick: false, position: {
             item.button.flatMap { MenuBarAnchor.position(of: $0) }
         }) {
-            guard let button = item.button else { return false }
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            guard let button = item.button, let anchor = MenuBarAnchor.position(of: button) else { return false }
+            anchor.show(popover, at: button)
             return popover.isShown
         }
         guard opened, let window = controller.view.window else { fail("Could not open test popover") }

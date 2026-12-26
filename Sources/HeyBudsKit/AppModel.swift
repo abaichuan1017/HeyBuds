@@ -32,6 +32,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     private let recovery: SetupRecovery
     private var setupKey: String?
     @ObservationIgnored private var handoffPending = false
+    package var setupResults = SetupResults()
     package var setupMayNeedRestore: Bool { !recovery.pending(setupKey).isEmpty }
     package var pendingRestorations: [LocalControl] { recovery.pending(candidate?.controlKey) }
     package private(set) var pausedForSetup = false
@@ -244,7 +245,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
     }
     package var status:String {
-        if pausedForSetup { return L("正在使用 HeyBuds Helper","Setup in progress in HeyBuds Helper") }
+        if pausedForSetup { return L("正在使用 HeySound Helper","Setup in progress in HeySound Helper") }
         switch phase {
         case "ready": return L("控制通道就绪","Controls ready")
         case "connecting": return L("正在建立控制通道…","Opening control channel…")
@@ -573,6 +574,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                     self.cancelRetry();self.phase="ready"; self.retry=0; self.revision += 1
                     self.updateBatteries()
                     self.updateConnectionPresence()
+                    if self.role == .helper { self.setupResults.connected(app: self) }
                     if self.role == .helper, s.local != nil {
                         // A readable connection is a useful first checkpoint by itself.
                         if self.localProfiles.saved(for: candidate) == nil { self.checkpoint(candidate) }
@@ -645,6 +647,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
     }
     private func invalidateOperation() {
+        dualTrial = nil
         operationToken=UUID();operationTask?.cancel();operationTask=nil;operation=nil
     }
     package func disconnect(audio:Bool) {
@@ -911,13 +914,33 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                                     "The reading didn’t match or hasn’t changed. Switch modes on the headphones and record again.")
                 }
             case .test:
-                try await link.testNext { [weak self] control in
-                    guard let self, self.localSession === link, self.matchesForLearning(device) else { throw ProtocolError.disconnected }
-                    try self.noteTest(control,device:device)
+                let trial = link.trial
+                do {
+                    try await link.testNext { [weak self] control in
+                        guard let self, self.localSession === link, self.matchesForLearning(device) else { throw ProtocolError.disconnected }
+                        try self.noteTest(control,device:device)
+                        if self.role == .helper, case .test(_, let target, let restore) = trial {
+                            self.setupResults.record(control, [target, restore], "stopped")
+                        }
+                    }
+                } catch {
+                    if let self, self.role == .helper, self.localSession === link, !Task.isCancelled {
+                        switch trial {
+                        case .test(let key, let first, let second):
+                            self.setupResults.record(key, [first, second], "failed")
+                        case .restore(let key, let first, let second):
+                            self.setupResults.record(key, [first, second], "restoreFailed")
+                        default: break
+                        }
+                    }
+                    throw error
                 }
                 if case .passed(let control) = link.trial, let self, self.role == .helper, self.localSession === link {
                     self.checkpoint(device)
                     self.finishTest(control,device:device)
+                    if case .restore(_, let target, let original) = trial {
+                        self.setupResults.record(control, [target, original], "passed")
+                    }
                 }
             }
             return nil
@@ -929,18 +952,65 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package func perform(_ action:@escaping (DeviceSession) async throws -> WriteOutcome) {
         run(.write) { try await action($0) }
     }
-    package func checkNoise(_ mode: NoiseMode, completion: @escaping (Bool) -> Void) {
+    private var dualTrial: (session: UUID, model: String, original: Bool)?
+    package var builtInDual: Bool? {
+        let feature = FeatureDefinition("dual", 0x11)
+        guard role == .helper, ready, localSession == nil, let device = candidate,
+              setupBinding(device) != nil, device.audioConnected, !device.systemAudioOnly,
+              let model, model.family == connectionFamily,
+              // A legacy Xiaomi fallback only knows the game-mode switch.
+              model.family != .xiaomi || XiaomiProfile.named(device.protocolName) != nil,
+              overrideID == nil || device.model(in: catalog)?.id == model.id,
+              catalog.model(id: model.id) != nil, !model.raw["familyOnly"].enabled,
+              features.contains(feature), session?.canSetFeature(feature) == true else { return nil }
+        return state.switches[feature.switchID]
+    }
+
+    package func checkDual(from initial: Bool, restoring: Bool, completion: @escaping (Bool) -> Void) {
+        guard !operationBusy, let device = candidate, builtInDual == initial, let id = model?.id,
+              restoring ? (dualTrial?.session == sessionID && dualTrial?.model == id &&
+                           dualTrial?.original == !initial && pendingRestorations.contains(.dual))
+                        : pendingRestorations.isEmpty else { completion(false); return }
+        let feature = FeatureDefinition("dual", 0x11)
+        run(.write, verification: { [weak self] confirmed in
+            guard let self else { return }
+            let exact = confirmed && self.builtInDual == !initial
+            self.dualTrial = exact && !restoring ? (self.sessionID, id, initial) : nil
+            if exact && restoring { self.finishTest(.dual, device: device) }
+            self.setupResults.record(.dual, [], exact ? (restoring ? "passed" : "stopped") : (restoring ? "restoreFailed" : "failed"))
+            completion(exact)
+        }) { [weak self] session in
+            guard let self, self.builtInDual == initial, self.model?.id == id else { throw ProtocolError.disconnected }
+            if !restoring {
+                try self.noteTest(.dual, device: device)
+                self.setupResults.record(.dual, [], "stopped")
+            }
+            return try await session.setFeature(feature, enabled: !initial)
+        }
+    }
+
+    package func checkNoise(_ mode: NoiseMode, from initial: NoiseMode, restoring: Bool, completion: @escaping (Bool) -> Void) {
         guard ready, !operationBusy, model?.noiseOptions.contains(where: { $0.mode == mode }) == true,
               canWrite(Command.setNoise, reading: model?.isT500 == true ? nil : Command.noise),
-              state.noise?.group != mode.group else { completion(false); return }
-        guard let device = candidate else { completion(false); return }
+              state.noise == initial, initial.group != mode.group else { completion(false); return }
+        guard let device = candidate, role != .helper || (setupBinding(device) != nil &&
+                (restoring ? pendingRestorations.contains(.listening) : pendingRestorations.isEmpty))
+        else { completion(false); return }
         run(.noise(mode), verification: { [weak self] confirmed in
             let exact = confirmed && self?.state.noise == mode
-            if exact && mode != .off { self?.finishTest(.listening,device:device) }
+            if exact && restoring { self?.finishTest(.listening,device:device) }
+            if self?.role == .helper {
+                self?.setupResults.record(.listening, [.mode(initial), .mode(mode)],
+                                          exact ? (restoring ? "passed" : "stopped") : (restoring ? "restoreFailed" : "failed"))
+            }
             completion(exact)
         }) { [weak self] session in
             guard let self else { throw ProtocolError.disconnected }
-            if mode == .off { try self.noteTest(.listening,device:device) }
+            guard self.state.noise == initial else { throw ProtocolError.readbackMismatch }
+            if !restoring {
+                try self.noteTest(.listening,device:device)
+                if self.role == .helper { self.setupResults.record(.listening, [.mode(initial), .mode(mode)], "stopped") }
+            }
             return try await session.setNoise(mode)
         }
     }
@@ -973,7 +1043,10 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                     // The confirmed selection already conveys success. Keep any ACK-only
                     // feedback in the reserved noise caption instead of resizing the footer.
                     self.noiseControlHint=result == .confirmed ? nil : feedback
-                } else { self.notice=feedback }
+                } else {
+                    verification?(result == .confirmed)
+                    self.notice=feedback
+                }
             } catch is CancellationError { }
             catch {
                 guard self.session === session,self.operationToken == token,!Task.isCancelled else { return }

@@ -81,6 +81,7 @@ jobs:
         run: |
           python3 scripts/audit-source.py
           python3 scripts/test-disk-image.py
+          python3 scripts/test-release-images.py
       - name: Run protocol, session and presentation tests
         run: swift test --no-parallel
       - name: Build signed local application
@@ -88,7 +89,7 @@ jobs:
           xcrun --find actool
           bash scripts/build.sh
           test -s dist/HeyBuds.app/Contents/Resources/Assets.car
-          test -s "dist/HeyBuds Helper.app/Contents/Resources/Assets.car"
+          test -s "dist/HeySound Helper.app/Contents/Resources/Assets.car"
       - name: Verify signed update feed
         run: |
           python3 - <<'PYCODE'
@@ -108,7 +109,7 @@ jobs:
           name: HeyBuds-arm64
           path: |
             dist/HeyBuds-arm64.dmg
-            dist/HeyBudsHelper-arm64.dmg
+            dist/HeySoundHelper-arm64.dmg
             releases/HeyBuds-v*-source.zip
             releases/source-manifest.json
             releases/SHA256SUMS
@@ -262,11 +263,14 @@ jobs:
           from pathlib import Path
           from disk_image import mounted
           temp = Path(os.environ["RUNNER_TEMP"])
-          with mounted(temp / "package/dist/HeyBuds-arm64.dmg") as volume:
+          folder = temp / "package/dist"
+          image = "HeyBuds-arm64.dmg" if (folder / "HeyBuds-arm64.dmg").exists() else "HeyBudsClassic-universal.dmg"
+          with mounted(folder / image) as volume:
               subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
               if (temp / "snapshot/Sources/HeyBudsHelper/HeyBudsHelperApp.swift").exists():
-                  with mounted(temp / "package/dist/HeyBudsHelper-arm64.dmg") as helper:
-                      subprocess.run([temp / "test-menu-launch", helper / "HeyBuds Helper.app", volume / "HeyBuds.app"], check=True)
+                  name = "HeySound" if (folder / "HeySoundHelper-arm64.dmg").exists() else "HeyBuds"
+                  with mounted(folder / f"{name}Helper-arm64.dmg") as helper:
+                      subprocess.run([temp / "test-menu-launch", helper / f"{name} Helper.app", volume / "HeyBuds.app"], check=True)
           PY
       - if: ${{ inputs.release_tag && inputs.check_update_from }}
         name: Download the previous client
@@ -280,5 +284,7 @@ jobs:
           PREVIOUS: ${{ inputs.check_update_from }}
           EXPECTED: ${{ inputs.release_tag }}
         run: |
+          image=HeyBuds-arm64.dmg
+          if [[ "$EXPECTED" == classic-v1.0 ]]; then image=HeyBudsClassic-universal.dmg; fi
           python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED" \
-            "$RUNNER_TEMP/package/dist/HeyBuds-arm64.dmg" "$PREVIOUS"
+            "$RUNNER_TEMP/package/dist/$image" "$PREVIOUS"

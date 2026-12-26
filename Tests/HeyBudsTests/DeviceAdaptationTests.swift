@@ -69,7 +69,7 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
         #expect(app.batteryProfile(for: device) == nil)
         wizard.save()
         #expect(wizard.step == .saved)
-        #expect(wizard.feedback == .enabled([.left, .right]))
+        #expect(wizard.resultForThisRun == "passed")
         #expect(!app.canAdapt(device))
         #expect(app.batteryProfile(for: device)?.battery == [.left, .right])
         #expect(app.batteryProfile(for: other) == nil)
@@ -80,7 +80,7 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
         let prefs = String(describing: defaults.object(forKey: "localBatteryParts.v1"))
         #expect(!prefs.contains(device.name) && !prefs.contains(device.classicAddress!) && !prefs.contains("PRIVATE"))
         let manage = DeviceAdaptation(device: device, app: app)
-        #expect(manage.step == .saved)
+        #expect(manage.step == .saved && manage.resultForThisRun == nil)
         manage.remove()
         #expect(LocalBatteryProfiles(defaults: defaults).profile(for: device) == nil)
         #expect(app.canAdapt(device))
@@ -91,7 +91,7 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
     try await withAudioFixture { app, _, device in
         let noIdentity = audioFixture(address: nil)
         let unpaired = DeviceAdaptation(device: noIdentity, app: app)
-        #expect(unpaired.step == .unavailable && unpaired.feedback == .missingIdentity)
+        #expect(unpaired.step == .unavailable && unpaired.resultForThisRun == "failed")
         let nonAudio = DeviceCandidate(id: "ignored", name: "Not audio", audioConnected: true,
                                        classicAddress: device.classicAddress, systemAudioOnly: true, visibility: .nonAudio)
         #expect(!app.canAdapt(nonAudio))
@@ -116,7 +116,7 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
             }
             await wizard.measure()
             #expect(wizard.step == .failed)
-            #expect(wizard.feedback == .incomplete)
+            #expect(wizard.resultForThisRun == "failed")
         }
     }
 }
@@ -136,10 +136,10 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
             wizard.connectionChanged()
             await wizard.measure()
             if !aggregate {
-                #expect(wizard.feedback == .unavailable([.main], [.left]))
+                #expect(wizard.resultForThisRun == "failed")
                 #expect(wizard.step == .unavailable)
                 wizard.restart()
-                #expect(wizard.step == .firstRead && wizard.first == nil)
+                #expect(wizard.step == .firstRead && wizard.first == nil && wizard.resultForThisRun == "stopped")
             } else {
                 #expect(wizard.step == .review && wizard.profile?.battery == [.main])
                 app.candidates = [audioFixture(name: "Changed")]
@@ -160,10 +160,11 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
         check.test()
         #expect(check.report.stage == .unmatched && check.reading == nil)
         #expect(!check.canRefresh && check.testTarget == nil && !app.operationBusy)
-        let draft = try #require(DeviceFeedback(model: "Example Buds 3+", outcome: .noise(check.report)))
-        #expect(draft.title == "[ANC] Example Buds 3+")
-        #expect(!draft.text.contains(device.name) && !draft.text.contains(device.classicAddress!))
-        #expect(draft.body.contains("HeyBuds") && draft.body.contains("macOS"))
+        #expect(app.setupResults.results["anc"] == nil)
+        let draft = try #require(SetupFeedback(product: "heybuds", version: "2.0", model: device.name,
+                                               firmware: nil, results: app.setupResults.results))
+        let text = String(decoding: try draft.encoded(), as: UTF8.self)
+        #expect(!text.contains(device.name) && !text.contains(device.classicAddress!))
     }
 }
 
@@ -171,18 +172,23 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
     for bad in ["", "speaker", "Headphones", "a@b.com", "serial123456789", "Device.local",
                 String(repeating: "a1", count: 6), Array(repeating: "ab", count: 6).joined(separator: "-"),
                 "Buds\nprivate", "Headset&labels=admin", "[Link](https://example.org)"] {
-        #expect(DeviceFeedback(model: bad, outcome: .incomplete) == nil)
+        let safe = try #require(SetupFeedback(product: "heybuds", version: "2.0", model: bad,
+                                              firmware: "1.2.3", results: ["connection": "stopped"]))
+        #expect(safe.model == "Generic Bluetooth Headphones" && safe.firmware == nil)
     }
-    for outcome: DeviceFeedback.Outcome in [.enabled([.left, .right, .enclosure]), .enabled([.main]),
-                                            .unavailable([], nil), .missingIdentity, .incomplete] {
-        let draft = try #require(DeviceFeedback(model: "测试 Buds 3+", outcome: outcome))
-        let url = try #require(URLComponents(url: draft.url, resolvingAgainstBaseURL: false))
+    for outcome in ["passed", "failed", "skipped", "stopped"] {
+        let draft = try #require(SetupFeedback(product: "heybuds", version: "2.0", model: "EarFun Air Pro 4+",
+                                               firmware: nil, results: ["connection": "passed", "battery": outcome]))
+        let link = try draft.draft(publicIssue: true)
+        let url = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false))
         #expect(url.scheme == "https" && url.host == "github.com")
         #expect(url.path == "/abaichuan1017/HeyBuds/issues/new")
-        #expect(url.queryItems == [.init(name: "title", value: draft.title), .init(name: "body", value: draft.body)])
-        #expect(draft.title == "[Device] 测试 Buds 3+")
+        #expect(url.queryItems?.map(\.name) == ["title","body"])
+        #expect(url.queryItems?.first?.value == "[HeyBuds] EarFun Air Pro 4+")
         #expect(url.percentEncodedQuery?.contains("%2B") == true)
-        #expect(draft.body.contains(AppIdentity.version) && !draft.text.contains("%"))
-        #expect(draft.url.absoluteString.utf8.count < 1800)
+        let text = String(decoding: try draft.encoded(), as: UTF8.self)
+        #expect(url.queryItems?.last?.value?.contains(text) == true)
+        #expect(text.contains(AppIdentity.version) && !text.contains("%"))
+        #expect(link.absoluteString.utf8.count < 1800)
     }
 }

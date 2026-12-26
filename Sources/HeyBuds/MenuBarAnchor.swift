@@ -16,11 +16,31 @@ enum MenuBarAnchor {
         return abs(screen.maxY - frame.midY) <= tolerance
     }
 
+    // A status host can be clamped immediately below the menu bar. Only
+    // accept a translation by one measured bar height on the owning display.
+    static func unclampedFrame(_ frame: NSRect, host: NSRect, on screen: NSRect,
+                               visibleTop: CGFloat, thickness: CGFloat) -> NSRect? {
+        let inset = screen.maxY - visibleTop
+        guard !host.isEmpty, inset > 0, inset <= max(thickness, frame.height) + 8,
+              abs(host.maxY - visibleTop) <= 1, abs(host.height - inset) <= 1,
+              abs(frame.midY - host.midY) <= 1, abs(frame.midX - host.midX) <= 1 else { return nil }
+        let adjusted = frame.offsetBy(dx: 0, dy: inset)
+        return isPositioned(adjusted, on: screen, thickness: thickness) ? adjusted : nil
+    }
+
     struct Position: Equatable {
         let buttonID: ObjectIdentifier
         let windowID: ObjectIdentifier
         let frame: NSRect
         let display: NSRect
+        var useUpperEdge = false
+
+        @MainActor func show(_ popover: NSPopover, at button: NSStatusBarButton) {
+            // A rect entirely outside the button can make AppKit ignore show().
+            let edge: CGRectEdge = button.isFlipped ? .minYEdge : .maxYEdge
+            let target = useUpperEdge ? button.bounds.divided(atDistance: 1, from: edge).slice : button.bounds
+            popover.show(relativeTo: target, of: button, preferredEdge: .minY)
+        }
 
         func isAligned(with panel: NSRect) -> Bool {
             // AppKit can shift the arrow horizontally near a display edge.
@@ -35,22 +55,21 @@ enum MenuBarAnchor {
     @MainActor static func position(of button: NSStatusBarButton) -> Position? {
         guard let window = button.window, window.isVisible else { return nil }
         let rect = window.convertToScreen(button.convert(button.bounds, to: nil))
-        func matches(_ screen: NSScreen) -> Bool {
+        func candidate(_ screen: NSScreen, allowInset: Bool) -> Position? {
             let thickness = max(NSStatusBar.system.thickness, screen.safeAreaInsets.top)
-            return isPositioned(rect, on: screen.frame, thickness: thickness)
+            var frame = rect
+            if !isPositioned(rect, on: screen.frame, thickness: thickness) {
+                guard allowInset, let corrected = unclampedFrame(rect, host: window.frame, on: screen.frame,
+                    visibleTop: screen.visibleFrame.maxY, thickness: thickness) else { return nil }
+                frame = corrected
+            }
+            return Position(buttonID: ObjectIdentifier(button), windowID: ObjectIdentifier(window),
+                            frame: frame, display: screen.frame, useUpperEdge: frame != rect)
         }
-        let screen: NSScreen
-        if let owner = window.screen {
-            guard matches(owner) else { return nil }
-            screen = owner
-        } else {
-            // AppKit may not assign a screen to a fully auto-hidden menu bar.
-            let candidates = NSScreen.screens.filter(matches)
-            guard candidates.count == 1, let owner = candidates.first else { return nil }
-            screen = owner
-        }
-        return Position(buttonID: ObjectIdentifier(button), windowID: ObjectIdentifier(window),
-                        frame: rect, display: screen.frame)
+        if let owner = window.screen { return candidate(owner, allowInset: true) }
+        // AppKit may not assign a screen to a fully auto-hidden menu bar.
+        let candidates = NSScreen.screens.compactMap { candidate($0, allowInset: false) }
+        return candidates.count == 1 ? candidates.first : nil
     }
 
     // A click proves this button was reachable. On launch and reopen the
@@ -139,7 +158,7 @@ enum MenuBarAnchor {
         // panelOpened() again just because the original positioning was stale.
         let animates = popover.animates
         popover.animates = false
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        position.show(popover, at: button)
         popover.animates = animates
         return correctionsLeft == 0
     }

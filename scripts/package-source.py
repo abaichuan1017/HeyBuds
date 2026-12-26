@@ -26,7 +26,7 @@ if tag != f'v{version}':
                       (ROOT / 'scripts/build.sh').read_text()).group(1)
     if tag != prefix + build:
         parser.error('release tag must match the source version and build')
-images = [ROOT / f'dist/{name}-arm64.dmg' for name in ('HeyBuds', 'HeyBudsHelper')]
+images = [ROOT / f'dist/{name}-arm64.dmg' for name in ('HeyBuds', 'HeySoundHelper')]
 if args.require_binaries or any(image.exists() for image in images):
     if not all(image.is_file() for image in images):
         parser.error('Both DMGs must be present when packaging binaries')

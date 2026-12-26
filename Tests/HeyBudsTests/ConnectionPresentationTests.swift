@@ -225,3 +225,32 @@ private func soundDevice(_ id:String, _ name:String="Earbuds") -> DeviceCandidat
         #expect(elapsed >= .milliseconds(1500) && elapsed < .milliseconds(1600))
     }
 }
+
+@Test func statusHostCanBeInsetByOneMeasuredMenuBar() {
+    let display = NSRect(x: 0, y: 0, width: 1470, height: 956)
+    let button = NSRect(x: 915, y: 892, width: 33, height: 29)
+    let host = NSRect(x: 915, y: 890, width: 33, height: 33)
+    func adjusted(_ b: NSRect, _ h: NSRect, _ top: CGFloat = 923) -> NSRect? {
+        MenuBarAnchor.unclampedFrame(b, host: h, on: display, visibleTop: top, thickness: 32)
+    }
+    #expect(adjusted(button, host) == button.offsetBy(dx: 0, dy: 33))
+    let external = NSRect(x: -88, y: 956, width: 1920, height: 1080)
+    let fractional = NSRect(x: 1277, y: 1976.5, width: 33.5, height: 29)
+    let remote = NSRect(x: 1277, y: 1976, width: 33, height: 30)
+    #expect(MenuBarAnchor.unclampedFrame(fractional, host: remote, on: external,
+        visibleTop: 2006, thickness: 22) == fractional.offsetBy(dx: 0, dy: 30))
+    // The app's enclosure icon is shorter than the generic test symbol.
+    let small = NSRect(x: 1276, y: 1978, width: 34, height: 27)
+    let enclosureHost = NSRect(x: 1276, y: 1976, width: 34, height: 30)
+    #expect(MenuBarAnchor.unclampedFrame(small, host: enclosureHost, on: external,
+        visibleTop: 2006, thickness: 22) == small.offsetBy(dx: 0, dy: 30))
+    #expect(adjusted(button, host, 956) == nil)
+    #expect(adjusted(button, host.offsetBy(dx: 0, dy: 4)) == nil)
+    #expect(adjusted(button.offsetBy(dx: -100, dy: 0), host) == nil)
+    #expect(adjusted(button, host.offsetBy(dx: 0, dy: -33)) == nil)
+    #expect(adjusted(button, .zero) == nil)
+    #expect(adjusted(fractional, remote, 2006) == nil)
+    let startup = NSRect(x: 0, y: -14.5, width: 33, height: 29)
+    #expect(adjusted(startup, NSRect(x: 0, y: 0, width: 33, height: 0)) == nil)
+    #expect(adjusted(button.offsetBy(dx: -1024, dy: 0), host.offsetBy(dx: -1024, dy: 0)) == nil)
+}

@@ -19,6 +19,15 @@ def entries(directory):
 def bytes_or_link(path):
     return os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
 
+def helper_release(root):
+    identity = root / 'Sources/HeyBudsKit/AppIdentity.swift'
+    text = identity.read_text() if identity.exists() else ''
+    if 'static let helperVersion=' not in text:
+        return None
+    return tuple(re.search(r'static let ' + key + r'="([0-9.]+)"', text).group(1)
+                 for key in ('helperVersion', 'helperBuild'))
+
+
 def check_app(helper, app, expected_info, root, local):
     product = 'HeyBudsHelper' if helper else 'HeyBuds'
     assert app.is_dir() and not app.is_symlink()
@@ -62,8 +71,10 @@ def check_app(helper, app, expected_info, root, local):
     split = 'HeyBudsSetupVersion' in expected_info
     identity = 'Sources/HeyBudsKit/AppIdentity.swift' if split else 'Sources/HeyBuds/AppIdentity.swift'
     version = re.search(r'static let version="([^"]+)"', (root / identity).read_text()).group(1)
-    assert info['CFBundleShortVersionString'] == version == expected_info['CFBundleShortVersionString']
-    assert info['CFBundleVersion'] == expected_info['CFBundleVersion']
+    separate = helper_release(root) if helper else None
+    assert version == expected_info['CFBundleShortVersionString']
+    expected_pair = separate or (version, expected_info['CFBundleVersion'])
+    assert (info['CFBundleShortVersionString'], info['CFBundleVersion']) == expected_pair
     assert info['CFBundleName'] == info['CFBundleDisplayName'] == app.stem
     assert info['LSMinimumSystemVersion'] == expected_info['LSMinimumSystemVersion']
     assert info['CFBundleExecutable'] == product
@@ -73,7 +84,7 @@ def check_app(helper, app, expected_info, root, local):
     if split:
         assert info['HeyBudsSetupVersion'] == expected_info['HeyBudsSetupVersion'] == 1
     if helper:
-        assert 'HeyBuds Helper' in info['NSBluetoothAlwaysUsageDescription']
+        assert app.stem in info['NSBluetoothAlwaysUsageDescription']
         assert info['CFBundleIdentifier'] == 'local.heybuds.helper'
         assert not info.get('LSUIElement') and not any(key.startswith('SU') for key in info)
         assert 'Sparkle' not in subprocess.check_output(['otool', '-L', app / 'Contents/MacOS' / product], text=True)
@@ -125,6 +136,8 @@ def check_app(helper, app, expected_info, root, local):
 def audit(helper, dist, expected_info, root=ROOT, local=True):
     product = 'HeyBudsHelper' if helper else 'HeyBuds'
     name = 'HeyBuds Helper.app' if helper else 'HeyBuds.app'
+    if helper and helper_release(root):
+        name, product = 'HeySound Helper.app', 'HeySoundHelper'
     image = dist / f'{product}-arm64.dmg'
     subprocess.run(['hdiutil', 'verify', '-quiet', str(image)], check=True)
     with mounted(image) as volume:
@@ -136,7 +149,7 @@ def audit(helper, dist, expected_info, root=ROOT, local=True):
         icon_hashes = {name: hashlib.sha256(path.read_bytes()).digest() for name, path in files.items()
                        if name in {'Contents/Resources/Assets.car', 'Contents/Resources/HeyBuds.icns'}}
         if not local:
-            print('Verified', image.name, expected_info['CFBundleShortVersionString'], expected_info['CFBundleVersion'])
+            print('Verified', image.name, (helper_release(root) if helper else None) or (expected_info['CFBundleShortVersionString'], expected_info['CFBundleVersion']))
             return icon_hashes
         packaged = entries(volume / app.name)
         assert packaged.keys() == files.keys(), 'DMG contains extra or missing application files'
@@ -163,15 +176,16 @@ def install(stage, dist):
     # and restore the original set if any rename fails.
     if stage.parent != dist or not stage.name.startswith('.HeyBuds-build.'):
         raise ValueError('Expected the build staging directory under dist')
-    names = ('HeyBuds.app', 'HeyBuds Helper.app', 'HeyBuds-arm64.dmg', 'HeyBudsHelper-arm64.dmg')
+    names = ('HeyBuds.app', 'HeySound Helper.app', 'HeyBuds-arm64.dmg', 'HeySoundHelper-arm64.dmg')
+    previous = names + ('HeyBuds Helper.app', 'HeyBudsHelper-arm64.dmg')
     backups = dist / 'backups'
     backups.mkdir(exist_ok=True)
     saved = []
     installed = []
     try:
-        if any((dist / name).exists() for name in names):
+        if any((dist / name).exists() for name in previous):
             backup = Path(tempfile.mkdtemp(dir=backups, prefix='previous-'))
-            for name in names:
+            for name in previous:
                 if (dist / name).exists():
                     (dist / name).rename(backup / name)
                     saved.append(name)
@@ -187,28 +201,29 @@ def install(stage, dist):
     print('Built both applications and disk images in', dist)
 
 
-def verify_artifacts(dist, info):
+def verify_artifacts(dist, info, root):
     releases = dist.parent / 'releases'
-    expected = [dist / 'HeyBuds-arm64.dmg', dist / 'HeyBudsHelper-arm64.dmg',
+    helper_image = 'HeySoundHelper-arm64.dmg' if helper_release(root) else 'HeyBudsHelper-arm64.dmg'
+    expected = [dist / 'HeyBuds-arm64.dmg', dist / helper_image,
                 releases / 'source-manifest.json', releases / f"HeyBuds-v{info['CFBundleShortVersionString']}-source.zip"]
     lines = (releases / 'SHA256SUMS').read_text().splitlines()
     assert sorted(lines) == sorted(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name
                                    for path in expected), 'Downloaded artifact checksums differ from the build'
 
 
-def verify_live_feed(dist, tag, info):
+def verify_live_feed(dist, tag, info, filename='HeyBuds-arm64.dmg'):
     feed = dist / 'live-appcast.xml'
     version = info['CFBundleShortVersionString']
     verify = ['swift', str(ROOT / 'scripts/verify-update.swift'), str(feed)]
     subprocess.run(verify + ['-', info['SUPublicEDKey']], check=True)
     ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
-    url = f'https://github.com/abaichuan1017/HeyBuds/releases/download/{tag}/HeyBuds-arm64.dmg'
+    url = f'https://github.com/abaichuan1017/HeyBuds/releases/download/{tag}/{filename}'
     items = ET.parse(feed).findall('./channel/item')
     for item in items:
         if item.find('enclosure').get('url') == url:
             assert item.findtext(ns + 'version') == info['CFBundleVersion']
             assert item.findtext(ns + 'shortVersionString') == version
-            subprocess.run(verify + [str(dist / 'HeyBuds-arm64.dmg'), info['SUPublicEDKey'], version], check=True)
+            subprocess.run(verify + [str(dist / filename), info['SUPublicEDKey'], 'build:' + info['CFBundleVersion']], check=True)
             return
     # Only superseded releases can be absent from their branch of the feed.
     newer = any(int(item.findtext(ns + 'version')) > int(info['CFBundleVersion'])
@@ -234,11 +249,24 @@ def main():
         assert split == ('HeyBudsSetupVersion' in info)
         if args.tag:
             version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
+            if args.tag == 'classic-v1.0':
+                from release_images import CLASSIC, inspect
+                classic = inspect(args.images / CLASSIC)
+                assert (version, build, info['LSMinimumSystemVersion']) == ('1.0', '32', '13.0')
+                assert (classic.version, str(classic.build), classic.key) == (version, build, info['SUPublicEDKey'])
+                verify_live_feed(args.images, 'v2.0', info, CLASSIC)
+                return
+            if args.tag == 'v2.0':
+                from release_images import CLASSIC, verify_suite
+                classic = verify_suite(args.images)[CLASSIC]
+                classic_info = dict(info, CFBundleShortVersionString=classic.version,
+                                    CFBundleVersion=str(classic.build), LSMinimumSystemVersion=classic.minimum)
+                verify_live_feed(args.images, args.tag, classic_info, CLASSIC)
             assert args.tag in {f'v{version}', f'v{version}-build{build}'} or (
                 args.tag == '0.6.9' and (version, build) == ('0.6.8', '31'))
             verify_live_feed(args.images, args.tag, info)
         else:
-            verify_artifacts(args.images, info)
+            verify_artifacts(args.images, info, args.snapshot)
         icons = audit(False, args.images, info, args.snapshot, local=False)
         if split:
             helper_icons = audit(True, args.images, info, args.snapshot, local=False)

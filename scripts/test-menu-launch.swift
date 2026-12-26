@@ -248,7 +248,7 @@ func checkHelper() throws {
 }
 
 do {
-    if app.lastPathComponent == "HeyBuds Helper.app" {
+    if ["HeyBuds Helper.app", "HeySound Helper.app"].contains(app.lastPathComponent) {
         try checkHelper()
     } else if #available(macOS 26, *) {
         let rounds = 6

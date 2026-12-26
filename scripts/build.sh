@@ -50,8 +50,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>HeyBuds</string>
 <key>CFBundleDisplayName</key><string>HeyBuds</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.4.2</string>
-<key>CFBundleVersion</key><string>1402</string>
+<key>CFBundleShortVersionString</key><string>2.0</string>
+<key>CFBundleVersion</key><string>2000</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 <key>CFBundleIconFile</key><string>HeyBuds.icns</string>
@@ -90,7 +90,7 @@ else
   iconutil -c icns "$stage/HeyBuds.iconset" -o "$resources/HeyBuds.icns"
 fi
 # The second GUI executable reuses only catalogs, icon and licenses.
-helper="$stage/HeyBuds Helper.app"
+helper="$stage/HeySound Helper.app"
 mkdir -p "$helper/Contents/MacOS" "$helper/Contents/Resources"
 cp "$bin_dir/HeyBudsHelper" "$helper/Contents/MacOS/"
 if [[ "$config" == release ]]; then xcrun strip -S -x "$helper/Contents/MacOS/HeyBudsHelper"; fi
@@ -102,23 +102,24 @@ import plistlib, sys
 from pathlib import Path
 main = plistlib.loads(Path(sys.argv[1]).read_bytes())
 info = {key: value for key, value in main.items() if not key.startswith('SU') and key != 'LSUIElement'}
-info.update(CFBundleIdentifier='local.heybuds.helper', CFBundleName='HeyBuds Helper',
-            CFBundleDisplayName='HeyBuds Helper', CFBundleExecutable='HeyBudsHelper',
-            NSBluetoothAlwaysUsageDescription='HeyBuds Helper 通过蓝牙测试耳机连接，按你的选择验证降噪及双设备连接等功能。\n\nHeyBuds Helper uses Bluetooth to test the connection and verify the controls you select.')
+info.update(CFBundleIdentifier='local.heybuds.helper', CFBundleName='HeySound Helper',
+            CFBundleDisplayName='HeySound Helper', CFBundleExecutable='HeyBudsHelper',
+            CFBundleShortVersionString='1.0', CFBundleVersion='1500',
+            NSBluetoothAlwaysUsageDescription='HeySound Helper 通过蓝牙测试耳机或音箱的连接，并按你的选择验证控制功能。\n\nHeySound Helper uses Bluetooth to test headphones or speakers and verify the controls you select.')
 Path(sys.argv[2]).write_bytes(plistlib.dumps(info))
 PY
 
 package_app() {
-  local bundle="$1" product="$2" identity="$3"
+  local bundle="$1" product="$2" identity="$3" artifact="${4:-$2}"
   plutil -lint "$bundle/Contents/Info.plist"
   codesign --force --sign "${HEYBUDS_SIGN_IDENTITY:--}" --identifier "$identity" "$bundle"
   codesign --verify --strict "$bundle"
   test "$(lipo -archs "$bundle/Contents/MacOS/$product")" = arm64
-  python3 scripts/disk_image.py "$bundle" "$stage/$product-arm64.dmg"
+  python3 scripts/disk_image.py "$bundle" "$stage/$artifact-arm64.dmg"
 }
 
 package_app "$app" HeyBuds local.heybuds.app
-package_app "$helper" HeyBudsHelper local.heybuds.helper
+package_app "$helper" HeyBudsHelper local.heybuds.helper HeySoundHelper
 
 # Validate the complete pair before replacing any existing deliverable.
 python3 scripts/audit-app.py --install-stage "$stage"

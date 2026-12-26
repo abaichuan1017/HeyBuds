@@ -4,42 +4,14 @@ import Observation
 import HeyBudsBluetooth
 import HeyBudsProtocol
 
-/// No device name, transport identifier, raw packet or address crosses the feedback boundary.
+/// Only the result of a verified pair can enter the setup summary.
 package struct NoiseReport: Equatable {
     package enum Stage: Equatable {
-        case manualOff, manualOn, unmatched, readOnly, testOff, testOn, failedOff, failedOn, verified
+        case recordTarget, recordOriginal, unmatched, readOnly, testTargetMode, restoreOriginal, changeFailed, restoreFailed, verified
     }
-    package var stage = Stage.manualOff
-    package var offReading: NoiseMode?
-    package var onReading: NoiseMode?
-    package var route: EarbudFamily?
-    package var services = Set<EarbudFamily>()
-
-    package var lines: [String] {
-        var result = [L("控制通道", "Control session") + " · " + (route?.rawValue ?? L("未连接", "Not connected"))]
-        if !services.isEmpty {
-            result.append(L("已识别的专用服务", "Recognized services") + " · " + services.map(\.rawValue).sorted().joined(separator: ", "))
-        }
-        func reading(_ value: NoiseMode?) -> String { value.map(noiseLabel) ?? L("未读到", "Unavailable") }
-        if stage != .manualOff {
-            result.append(L("用户切到关闭，HeyBuds 读到", "User selected Off, HeyBuds read") + " · " + reading(offReading))
-        }
-        if stage != .manualOff && stage != .manualOn {
-            result.append(L("用户切到降噪，HeyBuds 读到", "User selected ANC, HeyBuds read") + " · " + reading(onReading))
-        }
-        let summary: String
-        switch stage {
-        case .manualOff, .manualOn: summary = L("未完成手动切换检查。", "Manual check incomplete.")
-        case .unmatched: summary = L("未读到对应变化，未发送控制指令。", "No matching transition. No test commands sent.")
-        case .readOnly: summary = L("读到模式变化，尚无可验证的开关。", "Both modes observed. No verified control path.")
-        case .testOff: summary = L("两种模式均已读到，未测试开关。", "Both modes observed. Controls untested.")
-        case .testOn: summary = L("已确认关闭，尚未测试开启。", "Off confirmed. ANC on not tested.")
-        case .failedOff: summary = L("关闭未确认。", "Off could not be confirmed.")
-        case .failedOn: summary = L("已确认关闭，开启未确认。", "Off confirmed. ANC on could not be confirmed.")
-        case .verified: summary = L("耳机已分别回报关闭和开启成功。", "The device confirmed both Off and ANC on.")
-        }
-        return result + [summary]
-    }
+    package var stage = Stage.recordTarget
+    package var targetReading: NoiseMode?
+    package var originalReading: NoiseMode?
 }
 
 @MainActor @Observable package final class NoiseCheck {
@@ -49,13 +21,16 @@ package struct NoiseReport: Equatable {
     private let modelID: String?
     package private(set) var report: NoiseReport
 
-    package init(device: DeviceCandidate, app: AppModel) {
+    package let first: NoiseMode
+    package let second: NoiseMode
+    package init(device: DeviceCandidate, app: AppModel, first: NoiseMode = .off, second: NoiseMode = .anc) {
+        self.first = first
+        self.second = second
         self.device = device
         self.app = app
         sessionID = app.sessionID
         modelID = app.model?.id
-        let route = app.ready && app.selectedID == device.id ? app.connectionFamily : nil
-        report = NoiseReport(route: route, services: device.advertisedControlFamilies)
+        report = NoiseReport()
     }
 
     package var current: Bool {
@@ -80,9 +55,10 @@ package struct NoiseReport: Equatable {
               let route = app.connectionFamily, route == model.family,
               app.overrideID == nil || device.model(in: app.catalog)?.id == model.id,
               app.catalog.model(id: model.id) != nil, !model.raw["familyOnly"].enabled,
-              let on = report.onReading, on.group == .anc,
-              model.noiseOptions.contains(where: { $0.mode == on }),
-              model.noiseOptions.contains(where: { $0.mode == .off }) else { return false }
+              let original = report.originalReading, original.group == second,
+              let target = report.targetReading, target.group == first,
+              model.noiseOptions.contains(where: { $0.mode == original }),
+              model.noiseOptions.contains(where: { $0.mode == target }) else { return false }
         return app.canWrite(Command.setNoise, reading: model.isT500 ? nil : Command.noise)
     }
 
@@ -90,16 +66,17 @@ package struct NoiseReport: Equatable {
     package func recordManualMode() {
         guard current, !app.operationBusy else { return }
         switch report.stage {
-        case .manualOff:
-            report.offReading = reading
-            report.stage = .manualOn
-        case .manualOn:
-            report.onReading = reading
-            guard report.offReading == .off, report.onReading?.group == .anc else {
+        case .recordTarget:
+            report.targetReading = reading
+            report.stage = .recordOriginal
+        case .recordOriginal:
+            report.originalReading = reading
+            guard [.off, .anc, .transparency].contains(first), [.off, .anc, .transparency].contains(second),
+                  first != second, report.targetReading?.group == first, report.originalReading?.group == second else {
                 report.stage = .unmatched
                 return
             }
-            report.stage = writable ? .testOff : .readOnly
+            report.stage = writable ? .testTargetMode : .readOnly
         default: break
         }
     }
@@ -107,20 +84,20 @@ package struct NoiseReport: Equatable {
     package var testTarget: NoiseMode? {
         guard writable else { return nil }
         switch report.stage {
-        case .testOff where reading == report.onReading: return .off
-        case .testOn where reading == .off: return report.onReading
+        case .testTargetMode where reading == report.originalReading: return report.targetReading
+        case .restoreOriginal where reading == report.targetReading: return report.originalReading
         default: return nil
         }
     }
 
     /// Reuse the active model's existing writer. Only the user's button initiates a single change.
     package func test() {
-        guard let target = testTarget else { return }
+        guard let target = testTarget, let source = reading else { return }
         let stage = report.stage
-        app.checkNoise(target) { [weak self] confirmed in
+        app.checkNoise(target, from: source, restoring: stage == .restoreOriginal) { [weak self] confirmed in
             guard let self, self.current, self.report.stage == stage else { return }
-            if target == .off { self.report.stage = confirmed ? .testOn : .failedOff }
-            else { self.report.stage = confirmed ? .verified : .failedOn }
+            if stage == .testTargetMode { self.report.stage = confirmed ? .restoreOriginal : .changeFailed }
+            else { self.report.stage = confirmed ? .verified : .restoreFailed }
         }
     }
 }

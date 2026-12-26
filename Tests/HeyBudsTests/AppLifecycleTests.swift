@@ -22,6 +22,8 @@ import HeyBudsProtocol
     var delayNoise:Latch?
     var noiseWrites=0
     var noiseMask:UInt8=8
+    var dual: UInt8?
+    var dualWrites = 0
     func open() async throws { active=true }
     func close() { active=false }
     func send(_ bytes:Data) async throws {
@@ -41,6 +43,11 @@ import HeyBudsProtocol
             case Command.product:payload=[0,0x10,0xC4,6]
             case Command.battery:payload=[0,1,1,70]
             case Command.noise:payload=[0,1,1,noiseMask,0]
+            case Command.switches: payload = dual.map { [0, 1, 0x11, $0] } ?? [0]
+            case Command.setSwitch where dual != nil && frame.payload.count == 2 && frame.payload[0] == 0x11:
+                dualWrites += 1
+                dual = frame.payload[1]
+                payload = [0]
             default:payload=[0]
             }
             onEvent?(.data(try OPOFrameCodec.encode(OPOFrame(command:frame.command | 0x8000,sequence:frame.sequence,payload:payload))))
@@ -554,13 +561,13 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     f.app.performRefresh()
     try await eventually { !f.app.operationBusy }
     check.recordManualMode()
-    #expect(check.report.offReading == .off && check.report.onReading == .deep)
+    #expect(check.report.targetReading == .off && check.report.originalReading == .deep)
     #expect(check.testTarget == .off && radio.noiseWrites == 0)
     radio.noiseMask = 8
     check.test()
     check.test()
     try await eventually { !f.app.operationBusy }
-    #expect(radio.noiseWrites == 1 && check.testTarget == .deep && check.report.stage == .testOn)
+    #expect(radio.noiseWrites == 1 && check.testTarget == .deep && check.report.stage == .restoreOriginal)
     radio.noiseMask = 16
     check.test()
     try await eventually { !f.app.operationBusy }
@@ -587,7 +594,7 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     check.recordManualMode()
     check.test()
     try await eventually { !f.app.operationBusy }
-    #expect(check.report.stage == .failedOff && check.testTarget == nil && radio.noiseWrites == 1)
+    #expect(check.report.stage == .changeFailed && check.testTarget == nil && radio.noiseWrites == 1)
 }
 
 @Test @MainActor func guidedNoiseCheckIsBoundToTheOriginalSession() async throws {
@@ -812,6 +819,62 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(!fixture.app.ready && !fixture.app.connecting)
 }
 
+@MainActor @Test func helperBuiltInDualAndTransparencyRequireFreshRoundTrips() async throws {
+    let f = try AppFixture()
+    let directory = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    defer { f.cleanup(); try? FileManager.default.removeItem(at: directory) }
+    let device = DeviceCandidate(id:"a",name:"OPPO Enco Air5 Pro",audioConnected:true,
+                                 classicAddress:String(repeating:"62",count:6),family:.oppo)
+    let radio = AppRadio()
+    radio.dual = 1
+    var services = AppServices()
+    services.hasLegacyController = { false }
+    services.hasCompetitor = { false }
+    services.discover = { _ in [device] }
+    services.monitor = nil
+    services.observeOutputs = nil
+    services.makeSession = { item,family,_,_,catalog in
+        DeviceSession(transport:radio,name:item.name,catalog:catalog,family:family)
+    }
+    func make() -> AppModel {
+        AppModel(catalog:f.app.catalog,defaults:f.defaults,services:services,role:.helper,sharedDirectory:directory)
+    }
+    let app = make()
+    defer { app.stop() }
+    _ = await app.rescan()
+    let flow = SetupFlow(app:app)
+    flow.start()
+    try await eventually { app.ready && radio.lastCommand == Command.gestures }
+    #expect(app.builtInDual == true && radio.dualWrites == 0)
+    app.checkDual(from: true, restoring: true) { #expect(!$0) }
+    #expect(!app.operationBusy && radio.dualWrites == 0)
+    app.checkDual(from: true, restoring: false) { #expect($0) }
+    try await eventually { !app.operationBusy }
+    #expect(radio.dual == 0 && app.pendingRestorations == [.dual])
+    #expect(app.setupResults.results["multipoint"] == "stopped")
+    app.checkDual(from: false, restoring: true) { #expect($0) }
+    try await eventually { !app.operationBusy }
+    #expect(radio.dualWrites == 2 && radio.dual == 1 && app.pendingRestorations.isEmpty)
+    #expect(app.setupResults.results["multipoint"] == "passed")
+    let check = NoiseCheck(device: device, app: app, first: .off, second: .transparency)
+    check.recordManualMode()
+    radio.noiseMask = 4
+    app.performRefresh()
+    try await eventually { !app.operationBusy }
+    check.recordManualMode()
+    #expect(check.testTarget == .off)
+    radio.noiseMask = 8
+    check.test()
+    try await eventually { !app.operationBusy }
+    #expect(check.testTarget == .transparency && app.pendingRestorations == [.listening])
+    radio.noiseMask = 4
+    check.test()
+    try await eventually { !app.operationBusy }
+    #expect(check.report.stage == .verified && app.pendingRestorations.isEmpty)
+    #expect(app.setupResults.results == ["connection":"passed", "multipoint":"passed", "off":"passed", "transparency":"passed"])
+    flow.stop()
+}
+
 @MainActor @Test func helperNoiseRecoverySurvivesStopSleepAndRestartWithoutWriting() async throws {
     let f = try AppFixture()
     let directory = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
@@ -846,7 +909,7 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     radio.noiseMask = 8
     check.test()
     try await eventually { !app.operationBusy }
-    #expect(check.report.stage == .testOn && app.pendingRestorations == [.listening])
+    #expect(check.report.stage == .restoreOriginal && app.pendingRestorations == [.listening])
     flow.stop()
     #expect(flow.warning != nil)
     app.willSleep()

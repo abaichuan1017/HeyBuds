@@ -4,10 +4,12 @@ import Foundation
 /// two generations of the app from owning the same earbud control session.
 package enum AppIdentity {
     package static let name="HeyBuds"
-    package static let version="1.4.2"
+    package static let version="2.0"
+    package static let helperVersion="1.0"
+    package static let helperBuild="1500"
     package static let projectURL=URL(string:"https://github.com/abaichuan1017/HeyBuds")!
     package static let releasesURL=projectURL.appendingPathComponent("releases/latest")
-    package static let helperURL=projectURL.appendingPathComponent("releases/download/v1.4.2/HeyBudsHelper-arm64.dmg")
+    package static let helperURL=projectURL.appendingPathComponent("releases/download/v2.0/HeySoundHelper-arm64.dmg")
     package static let helperID="local.heybuds.helper"
     package static let bundleID="local.heybuds.app"
     package static let legacyBundleID="local.encobar.app"

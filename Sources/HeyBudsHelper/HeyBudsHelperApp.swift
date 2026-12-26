@@ -8,11 +8,11 @@ import HeyBudsProtocol
 @main struct HeyBudsHelperApp: App {
     @NSApplicationDelegateAdaptor(HelperDelegate.self) private var delegate
     var body: some Scene {
-        Window("HeyBuds Helper", id: "setup") {
-            HelperRoot()
-                .frame(minWidth: 480, idealWidth: 510, minHeight: 518, idealHeight: 560)
+        Window("HeySound Helper", id: "setup") {
+            HelperRoot(delegate: delegate)
+                .frame(minWidth: 520, idealWidth: 560, minHeight: 560, idealHeight: 610)
         }
-        .defaultSize(width: 510, height: 560)
+        .defaultSize(width: 560, height: 610)
         .windowResizability(.contentMinSize)
         .commands { CommandGroup(replacing: .newItem) {} }
     }
@@ -28,11 +28,135 @@ import HeyBudsProtocol
         }
         NSApp.terminate(nil)
     }
+    var testing = false
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard testing else { return .terminateNow }
+        sender.activate()
+        let alert = NSAlert()
+        alert.messageText = L("请先停止适配", "Stop setup before quitting")
+        alert.informativeText = L("请在适配窗口恢复原设置或选择停止，保留已验证结果。", "Restore the previous setting or stop setup in the window to keep the verified results.")
+        alert.runModal()
+        return .terminateCancel
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
 struct HelperRoot: View {
+    let delegate: HelperDelegate
+    @ViewState private var product: SetupProduct?
+    @ViewState private var approved = false
+    @ViewState private var problem: SetupProduct.Problem?
+    @ViewState private var attempt = UUID()
+    @ViewState private var speakerBusy = false
+    @ViewState private var summary: SetupResults?
+    @ViewState private var warning: String?
     @ViewState private var flow: SetupFlow?
+
+    init(delegate: HelperDelegate) {
+        self.delegate = delegate
+        let shared = UserDefaults(suiteName: AppIdentity.bundleID)
+        UserDefaults.standard.register(defaults: [
+            "language": shared?.string(forKey: "language") ?? (Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "zh" : "en"),
+            "appearance": shared?.string(forKey: "appearance") ?? "system"
+        ])
+    }
+
+    private var testing: Bool { flow?.device != nil || speakerBusy }
+
+    private func choose(_ selection: SetupProduct?) {
+        guard !testing else { return }
+        product = selection
+        problem = nil
+        approved = false
+        summary = nil
+        warning = nil
+        attempt = UUID()
+    }
+
+    var body: some View {
+        Group {
+            if let product {
+                if let summary {
+                    VStack(spacing: 0) {
+                        if let warning {
+                            Text(warning).foregroundStyle(.orange).padding(.horizontal, 22).padding(.top)
+                        }
+                        SetupFeedbackView(product: product.rawValue, version: product.version, model: summary.model,
+                                          firmware: summary.firmware, results: summary.results, onDone: { choose(nil) })
+                    }
+                } else {
+                    VStack(spacing: 0) {
+                        HStack {
+                            if !testing {
+                                Button { choose(nil) } label: { Label(L("返回","Back"), systemImage: "chevron.left") }
+                            }
+                            Spacer()
+                            if approved {
+                                Label(product.title + " " + product.version + L(" · 配置匹配", " · Profile matched"),
+                                      systemImage: "checkmark.shield").foregroundStyle(.secondary)
+                            } else { Text(product.title).font(.headline) }
+                        }.padding(.horizontal, 22).padding(.vertical, 10)
+                        Divider()
+                        if approved {
+                            let generation = attempt
+                            switch product {
+                            case .heybuds:
+                                HeadphoneSetup(flow: $flow) { result, message in
+                                    guard generation == attempt, summary == nil else { return }
+                                    summary = result
+                                    warning = message
+                                }
+                            case .heyspeaker:
+                                SpeakerSetupView(approvedVersion: product.version, onBusy: { busy in
+                                    guard generation == attempt, summary == nil else { return }
+                                    speakerBusy = busy
+                                }, onFinish: { model, results in
+                                    guard generation == attempt, summary == nil else { return }
+                                    speakerBusy = false
+                                    let firmware = model == "Klipsch ProMedia Lumina 2.1" ? "1.0.1" : nil
+                                    summary = SetupResults(model: model, firmware: firmware, results: results)
+                                })
+                            }
+                        } else if let problem {
+                            ContentUnavailableView {
+                                Label(L("暂不能开始适配", "Setup unavailable"), systemImage: "lock")
+                            } description: {
+                                Text(problem.message)
+                                Text(L("未向设备发送指令，原有配置保留。", "No commands sent. Existing profiles are unchanged."))
+                            } actions: {
+                                Link(L("查看发布页", "View releases"), destination: AppIdentity.projectURL.appendingPathComponent("releases"))
+                                Button(L("重新检查", "Try again")) { choose(product) }.buttonStyle(.glassProminent)
+                            }
+                        } else {
+                            Spacer()
+                            ProgressView(L("正在核对最新正式版和配置…", "Checking the latest stable release and profile…"))
+                            Spacer()
+                        }
+                    }
+                }
+            } else { ProductPicker(select: { choose($0) }) }
+        }
+        .windowDismissBehavior(testing ? .disabled : .automatic)
+        .onChange(of: testing) { _, busy in delegate.testing = busy }
+        .task(id: attempt) {
+            guard let product else { return }
+            let id = attempt
+            do {
+                try await product.check()
+                guard id == attempt, !Task.isCancelled else { return }
+                approved = true
+            } catch {
+                guard id == attempt, !Task.isCancelled else { return }
+                problem = error as? SetupProduct.Problem ?? .unavailable
+            }
+        }
+    }
+}
+
+private struct HeadphoneSetup: View {
+    @Binding var flow: SetupFlow?
+    let onFinish: (SetupResults, String?) -> Void
     @ViewState private var failed = false
 
     var body: some View {
@@ -53,7 +177,12 @@ struct HelperRoot: View {
                         else { return }
                         flow.recheckController()
                     }
-                    .onDisappear { flow.stop(); flow.app.stop() }
+                    .onDisappear {
+                        flow.onFinish = nil
+                        flow.stop()
+                        flow.app.stop()
+                        if self.flow === flow { self.flow = nil }
+                    }
             } else if failed {
                 ContentUnavailableView(L("无法加载设备目录","Unable to load the device catalog"), systemImage: "exclamationmark.triangle")
             } else { ProgressView().controlSize(.small) }
@@ -61,10 +190,6 @@ struct HelperRoot: View {
         .task {
             guard flow == nil else { return }
             let shared = UserDefaults(suiteName: AppIdentity.bundleID)
-            UserDefaults.standard.register(defaults: [
-                "language": shared?.string(forKey: "language") ?? (Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "zh" : "en"),
-                "appearance": shared?.string(forKey: "appearance") ?? "system"
-            ])
             do {
                 let catalog = try await Task.detached(priority: .userInitiated) { try ModelCatalog() }.value
                 guard !Task.isCancelled else { return }
@@ -72,6 +197,7 @@ struct HelperRoot: View {
                                    profileDefaults: shared)
                 app.interactive = true
                 flow = SetupFlow(app: app)
+                flow?.onFinish = onFinish
                 app.start()
             } catch { failed = true }
         }
@@ -83,7 +209,7 @@ struct HelperView: View {
     private var app: AppModel { flow.app }
     @ViewState private var showingCheck = false
     @ViewState private var refreshing = false
-    @ViewState private var sharing: LocalReport?
+
 
     private func refreshDevices() {
         refreshing = true
@@ -97,7 +223,7 @@ struct HelperView: View {
                 BatterySetupView(app: app, wizard: battery, close: flow.stop)
             } else if let device = flow.device {
                 if showingCheck {
-                    NoiseCheckView(app: app, device: device) { showingCheck = false; flow.stop() }
+                    NoiseCheckView(app: app, device: device, back: { showingCheck = false }, close: flow.stop)
                 } else {
                     LocalSetupView(flow: flow, device: device, checkNoise: { showingCheck = true })
                 }
@@ -181,10 +307,7 @@ struct HelperView: View {
                     Button(L("系统电量", "System battery")) { flow.start(batteryOnly: true) }.disabled(!device.audioConnected)
                 }
                 Spacer()
-                if let device = app.candidate, flow.identityWarning != nil {
-                    Button(L("反馈…", "Feedback…")) {
-                        sharing = LocalReport(device: device, session: nil, scanned: false)
-                    }
+                if flow.identityWarning != nil {
                     Button(L("刷新设备", "Refresh devices"), action: refreshDevices)
                         .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction).disabled(refreshing)
                 } else {
@@ -194,9 +317,6 @@ struct HelperView: View {
                 }
             }.controlSize(.large)
         }.padding(22)
-        .sheet(item: $sharing) { report in
-            DeviceFeedbackView(outcome: .controls(report), back: { sharing = nil }).frame(width: 470, height: 450)
-        }
     }
 
     private func step(_ icon: String, _ title: String, _ description: String) -> some View {

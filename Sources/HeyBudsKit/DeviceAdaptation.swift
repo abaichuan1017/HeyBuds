@@ -79,8 +79,7 @@ package extension SystemBatterySnapshot {
     package private(set) var first: BatteryDisplay?
     package private(set) var second: BatteryDisplay?
     package private(set) var profile: SystemBatteryProfile?
-    package private(set) var initialParts = Set<SystemBatteryProfile.Part>()
-    package private(set) var recheckedParts: Set<SystemBatteryProfile.Part>?
+    private var initialParts = Set<SystemBatteryProfile.Part>()
     private var generation = 0
     private let app: AppModel
     private let read: (String) async throws -> SystemBatterySnapshot
@@ -113,6 +112,15 @@ package extension SystemBatterySnapshot {
 
     package var connected: Bool { current?.audioConnected == true }
 
+    // Opening an already saved profile does not count as a new verification.
+    var resultForThisRun: String? {
+        switch step {
+        case .saved: second == nil ? nil : "passed"
+        case .failed, .unavailable: "failed"
+        default: "stopped"
+        }
+    }
+
     package func connectionChanged() {
         guard step != .saved else { return }
         guard let current else {
@@ -143,7 +151,6 @@ package extension SystemBatterySnapshot {
         second = nil
         profile = nil
         initialParts = []
-        recheckedParts = nil
         step = .firstRead
     }
 
@@ -157,7 +164,7 @@ package extension SystemBatterySnapshot {
         guard !Task.isCancelled, request == generation, stage == step else { return }
         guard connected, let reading else { invalidate(); return }
         let fields = reading.availableParts
-        if stage == .firstRead { initialParts = fields } else { recheckedParts = fields }
+        if stage == .firstRead { initialParts = fields }
         let common = stage == .firstRead ? fields : fields.intersection(initialParts)
         guard let proposed = try? SystemBatteryProfile(localName: device.name, battery: common) else {
             step = .unavailable

@@ -252,9 +252,10 @@ import HeyBudsBluetooth
     }
     private func presentPanel() -> Bool {
         if !popover.isShown {
-            guard let statusItem, statusItem.isVisible, let button=statusItem.button else { return false }
+            guard let statusItem, statusItem.isVisible, let button=statusItem.button,
+                  let position=MenuBarAnchor.position(of:button) else { return false }
             popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-            popover.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
+            position.show(popover,at:button)
             guard popover.isShown else { return false }
         }
         model.interactive=true

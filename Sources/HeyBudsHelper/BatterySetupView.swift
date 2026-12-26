@@ -10,14 +10,10 @@ struct BatterySetupView: View {
     let wizard: DeviceAdaptation
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ViewState private var sharing = false
     @ViewState private var confirmRemoval = false
 
     var body: some View {
-        Group {
-            if sharing { DeviceFeedbackView(outcome: wizard.feedback, back: { sharing = false }) }
-            else { setup }
-        }
+        setup
         .onChange(of: app.hiddenDevices) { _, _ in wizard.connectionChanged() }
         .onChange(of: app.candidates) { _, _ in wizard.connectionChanged() }
         .task(id: wizard.step) {
@@ -123,7 +119,7 @@ struct BatterySetupView: View {
                 Label(profile.partLabels, systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(.green)
             }
-            Text(L("可随时在 HeyBuds Helper 的「系统电量」中移除。", "Remove this setting from System Battery in HeyBuds Helper."))
+            Text(L("可随时在 HeySound Helper 的「系统电量」中移除。", "Remove this setting from System Battery in HeySound Helper."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .unavailable:
             if wizard.device.adaptationAddress == nil {
@@ -150,9 +146,8 @@ struct BatterySetupView: View {
             Button(L("重新检测", "Retry")) { wizard.restart() }
             Button(L("确认并在本机使用", "Confirm and enable")) { wizard.save() }.buttonStyle(.glassProminent)
         case .saved:
-            Button(L("反馈适配结果…", "Share feedback…")) { sharing = true }.buttonStyle(.glassProminent)
+            EmptyView()
         case .unavailable, .failed:
-            Button(L("反馈型号…", "Send feedback…")) { sharing = true }
             if wizard.device.adaptationAddress == nil {
                 Button(L("蓝牙设置", "Bluetooth Settings"), action: app.bluetoothSettings).buttonStyle(.glassProminent)
             } else {
