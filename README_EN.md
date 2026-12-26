@@ -49,7 +49,8 @@
       <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a><br>
       <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi&nbsp;/&nbsp;Redmi</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a><br>
       <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+      <a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#qcy">QCY</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#baseus">Baseus</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#rose">ROSE</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#earfun">EarFun</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bowers--wilkins">Bowers&nbsp;&amp;&nbsp;Wilkins</a>
     </td>
     <td align="center">Connection pop&#8209;ups<br>Volume control<br>Battery, ANC, EQ</td>
   </tr>
@@ -60,13 +61,15 @@
   </tr>
 </table>
 
-[Full model list](docs/SUPPORTED_DEVICES.md) · [Features and limitations](docs/COMPATIBILITY.md)
+[Full model list](docs/SUPPORTED_DEVICES.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Device updates in 1.4](docs/DEVICES_1_4.md)
 
-## Add support for your device
+## Set up my device
 
-**1.4 development builds** let you set up unlisted headphones locally. Connect them and choose **Add support for this device**. HeyBuds reads their Bluetooth status and offers tests for controls such as ANC, transparency and EQ when it recognizes the protocol. Save verified controls to use them in the panel.
+**HeyBuds** is all you need for everyday use. For unlisted headphones, choose **Set up my device…** in HeyBuds 1.4 settings to download **HeyBuds Helper**.
 
-[Device setup guide](docs/ADAPT_DEVICE.md#english) · [Standalone battery assistant for 1.3](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) · [Contribute a profile](docs/ADAPT_DEVICE.md#share-your-profile)
+Test the connection, then verify ANC, Transparency, Off and multipoint where supported. Skip any step or stop at any time. Each verified feature is saved on this Mac for use in HeyBuds.
+
+[Setup guide and example](docs/ADAPT_DEVICE.md#english) · [Supported services](docs/COMPATIBILITY.md#本机适配) · [Contribute a battery profile](docs/ADAPT_DEVICE.md#share-your-profile)
 
 ## Install and use
 

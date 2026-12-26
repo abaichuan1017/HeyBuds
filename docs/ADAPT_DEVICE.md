@@ -10,7 +10,7 @@
 
 1. 在 macOS 蓝牙设置中连接耳机，打开 HeyBuds Helper，允许蓝牙访问。若附近有同名设备，先断开其他同名设备。
 2. 在左上角选择这副耳机，点「测试连接」。Helper 会读取可用状态。此时不会切换听音模式。测试期间 HeyBuds 暂停控制，音频连接保持不变。
-3. 展开「蓝牙状态」查看电量、固件和可读取的设置。已有内置支持的型号可以核对现有功能，测试不会覆盖内置适配。
+3. 展开「蓝牙状态」查看电量、固件和可读取的设置。若要继续查找，点「检查其他蓝牙服务」。已有内置支持的型号可以核对现有功能，测试不会覆盖内置适配。
 
 ## 添加控制
 
@@ -20,6 +20,10 @@
 - **其他设置**　根据设备响应，可测试部分 EQ、空间音频或游戏模式等。测试静音前请暂停播放。
 
 **随时可以点「停止适配」。** 通过的项目已逐项保存在这台 Mac 上。回到 HeyBuds，选中同一副耳机即可使用。以后打开 Helper 还能继续验证或移除配置。如果在切换后、恢复前停止，请用耳机按键或官方 App 手动恢复，再在 Helper 核对并清除提醒。未完成的项目不会启用。
+
+<p align="center"><img src="images/helper-zh.png" width="450" alt="模拟耳机已通过关闭和深度降噪验证，通透仍可继续添加"></p>
+
+上图使用模拟耳机。打勾的「关闭」和「降噪」已保存，通透还可以继续添加。
 
 ## 只能看到部分功能时
 
@@ -64,7 +68,7 @@ Use an Apple Silicon Mac running macOS 26 or later. Only HeyBuds is needed for e
 
 1. Connect your headphones in Bluetooth Settings. Open HeyBuds Helper and grant Bluetooth access. Disconnect other devices with the same name.
 2. Select the headphones at the top left and click **Test connection**. The first check reads status without changing listening modes. HeyBuds pauses its controls while Helper is testing. Audio stays connected.
-3. Expand **Bluetooth status** to inspect battery levels, firmware and reported settings. For supported models, testing preserves built-in controls.
+3. Expand **Bluetooth status** to inspect battery, firmware and reported settings or select **Check other Bluetooth services**. For supported models, testing preserves built-in controls.
 
 ### Add controls
 
@@ -74,6 +78,10 @@ Use an Apple Silicon Mac running macOS 26 or later. Only HeyBuds is needed for e
 - **Other settings**. Some headphones report EQ, spatial audio or gaming controls. Pause playback before testing mute.
 
 **Stop setup** at any time. Verified features are saved individually on this Mac. Select the same headphones in HeyBuds to use them. Return to Helper to add or remove controls. If you stop after a change but before restoration, restore the original setting on your headphones or in the manufacturer’s app, then confirm in Helper to clear the reminder. Unfinished controls stay disabled.
+
+<p align="center"><img src="images/helper-en.png" width="450" alt="Off and High ANC verified on a simulated headset. Transparency is still available to test."></p>
+
+The example uses simulated headphones. Off and High ANC are saved. Transparency can still be added.
 
 ### If only some features appear
 

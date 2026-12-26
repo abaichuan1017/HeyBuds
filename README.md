@@ -48,7 +48,8 @@
     <td align="center">
       <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a><br>
       <a href="docs/SUPPORTED_DEVICES.md#huawei">华&NoBreak;为</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#honor">荣&NoBreak;耀</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">小&NoBreak;米&nbsp;/&nbsp;Redmi</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#edifier">漫&NoBreak;步&NoBreak;者</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#soundcore">声&NoBreak;阔</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sennheiser">森&NoBreak;海&NoBreak;塞&NoBreak;尔</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#samsung">三&NoBreak;星</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a>
+      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#samsung">三&NoBreak;星</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a><br>
+      <a href="docs/SUPPORTED_DEVICES.md#qcy">QCY</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#baseus">倍思</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#rose">弱水时砂</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#earfun">EarFun</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bowers--wilkins">Bowers&nbsp;&amp;&nbsp;Wilkins</a>
     </td>
     <td align="center" nowrap>连接弹窗<br>音量调节<br>电量 · 降噪 · EQ</td>
   </tr>
@@ -59,13 +60,15 @@
   </tr>
 </table>
 
-[完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md)
+[完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md) · [1.4 型号变更](docs/DEVICES_1_4.md)
 
-## 为自己的设备适配
+## 为我的设备适配
 
-**1.4 开发版**支持为未收录的耳机添加本机控制。连接后点「为此设备适配」，读取蓝牙状态，逐项测试降噪、通透、EQ 等功能。耳机支持相应协议并通过双向验证后，保存即可在面板使用。
+平时只需安装 **HeyBuds**。未收录的耳机可在 HeyBuds 1.4 的设置中点「为我的设备适配…」，下载独立的 **HeyBuds Helper**。
 
-[设备适配指南](docs/ADAPT_DEVICE.md) · [下载独立电量助手（1.3）](https://github.com/abaichuan1017/HeyBuds/raw/refs/heads/main/scripts/heybuds-adapt.rb) · [提交 PR](docs/ADAPT_DEVICE.md#提交-pr)
+先测试连接，再按耳机支持的功能验证降噪、通透、关闭和双设备连接。可跳过任何一项，或随时停止。通过的项目会自动保存在这台 Mac 上，回到 HeyBuds 即可使用。
+
+[适配指南与示例](docs/ADAPT_DEVICE.md) · [可检测的功能](docs/COMPATIBILITY.md#本机适配) · [为型号库贡献电量配置](docs/ADAPT_DEVICE.md#提交-pr)
 
 ## 安装与使用
 

@@ -212,13 +212,6 @@ struct LocalSetupView: View {
                 }
                 Button(L("刷新", "Refresh"), action: app.performRefresh).controlSize(.small).disabled(flow.busy)
             }
-            Button(L("检查其他蓝牙服务","Check other Bluetooth services"), action: flow.retry)
-                .disabled(!flow.canCheckOtherServices)
-            if let result = flow.scanResult { Text(result).font(.callout) }
-            if flow.saved != nil {
-                Text(L("检查服务会保留已保存的适配。","Checking services keeps your saved setup."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
             if details {
                 if !app.batteryDisplay.menuText.isEmpty {
                     BatteryRow(display: app.batteryDisplay, threshold: app.lowThreshold, compact: true)
@@ -231,6 +224,12 @@ struct LocalSetupView: View {
             } else if let value = flow.active?.value(in: app.state) {
                 LabeledContent(L("当前读数", "Current reading"), value: value.title)
             } else { Text(link.reportedFields.joined(separator: " · ")).foregroundStyle(.secondary) }
+            if details || flow.choices.isEmpty {
+                Button(L("检查其他蓝牙服务","Check other Bluetooth services"), action: flow.retry)
+                    .disabled(!flow.canCheckOtherServices)
+                    .help(L("检查其他服务时会保留当前配置。","Checking other services keeps your current setup."))
+                if let result = flow.scanResult { Text(result).font(.callout) }
+            }
         }.card()
     }
 
@@ -238,7 +237,8 @@ struct LocalSetupView: View {
         VStack(alignment: .leading, spacing: 12) {
             Picker(L("适配功能", "Set up"), selection: Binding(get: { key }, set: { flow.choose($0) })) {
                 ForEach(flow.choices) { item in
-                    Text(item.title + (flow.saved?.verified[item] == nil ? "" : " ✓")).tag(item)
+                    let checked = item != .listening && flow.saved?.verified[item] != nil
+                    Text(item.title + (checked ? " ✓" : "")).tag(item)
                 }
             }.disabled(flow.busy || link.awaitingRestore)
             if key == .listening { modeStrip }
@@ -273,7 +273,7 @@ struct LocalSetupView: View {
                 }
             case .passed(let item):
                 let verified = link.profile.verifiedTitle(item) ?? item.title
-                Label(verified + L(" 已双向验证", " verified both ways"), systemImage: "checkmark.circle.fill")
+                Label(L("已验证切换和恢复 · ", "Tested and restored · ") + verified, systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 if item.feature == nil {
                     let addTransparency = item == .listening && link.profile.verified[item]?.contains(.mode(.transparency)) != true
