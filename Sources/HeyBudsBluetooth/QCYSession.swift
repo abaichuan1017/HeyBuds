@@ -7,7 +7,7 @@ import HeyBudsProtocol
     private let reader: (any QCYReader)?
     private let profile: QCYProfile?
     private var enabled = Set<Field>()
-    private var modes: [NoiseMode: [UInt8]] = [.anc: [1, 1, 2], .transparency: [3, 2, 0], .off: [2, 0, 0]]
+    private var modes: [NoiseMode: [UInt8]] = [:]
 
     init(transport: any EarbudTransport, name: String, catalog: ModelCatalog) {
         let device = QCYProfile.named(name)
@@ -24,16 +24,17 @@ import HeyBudsProtocol
         guard let profile, let reader, reader.qcyProfile == profile, reader.serviceUUID == QCYProfile.service else {
             throw ProtocolError.unsupported
         }
-        if opening, profile == .crossky {
+        if state.firmware == nil, profile == .crossky {
             state.firmware = QCYProfile.firmware(try await reader.readQCY(.firmware))
+            if state.firmware != nil { state.observedQueries.insert(Command.firmware) }
         }
         try check()
         state.batteries = try profile.battery(await reader.readQCY(.battery))
         try check()
-        state.observedQueries.insert(Command.battery)
+        if state.batteries.isEmpty { state.observedQueries.remove(Command.battery) }
+        else { state.observedQueries.insert(Command.battery) }
         switch profile {
         case .crossky:
-            guard state.firmware != nil else { return }
             _ = try await readCrossky(reader)
         case .melo:
             for field: Field in [.noise, .game] where opening || enabled.contains(field) {
@@ -66,8 +67,8 @@ import HeyBudsProtocol
     private func readMelo(_ field: Field, probing: Bool = false) async throws -> QCYReport {
         let report = try await channel.request(field.query, retireOnTimeout: !probing) { $0.fields[field] != nil }
         try check()
-        report.update(&state)
-        if let mode = state.noise, let value = report.fields[.noise] { modes[mode] = value }
+        report.update(&state, only: field)
+        if field == .noise, let mode = state.noise, let value = report.fields[.noise] { modes[mode] = value }
         return report
     }
 
@@ -76,7 +77,9 @@ import HeyBudsProtocol
         let field: Field, bytes: [UInt8]
         switch change {
         case .noise(let mode):
-            guard profile == .melo, let value = modes[mode] else { throw ProtocolError.unsupported }
+            guard profile == .melo,
+                  let value = modes[mode] ?? model?.noiseOptions.first(where: { $0.mode == mode })?.writeBytes
+            else { throw ProtocolError.unsupported }
             field = .noise; bytes = value
         case .prompt(let level):
             field = .prompt; bytes = [level, 16]

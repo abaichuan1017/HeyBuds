@@ -132,3 +132,46 @@ private func earFunReply(_ query: UInt8, _ value: [UInt8], status: UInt8 = 0) ->
     #expect(try await session.setFeature(.init("game", 6), enabled: true) == .confirmed)
     #expect(!sim.sent.contains { $0[7] == 8 || $0[7] == 0x27 })
 }
+
+@Test @MainActor func roseRejectsOldOrContradictedReadbacksAcrossCounterWrap() async throws {
+    let sim = AccessorySimulator(EarbudFamily.rose.serviceUUID)
+    var reads = 0
+    sim.reply = { packet in
+        guard packet[3] == 0xFA else { return [] }
+        reads += 1
+        switch reads {
+        case 1: return [roseReply(254, [[13, 1, 6, 0], [42, 0]])]
+        case 2:
+            // Sequence 254 is a replay. The 0 wrap is followed by an
+            // immediate contradictory push in the same transport callback.
+            return [roseReply(254, [[42, 0]]) + roseReply(0, [[42, 0]]) + roseReply(1, [[42, 2]])]
+        default: return [roseReply(2, [[42, 0]])]
+        }
+    }
+    let session = RoseSession(transport: sim, name: "ROSE Ceramics MK2", catalog: try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    sim.onEvent?(.data(roseReply(255, [[42, 2]])))
+    sim.onEvent?(.data(roseReply(254, [[42, 0]])))
+    #expect(session.state.eq == 2)
+    #expect(try await session.setEQ(0) == .confirmed)
+    #expect(reads == 3 && session.state.eq == 0)
+    #expect(sim.sent.filter { $0[3] == 42 }.count == 1)
+}
+
+@Test @MainActor func roseReturningToANCPreservesTheReportedLevel() async throws {
+    let sim = AccessorySimulator(EarbudFamily.rose.serviceUUID)
+    sim.reply = { packet in
+        if packet[3] != 0xFA { return [] }
+        if packet.count > 9 { return [roseReply(1, [[13, 1, 6, 0], [9, 2], [44, 3]])] }
+        return [roseReply(2, [[9, 1], [44, 3]])]
+    }
+    let session = RoseSession(transport: sim, name: "ROSE Ceramics MK2", catalog: try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    let target = try #require(session.model?.noiseOptions.first { $0.mode.group == .anc }?.mode)
+    #expect(target == .medium)
+    #expect(try await session.setNoise(target) == .confirmed)
+    #expect(session.state.noise == .medium)
+    #expect(sim.sent.filter { $0[3] == 44 }.isEmpty)
+}

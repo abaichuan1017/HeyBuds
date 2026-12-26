@@ -41,7 +41,14 @@ private func bytes(_ string:String) -> [UInt8] { string.split(separator:" ").map
     for model in catalog.models {
         #expect(!model.name.isEmpty)
         #expect(catalog.model(productID:model.id,name:model.name)?.id == model.id)
-        for option in model.noiseOptions { #expect(!option.writeBytes.isEmpty && option.writeBytes.count <= 2) }
+        for option in model.noiseOptions {
+            if model.id == "qcy:melobuds-pro" {
+                let values: [NoiseMode: [UInt8]] = [.off: [2,0,0], .anc: [1,1,2], .transparency: [3,2,0]]
+                #expect(values[option.mode] == option.writeBytes)
+            } else {
+                #expect(!option.writeBytes.isEmpty && option.writeBytes.count <= 2)
+            }
+        }
         for alias in model.aliases { #expect(catalog.model(productID:nil,name:alias) != nil) }
     }
 }

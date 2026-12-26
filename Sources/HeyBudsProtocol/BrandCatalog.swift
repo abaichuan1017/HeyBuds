@@ -104,10 +104,14 @@ extension DeviceModel {
         return DeviceModel(raw:entry,id:id,name:name,brand:brand,aliases:entry["children"].elements.compactMap { $0["name"].text },noiseOptions:noise,presets:presets)
     }
     /// Only expose the subset confirmed on this connection.
-    package func observed(noise: Bool, levels: Set<NoiseMode>?, equalizer: Bool) -> DeviceModel {
-        DeviceModel(raw: raw, id: id, name: name, brand: brand, aliases: aliases,
-                    noiseOptions: noise ? noiseOptions.filter { levels?.contains($0.mode) ?? true } : [],
-                    presets: equalizer ? presets : [])
+    package func observed(noise: Bool, levels: Set<NoiseMode>?, preferred: NoiseMode?, equalizer: Bool) -> DeviceModel {
+        var options = noise ? noiseOptions.filter { levels?.contains($0.mode) ?? true } : []
+        if let preferred, let from = options.firstIndex(where: { $0.mode == preferred }),
+           let to = options.firstIndex(where: { $0.mode.group == preferred.group }), from != to {
+            options.insert(options.remove(at: from), at: to)
+        }
+        return DeviceModel(raw: raw, id: id, name: name, brand: brand, aliases: aliases,
+                           noiseOptions: options, presets: equalizer ? presets : [])
     }
     public static func readOnly(name:String,family:EarbudFamily) -> DeviceModel {
         DeviceModel(raw:.object(["protocolFamily":.string(family.rawValue)]),id:family.rawValue+":unknown",name:name,brand:family.rawValue,aliases:[],noiseOptions:[],presets:[])

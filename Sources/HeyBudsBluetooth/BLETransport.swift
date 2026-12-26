@@ -115,13 +115,13 @@ public struct BLEControlProfile:Sendable {
 
     private func consider(_ peer: CBPeripheral, name: String?, services: Set<String>, manufacturer: Data? = nil) {
         let included = candidates.include(peer.identifier, name: name, services: services, manufacturer: manufacturer)
-        if candidates.ambiguous {
+        if candidates.ambiguous || (selectedPeripheral != nil && candidates.unique == nil) {
             fail(TransportFailure.ambiguousPeer); return
         }
         guard included, settle == nil else { return }
         selectedPeripheral = peer
         settle = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            do { try await Task.sleep(for: .milliseconds(self?.qcyProfile == nil ? 950 : 1500)) } catch { return }
             guard let self, !Task.isCancelled, !self.closing, self.opening != nil,
                   let device = self.selectedPeripheral, device.identifier == self.candidates.unique else { return }
             self.settle = nil

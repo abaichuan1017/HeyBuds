@@ -12,6 +12,8 @@ import Testing
     var onEvent: ((TransportEvent) -> Void)?
     var reads: [QCYRead] = []
     var sent: [Data] = []
+    var firmware = Data([2, 3, 4, 2, 3, 4])
+    var battery = Data([90, 80, 0])
     var status = Data([255, 10, 9, 1, 2, 0x2D, 1, 0, 0x1D, 2, 10, 16])
     var active = false
     var staleReads = 0
@@ -23,8 +25,8 @@ import Testing
         guard active else { throw ProtocolError.disconnected }
         reads.append(key)
         switch key {
-        case .firmware: return Data([2, 3, 4, 2, 3, 4])
-        case .battery: return Data([90, 80, 0])
+        case .firmware: return firmware
+        case .battery: return battery
         case .status:
             if staleReads > 0 { staleReads -= 1; return status }
             if let last = sent.last, apply { return last }
@@ -62,6 +64,21 @@ import Testing
     #expect(crossky.unique == nil && !crossky.ambiguous)
     let manufacturer = Data([0x1C, 0x52, 0x4D, 0x4A] + Array(repeating: 0, count: 6))
     #expect(crossky.include(b, name: "QCY Crossky C50S", services: ["A001"], manufacturer: manufacturer) == false)
+    for unverifiedFirst in [true, false] {
+        var scan = BLECandidates(name: "QCY Crossky C50S", profile: .qcy)
+        let expected = unverifiedFirst ? [b, a] : [a, b]
+        for id in expected {
+            scan.include(id, name: "QCY Crossky C50S-APP", services: id == a ? ["FEE8"] : [])
+        }
+        #expect(scan.ambiguous && scan.unique == nil)
+    }
+    for connectedFirst in [true, false] {
+        var cached = BLECandidates(name: "QCY Crossky C50S", profile: .qcy)
+        for cachedName in [connectedFirst, !connectedFirst] {
+            cached.include(a, name: "QCY Crossky C50S", services: ["A001"], manufacturer: cachedName ? nil : manufacturer)
+        }
+        #expect(cached.unique == nil)
+    }
     var melo = BLECandidates(name: "QCY MeloBuds Pro", profile: .qcy)
     #expect(melo.include(a, name: "QCY MeloBuds Pro", services: ["A001"]) == false)
     #expect(melo.unique == nil)
@@ -157,4 +174,48 @@ import Testing
     do { try await session.open(); Issue.record("Wrong companion accepted") }
     catch { #expect(error as? ProtocolError == .unsupported) }
     #expect(!radio.active && radio.sent.isEmpty && radio.reads.isEmpty)
+}
+
+@Test @MainActor func qcyMissingFirmwareDoesNotHideValidControlsOrInventBattery() async throws {
+    let radio = CompanionRadio(.crossky)
+    radio.battery = Data([0,0,0])
+    radio.firmware = Data([1,2,3])
+    let session = QCYSession(transport: radio, name: "QCY Crossky C50S", catalog: try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    #expect(session.state.firmware == nil && !session.canQuery(Command.battery))
+    #expect(session.state.promptVolume == 10)
+    radio.firmware = Data([2,3,4,2,3,4])
+    await session.refresh()
+    #expect(session.state.firmware == "2.3.4")
+    radio.firmware = Data()
+    radio.status = Data([255,0])
+    let empty = QCYSession(transport: radio, name: "QCY Crossky C50S", catalog: try ModelCatalog())
+    session.close()
+    await #expect(throws: ProtocolError.invalidPayload) { try await empty.open() }
+}
+
+@Test func qcyMeloDoesNotPublishAnUnrequestedFeature() throws {
+    let report = try #require(QCYReport(Data([255, 8, 0x17, 3, 2, 0, 0, 9, 1, 1]), profile: .melo))
+    var state = DeviceState()
+    report.update(&state, only: .noise)
+    #expect(state.noise == .off && state.switches.isEmpty)
+}
+
+@Test func classicCompanionRequiresStableMatchingAudioAndModel() {
+    func device(_ name: String = "QCY MeloBuds Pro") -> DeviceCandidate {
+        DeviceCandidate(id: "fixture", name: name, audioConnected: true, classicAddress: "test", family: .qcy)
+    }
+    let original = device()
+    #expect(original.stillMatchesCompanion(original))
+    #expect(!device("QCY Crossky C50S").stillMatchesCompanion(original))
+    var changed = original
+    changed.audioConnected = false
+    #expect(!changed.stillMatchesCompanion(original))
+    changed = original
+    changed.permitsVendorBLE = false
+    #expect(!changed.stillMatchesCompanion(original))
+    changed = original
+    changed.advertisedControlFamilies = [.xiaomi]
+    #expect(!changed.stillMatchesCompanion(original))
 }

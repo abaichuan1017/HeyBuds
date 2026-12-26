@@ -28,6 +28,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package let catalog:ModelCatalog
     package let localBatteries: LocalBatteryProfiles
     package let localProfiles: LocalProfiles
+    @ObservationIgnored private var activeCompanion: DeviceCandidate?
     private var activeLocal: (id: String, key: String, service: LocalService, peer: String?)?
     @ObservationIgnored private var attached: [String: AttachedBLE] = [:]
     package private(set) var learningID: String?
@@ -337,7 +338,15 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
         if candidates != visible { candidates=visible }
         if hiddenDevices != hidden { hiddenDevices=hidden }
-        if let candidate, candidate.ambiguousBLE, session?.transport is BLETransport {
+        if let original = activeCompanion, candidate?.stillMatchesCompanion(original) != true {
+            let ambiguous = candidate?.ambiguousBLE == true
+            disconnect(audio: false)
+            manualDisconnect = false
+            if ambiguous {
+                stalledControlID = original.id
+                error = Self.connectionFailureMessage(kind: "BLE", error: TransportFailure.ambiguousPeer)
+            }
+        } else if let candidate, candidate.ambiguousBLE, session?.transport is BLETransport {
             disconnect(audio: false)
             manualDisconnect = false
             stalledControlID = candidate.id
@@ -444,6 +453,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             }
         }
         cancelRetry();connectTask?.cancel();invalidateOperation();sessionID=UUID();session?.close();session=nil
+        activeCompanion = nil
         activeLocal = local.flatMap { route in candidate.controlKey.map { (candidate.id, $0, route, candidate.blePeer) } }
         learningID = learning == nil ? nil : candidate.id
         let token=UUID(); connectionToken=token
@@ -491,6 +501,9 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                             current = refreshed
                         }
                         s = try self.services.makeSession(current,family,kind,override,self.catalog)
+                        if kind == "BLE", [.qcy, .baseus, .bowersWilkins, .vivo].contains(family) {
+                            self.activeCompanion = current
+                        }
                     } else { throw ProtocolError.unsupported }
                     self.session=s
                     s.interactive=self.interactive
@@ -511,6 +524,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                     s.onClose = { [weak self,weak s] reason in
                         guard let self, self.session === s else { return }
                         if startsWithSDP { self.recordDiagnostic("Redmi control channel lost") }
+                        self.activeCompanion = nil
                         self.invalidateOperation();self.sessionID=UUID()
                         self.phase="idle"; self.error=reason; self.revision += 1
                         self.updateBatteries()
@@ -538,6 +552,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                     return
                 } catch {
                     guard !Task.isCancelled, self.connectionToken == token else { return }
+                    self.activeCompanion = nil
                     self.session?.close(); self.session=nil
                     errors.append(AppModel.connectionFailureMessage(kind:kind,error:error))
                     if case TransportFailure.ambiguousPeer = error {
@@ -602,7 +617,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         operationToken=UUID();operationTask?.cancel();operationTask=nil;operation=nil
     }
     package func disconnect(audio:Bool) {
-        learningID=nil; activeLocal=nil
+        learningID=nil; activeLocal=nil; activeCompanion=nil
         manualDisconnect=true;cancelRetry();connectTask?.cancel();connectTask=nil
         connectionToken=UUID()
         invalidateOperation();sessionID=UUID()

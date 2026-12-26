@@ -14,6 +14,7 @@ import HeyBudsProtocol
         }
         if kind == "BLE" {
             if family == .vivo, EarbudFamily.normalize(device.name) == "vivotws5" {
+                guard device.stillMatchesCompanion(device) else { throw ProtocolError.unsupported }
                 return BLETransport(name:device.name,profile:.vivoTWS5)
             }
             if family == .bowersWilkins {

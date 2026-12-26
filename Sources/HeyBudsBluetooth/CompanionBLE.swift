@@ -22,6 +22,7 @@ extension BLEControlProfile {
 struct BLECandidates {
     private var possible = Set<UUID>()
     private var verified: UUID?
+    private var excluded = Set<UUID>()
     let name: String
     let service: String
     let qcy: QCYProfile?
@@ -35,7 +36,7 @@ struct BLECandidates {
     }
     var ambiguous: Bool { possible.count > 1 }
     var unique: UUID? { ambiguous ? nil : verified }
-    mutating func reset() { possible.removeAll(); verified = nil }
+    mutating func reset() { possible.removeAll(); excluded.removeAll(); verified = nil }
 
     func nameMatches(_ other: String?) -> Bool {
         guard let other, !other.isEmpty else { return false }
@@ -54,9 +55,19 @@ struct BLECandidates {
     /// Non-QCY callers have already filtered for the exact advertised GATT
     /// service. QCY can advertise a different UUID, so checks are explicit.
     @discardableResult mutating func include(_ id: UUID, name: String?, services: Set<String>, manufacturer: Data? = nil) -> Bool {
+        guard !excluded.contains(id) else { return false }
         if let qcy {
+            if qcy == .crossky, manufacturer?.starts(with: [0x1C, 0x52, 0x4D, 0x4A]) == true {
+                // Strong manufacturer evidence supersedes a cached name.
+                excluded.insert(id)
+                if verified == id { verified = nil }
+                if nameMatches(name) { possible.insert(id) }
+                return false
+            }
             if !qcy.matches(name: name, manufacturer: manufacturer, services: services) {
-                if qcy == .melo, nameMatches(name), services.contains(service), manufacturer == nil {
+                // A C50S companion can advertise the name before the service
+                // list. Count it as a conflict, never as sufficient proof.
+                if nameMatches(name), qcy == .crossky || (services.contains(service) && manufacturer == nil) {
                     possible.insert(id)
                 }
                 return false

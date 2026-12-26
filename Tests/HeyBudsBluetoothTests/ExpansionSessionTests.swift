@@ -692,3 +692,23 @@ import IOBluetooth
     await #expect(throws:ProtocolError.disconnected) { try await session.setFeature(control,enabled:false) }
     #expect(fixture.commands.allSatisfy { $0.method != GoogleMaestro.hash("WriteSetting") })
 }
+
+@Test @MainActor func oldControlWriteWaitingBehindAnACKNeverCrossesSessions() async throws {
+    let radio = ExpansionTransport()
+    radio.writeDelay = .milliseconds(100)
+    let channel = expansionChannel(radio, timeout: 1, ack: true)
+    try await channel.open()
+    defer { channel.close() }
+    radio.onEvent?(.data(Data([0xF0])))
+    try await expansionWait { radio.busy }
+    let stale = Task { try await channel.send(Data([3])) }
+    try await Task.sleep(for: .milliseconds(10))
+    channel.close()
+    try await channel.open()
+    do { try await stale.value; Issue.record("Replayed a request from an earlier connection") } catch {}
+    try await expansionWait { !radio.busy }
+    #expect(radio.packets == [Data([0xA0])])
+    radio.writeDelay = .zero
+    try await channel.send(Data([4]))
+    #expect(radio.packets == [Data([0xA0]), Data([4])])
+}

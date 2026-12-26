@@ -95,10 +95,11 @@ package struct QCYReport {
         guard supports(field, bytes, profile: profile) else { throw ProtocolError.unsupported }
         return Data([0xFF, UInt8(bytes.count + 2), field.rawValue, UInt8(bytes.count)] + bytes)
     }
-    package func update(_ state: inout DeviceState) {
+    package func update(_ state: inout DeviceState, only requested: Field? = nil) {
+        let fields = requested.map { key in self.fields.filter { $0.key == key } } ?? self.fields
         if let game = fields[.game] { state.switches[6] = game == [1] }
         if let spatial = fields[.spatial] { state.switches[0x1B] = spatial == [1] }
-        if fields[.game] != nil || fields[.spatial] != nil { state.observedQueries.insert(Command.switches) }
+        if fields[.game] != nil || fields[.spatial] != nil || fields[.prompt] != nil { state.observedQueries.insert(Command.switches) }
         if let prompt = fields[.prompt] { state.promptVolume = prompt[0] }
         if let noise = fields[.noise] {
             state.noise = [UInt8(1): .anc, 2: .off, 3: .transparency][noise[0]]

@@ -37,9 +37,10 @@ import HeyBudsProtocol
     }
 
     var allowedModes: Set<NoiseMode>? { nil }
+    var preferredMode: NoiseMode? { nil }
     var model: DeviceModel? {
         guard let catalogModel, ready else { return nil }
-        return catalogModel.observed(noise: state.noise != nil, levels: allowedModes, equalizer: state.eq != nil)
+        return catalogModel.observed(noise: state.noise != nil, levels: allowedModes, preferred: preferredMode, equalizer: state.eq != nil)
     }
     var availableFeatures: [FeatureDefinition] {
         guard ready, let model else { return [] }

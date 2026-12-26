@@ -102,6 +102,15 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     package var blePeer: String?
     package var permitsVendorBLE = true
     package var ambiguousBLE = false
+    package func stillMatchesCompanion(_ original: Self) -> Bool {
+        guard audioConnected, !ambiguousBLE, !systemAudioOnly, id == original.id,
+              classicAddress == original.classicAddress, name == original.name, family == original.family,
+              advertisedModelID == original.advertisedModelID, protocolName == original.protocolName else { return false }
+        if family == .vivo {
+            return permitsVendorBLE && advertisedControlFamilies.isSubset(of: [.vivo])
+        }
+        return permitsVendorBLE && advertisedControlFamilies.isEmpty
+    }
     /// Some earbuds use a different, but fixed, advertising name on BLE.
     /// Group those aliases before filtering out hidden Classic devices.
     package var bleNameKey: String {
