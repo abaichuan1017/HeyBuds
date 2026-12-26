@@ -34,7 +34,7 @@ python3 scripts/prepare-update.py --notes-file release-notes.md
 python3 scripts/package-source.py
 ```
 
-`prepare-update.py` signs the already-built app archive and `docs/appcast.xml`. Do not rebuild or change the archive after signing it. Both editions use the same bundle identity, key and feed URL. The signed feed keeps one item per edition. Classic updates cover macOS 13 through 15. Modern updates start at macOS 26, with no upper bound. Keep modern builds at 1000 or above and classic builds below 1000 so an OS upgrade can also upgrade HeyBuds.
+`prepare-update.py` signs the already-built app archive and `docs/appcast.xml`. Do not rebuild or change the archive after signing it. Both editions use the same bundle identity, key and feed URL. The signed feed keeps one item per edition. Classic updates cover macOS 13 through 15. Modern updates start at macOS 26, with no upper bound. For an arm64-only modern app, the script reads the executable inside the DMG and adds [Sparkle’s Apple silicon requirement](https://sparkle-project.org/documentation/publishing/#minimum-system-version-requirements) before signing the feed. Keep modern builds at 1000 or above and classic builds below 1000 so an OS upgrade can also upgrade HeyBuds.
 
 When releasing from a classic tag, pass the current signed feed from main using `--previous-feed` to preserve the modern item. Publish the tagged DMG before updating the live feed on main; mark only the modern edition as GitHub Latest.
 

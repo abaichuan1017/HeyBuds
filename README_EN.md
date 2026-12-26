@@ -10,7 +10,7 @@
   <tr><th width="700">Supported systems</th><th width="380">Version</th></tr>
   <tr>
     <td align="center">macOS 27 Golden Gate, 26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg">HeyBuds 1.4</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg">HeyBuds Helper (optional)</a></td>
+    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBuds-arm64.dmg">HeyBuds 1.4.1</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBudsHelper-arm64.dmg">HeyBuds Helper (optional)</a></td>
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia, 14 Sonoma, 13 Ventura</td>
@@ -65,7 +65,7 @@
 
 ## Set up my device
 
-**HeyBuds** is all you need for everyday use. For unlisted headphones, choose **Set up my device…** in HeyBuds 1.4 settings to download **HeyBuds Helper**.
+**HeyBuds** is all you need for everyday use. For unlisted headphones, choose **Set up my device…** in HeyBuds settings to download **HeyBuds Helper**.
 
 Test the connection, then verify ANC, Transparency, Off and multipoint where supported. Skip any step or stop at any time. Each verified feature is saved on this Mac for use in HeyBuds.
 

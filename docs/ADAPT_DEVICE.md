@@ -2,7 +2,7 @@
 
 [English](#english) · [型号清单](SUPPORTED_DEVICES.md) · [返回首页](../README.md)
 
-**[下载 HeyBuds Helper](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg)** · [下载 HeyBuds 1.4](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg)
+**[下载 HeyBuds Helper](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBudsHelper-arm64.dmg)** · [下载 HeyBuds 1.4.1](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBuds-arm64.dmg)
 
 在 Apple Silicon Mac 上使用 macOS 26 或更新版本。日常使用只需 HeyBuds。想为未收录的耳机添加控制时，打开 HeyBuds 设置，点「为我的设备适配…」即可下载独立的 Helper。把两个应用分别拖入「应用程序」。已安装 1.3 或更早版本的用户请先更新主程序，旧版无法读取本机适配。
 
@@ -60,9 +60,9 @@ ruby ~/Downloads/heybuds-adapt.rb
 
 ## English
 
-**[Download HeyBuds Helper](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg)** · [Download HeyBuds 1.4](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg)
+**[Download HeyBuds Helper](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBudsHelper-arm64.dmg)** · [Download HeyBuds 1.4.1](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBuds-arm64.dmg)
 
-Use an Apple Silicon Mac running macOS 26 or later. Only HeyBuds is needed for everyday use. For an unlisted device, choose **Set up my device…** in HeyBuds settings to download the optional Helper. Drag each app into Applications. Update older versions of HeyBuds to 1.4 so the app can load your saved controls.
+Use an Apple Silicon Mac running macOS 26 or later. Only HeyBuds is needed for everyday use. For an unlisted device, choose **Set up my device…** in HeyBuds settings to download the optional Helper. Drag each app into Applications. Update older versions of HeyBuds to 1.4 or later so the app can load your saved controls.
 
 ### Test the connection
 

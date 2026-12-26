@@ -4,13 +4,13 @@
 <p align="center">在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。</p>
 <p align="center"><a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-## 下载
+## 下载（Apple Silicon）
 
 <table width="100%">
   <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
   <tr>
     <td align="center">macOS 27 Golden Gate、26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg">HeyBuds 1.4</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
+    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBuds-arm64.dmg">HeyBuds 1.4.1</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia、14 Sonoma、13 Ventura</td>
@@ -64,7 +64,7 @@
 
 ## 为我的设备适配
 
-平时只需安装 **HeyBuds**。未收录的耳机可在 HeyBuds 1.4 的设置中点「为我的设备适配…」，下载独立的 **HeyBuds Helper**。
+平时只需安装 **HeyBuds**。未收录的耳机可在 HeyBuds 设置中点「为我的设备适配…」，下载独立的 **HeyBuds Helper**。
 
 先测试连接，再按耳机支持的功能验证降噪、通透、关闭和双设备连接。可跳过任何一项，或随时停止。通过的项目会自动保存在这台 Mac 上，回到 HeyBuds 即可使用。
 

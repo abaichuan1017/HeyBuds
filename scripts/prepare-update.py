@@ -18,7 +18,9 @@ parser.add_argument('--previous-feed', type=Path, help='Current signed feed from
 args = parser.parse_args()
 archive = ROOT / 'dist/HeyBuds-arm64.dmg'
 with mounted(archive) as volume:
-    info = plistlib.loads((volume / 'HeyBuds.app/Contents/Info.plist').read_bytes())
+    contents = volume / 'HeyBuds.app/Contents'
+    info = plistlib.loads((contents / 'Info.plist').read_bytes())
+    architectures = subprocess.check_output(['lipo', '-archs', contents / 'MacOS/HeyBuds'], text=True).split()
 version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()).group(1)
 assert info['CFBundleIdentifier'] == 'local.heybuds.app' and info['CFBundleShortVersionString'] == version
 tag = args.release_tag or f'v{version}'
@@ -50,6 +52,8 @@ ET.SubElement(item, f'{{{ns}}}shortVersionString').text = version
 ET.SubElement(item, f'{{{ns}}}minimumSystemVersion').text = minimum
 if not modern:
     ET.SubElement(item, f'{{{ns}}}maximumSystemVersion').text = '15.99.99'
+elif architectures == ['arm64']:
+    ET.SubElement(item, f'{{{ns}}}hardwareRequirements').text = 'arm64'
 notes = args.notes_file.read_text(encoding='utf-8').strip()
 paragraphs = re.split(r'\n(?:[ \t]*\n)+', notes)
 description = '\n'.join(
