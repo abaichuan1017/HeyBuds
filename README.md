@@ -2,20 +2,16 @@
 <h1 align="center">HeyBuds</h1>
 <p align="center"><strong>你的耳机，随手可控。</strong></p>
 <p align="center">在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。</p>
-<p align="center"><a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
+<p align="center"><a href="https://heysound.github.io/">HeySound</a> · <a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
 
-## 下载（Apple Silicon）
+## 下载
 
 <table width="100%">
-  <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
-  <tr>
-    <td align="center">macOS 27 Golden Gate、26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg">HeyBuds 1.4.2</a></strong><br><a href="https://github.com/HeySound/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
-  </tr>
-  <tr>
-    <td align="center">macOS 15 Sequoia、14 Sonoma、13 Ventura</td>
-    <td align="center"><a href="https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
-  </tr>
+  <tr><th>下载</th><th>设备</th><th>系统与芯片</th></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBuds-arm64.dmg">HeyBuds 2.0</a></strong></td><td>蓝牙耳机</td><td>macOS 26+ · Apple Silicon</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg">HeyBuds Classic 1.0</a></strong></td><td>蓝牙耳机</td><td>macOS 13–15 · Apple Silicon / Intel</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeySoundHelper-arm64.dmg">HeySound Helper 1.0</a></strong></td><td>耳机与音箱适配（可选）</td><td>macOS 26+ · Apple Silicon</td></tr>
+  <tr><td><strong><a href="https://github.com/HeySound/HeySpeaker/releases/download/v0.3/HeySpeaker-arm64.dmg">HeySpeaker 0.3</a></strong></td><td>蓝牙音箱</td><td>macOS 26+ · Apple Silicon</td></tr>
 </table>
 
 <table width="100%">
@@ -60,19 +56,25 @@
   </tr>
 </table>
 
-[完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md) · [1.4 型号变更](docs/DEVICES_1_4.md)
+[完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md) · [Classic 支持型号](https://github.com/HeySound/HeyBuds/blob/classic-v1.0/docs/SUPPORTED_DEVICES.md)
+
+## 健康（HeyBuds 2.0）
+
+在设置中开启「健康」，可查看所选耳机近七天的听音时长和按时长加权的平均音量。音量百分比反映 Mac 的输出设置，无法换算为耳内分贝。记录仅保存在本机，功能默认关闭。部分 OPPO 和一加耳机还可单独开启实验性的颈椎健康功能。
 
 ## 为我的设备适配
 
-平时只需安装 **HeyBuds**。未收录的耳机可在 HeyBuds 设置中点「为我的设备适配…」，下载独立的 **HeyBuds Helper**。
+耳机用户按系统版本选择 HeyBuds 或 HeyBuds Classic。[HeySpeaker](https://github.com/HeySound/HeySpeaker) 单独维护和发布。在「适配与反馈」中可查看音箱测试结果，预览后选择私下发送或仅在本机导出。需要验证设备功能时，再下载 **HeySound Helper**。
 
-先测试连接，再按耳机支持的功能验证降噪、通透、关闭和双设备连接。可跳过任何一项，或随时停止。通过的项目会自动保存在这台 Mac 上，回到 HeyBuds 即可使用。
+在助手首页选择耳机或音箱，先检查连接。耳机可按支持情况验证降噪、通透、关闭和双设备连接，音箱可测试音量、灯光或输入源。可以跳过或停止，已通过的项目保留在本机。
+
+结果默认只保存在本机。预览后可免登录私下发送给维护者，也可导出或创建反馈草稿。
 
 [适配指南与示例](docs/ADAPT_DEVICE.md) · [可检测的功能](docs/COMPATIBILITY.md#本机适配) · [为型号库贡献电量配置](docs/ADAPT_DEVICE.md#提交-pr)
 
 ## 安装与使用
 
-1. 打开对应系统版本的 DMG，将 HeyBuds 拖入「应用程序」。
+1. 打开所选 DMG，将应用拖入「应用程序」。若旧版 HeyBuds Helper 正在运行，请先退出，再打开 HeySound Helper。已保存的适配配置可继续使用。
 2. 在系统蓝牙设置中配对并连接耳机。打开 HeyBuds，允许蓝牙访问后从菜单栏选择设备。
 
 首次打开 HeyBuds 时，可能需要在「系统设置 → 隐私与安全性」中点击「仍要打开」。[Apple 说明](https://support.apple.com/zh-cn/102445)

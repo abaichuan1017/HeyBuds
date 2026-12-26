@@ -4,29 +4,29 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 1.4.2</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v1.4.2</link>
-      <sparkle:version>1402</sparkle:version>
-      <sparkle:shortVersionString>1.4.2</sparkle:shortVersionString>
+      <title>HeyBuds 2.0</title>
+      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.0</link>
+      <sparkle:version>2000</sparkle:version>
+      <sparkle:shortVersionString>2.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
       <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
-      <description sparkle:format="plain-text">• 修复后台重新打开 HeyBuds 时，面板偶尔仍会停在屏幕左下角的问题。
-• Fixed a remaining issue that could leave the panel in the bottom-left corner when reopening HeyBuds from the background.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg" length="4942821" type="application/octet-stream" sparkle:edSignature="c+1Lr4dKVrf73xFSAfz4DcJZvoI9MaKhF0GGptb6xYJ2jM5EiqHXnSBgAnJHojoh8GxUg1+gviSLKnxJbtUeDA=="></enclosure>
+      <description sparkle:format="plain-text">• 新增可选的「健康」页面，查看近七天的听音时长和平均音量。支持的耳机还可试用颈椎健康功能。 • 修复双屏切换后菜单栏面板可能无法打开的问题。 • 设置中的「为我的设备适配」现在可下载 HeySound Helper。
+• The optional Health page shows seven days of listening time and average volume. Supported headphones can also try experimental posture features. • Fixed a panel that could fail to open after switching displays. • Choose Set up my device in Settings to download HeySound Helper.</description>
+      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBuds-arm64.dmg" length="5148828" type="application/octet-stream" sparkle:edSignature="dsjHoigajtPn3yGZOa3PadW35iSbXgYPYT0StU3qvmBjJD9pm3i2h0pQA+C8mvkbawkLqG6nwu9kwAPjd/QMDg=="></enclosure>
     </item>
     <item>
-      <title>HeyBuds 0.6.8</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/0.6.9</link>
-      <sparkle:version>31</sparkle:version>
-      <sparkle:shortVersionString>0.6.8</sparkle:shortVersionString>
+      <title>HeyBuds Classic 1.0</title>
+      <link>https://github.com/HeySound/HeyBuds/releases/tag/v2.0</link>
+      <sparkle:version>32</sparkle:version>
+      <sparkle:shortVersionString>1.0</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>13.0</sparkle:minimumSystemVersion>
       <sparkle:maximumSystemVersion>15.99.99</sparkle:maximumSystemVersion>
-      <description sparkle:format="plain-text">• 修复 macOS Ventura 和 Sonoma 上菜单栏、耳机电量面板与连接提醒可能缺少耳机或充电盒图标的问题，并补齐头部追踪选项的图标。此修订版仍显示为 0.6.8，构建号为 31。
-• Fixes missing earbud and charging case icons in the menu bar, battery panel and connection pop-up on macOS Ventura and Sonoma. The head-tracking option also has a visible icon. This revision is HeyBuds 0.6.8, build 31.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg" length="2173426" type="application/octet-stream" sparkle:edSignature="OPfNt94CX9+Lgy1776oCqJeLZXJhzTCy1tq2EC3ASWK+SFZJGbqGLVgcVNgFJysHEiVpGllMsyH/SA+gDUsjDQ=="></enclosure>
+      <description sparkle:format="plain-text">• HeyBuds Classic 1.0 面向 macOS 13–15，Apple Silicon 和 Intel Mac 使用同一份安装包。 • 修复启动、后台重开或切换显示器后，面板可能出现在屏幕左下角的问题。
+• HeyBuds Classic 1.0 includes both Apple silicon and Intel builds for macOS 13–15. • Fixed a panel that could open in the bottom-left corner after launch, reopening from the background or changing displays.</description>
+      <enclosure url="https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg" length="4228074" type="application/octet-stream" sparkle:edSignature="QaPotFMopB3Tfc6lAMTEYBPGm5nTUS4rhAWnBHfk3u9xen68ia18MAmHPAgI9NU+P1L977wjY21Y90i9J4crCA=="></enclosure>
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: yLqd+xZ/PUHfHXCcPlW7BV/L/ThWdk/AFzjvsGvrXBXBfOJvH4o/VdjRLaXOjEJnjjlCUkfNZ20heDsaouzQDQ==
-length: 2580
+edSignature: ZGHyYSVLo9MoPiAv6JFWtd8JHCkC0R0TDl6R0Vi4mDS902CFwrtz10qj3LVRfHCM/cab5/ZQ62YeJ4Ns2l4nCg==
+length: 2892
 -->
