@@ -44,7 +44,7 @@ For a revised build with the same display version, use an independent tag such a
 
 For a GitHub prerelease, use a distinct version such as `0.6.1-beta.1` and increase `CFBundleVersion`. Keep `docs/appcast.xml` on the stable release: do not run `prepare-update.py` for a prerelease. Publish the matching tag and DMG with `gh release create --prerelease --latest=false`. Prerelease installations continue to use the stable update feed and receive a future stable release when its build number is higher.
 
-For 1.4, attach exactly two separate disk images to the same stable release, `dist/HeyBuds-arm64.dmg` and `dist/HeyBudsHelper-arm64.dmg`. Use the complete pair from the same Xcode build. The Helper has its own bundle ID and no Sparkle framework. Sign only the main DMG for the in-app feed. Retain the classic entry unchanged. The classic release and older versions have one DMG.
+Starting with 1.4, attach exactly two separate disk images to the same stable release, `dist/HeyBuds-arm64.dmg` and `dist/HeyBudsHelper-arm64.dmg`. Use the complete pair from the same Xcode build. The Helper has its own bundle ID and no Sparkle framework. Sign only the main DMG for the in-app feed. Retain the classic entry unchanged. The classic release and older versions have one DMG.
 
 Check the public downloads against both build artifacts before publishing the updated feed and README links. The workflow inputs `release_tag` and `check_update_from` select the published images and the prior version for installation and update checks. The Helper link in Settings must match the published asset.
 

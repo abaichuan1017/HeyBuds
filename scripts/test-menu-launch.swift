@@ -9,8 +9,16 @@ for name in ["airpods.pro", "airpods.pro.chargingcase.wireless.fill"] {
 }
 print("Bluetooth template available: \(NSImage(named: NSImage.bluetoothTemplateName) != nil)")
 
-func windowFrames(of pid: pid_t) -> [CGRect] {
-    let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+// Keep both window and display coordinates in WindowServer's top-left space.
+func displayBounds() -> [CGRect] {
+    NSScreen.screens.compactMap { screen in
+        guard let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber else { return nil }
+        return CGDisplayBounds(number.uint32Value)
+    }
+}
+
+func windowFrames(of pid: pid_t) -> [CGRect]? {
+    guard let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] else { return nil }
     return windows.compactMap { window in
         guard window[kCGWindowOwnerPID as String] as? Int32 == pid,
               let bounds = window[kCGWindowBounds as String] as? NSDictionary else { return nil }
@@ -20,6 +28,7 @@ func windowFrames(of pid: pid_t) -> [CGRect] {
 
 func hostedMenuItems() -> [CGWindowID: CGRect] {
     let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
+    let screens = displayBounds()
     var items: [CGWindowID: CGRect] = [:]
     for window in windows {
         guard let layer = window[kCGWindowLayer as String] as? Int32, layer == CGWindowLevelForKey(.statusWindow),
@@ -27,7 +36,7 @@ func hostedMenuItems() -> [CGWindowID: CGRect] {
               let bounds = window[kCGWindowBounds as String] as? NSDictionary,
               let frame = CGRect(dictionaryRepresentation: bounds),
               (12...120).contains(frame.width), (16...40).contains(frame.height),
-              CGDisplayBounds(CGMainDisplayID()).contains(frame), frame.minY < 10 else { continue }
+              screens.contains(where: { $0.contains(frame) && frame.minY < $0.minY + 10 }) else { continue }
         items[id] = frame
     }
     return items
@@ -67,41 +76,72 @@ func hasMenuItem(_ frames: [CGRect]) -> Bool {
     frames.contains { (12...120).contains($0.width) && (16...40).contains($0.height) }
 }
 
-func hasAnchoredPanel(_ frames: [CGRect]) -> Bool {
-    // This VM has one display. The production popover opens relative to the
-    // status button; its window must actually appear at the top of that display.
-    let screen = CGDisplayBounds(CGMainDisplayID())
-    return frames.contains { frame in
-        (350...400).contains(frame.width) && frame.height >= 120
-            && (screen.minY-10...screen.minY+65).contains(frame.minY)
-            && screen.intersection(frame).width >= frame.width-2
-    }
+func isPanel(_ frame: CGRect) -> Bool {
+    (350...400).contains(frame.width) && frame.height >= 120
 }
 
-func checkMenuAndPanel(_ frames: [CGRect]) -> Bool {
-    // From Tahoe, Control Center owns menu extra windows. Filtering WindowServer's
-    // list by the app's PID still returns the panel but excludes the menu extra.
-    if #available(macOS 26, *) { return hasAnchoredPanel(frames) }
-    return hasMenuItem(frames) && frames.contains { frame in
-        (350...400).contains(frame.width) && frame.height >= 120 && CGDisplayBounds(CGMainDisplayID()).intersects(frame)
-    }
+func isAnchoredPanel(_ frame: CGRect, on screen: CGRect) -> Bool {
+    isPanel(frame) && (screen.minY - 10...screen.minY + 65).contains(frame.minY)
+        && screen.intersection(frame).width >= frame.width - 2
 }
 
-func waitFor(_ description: String, in process: Process, matching predicate: ([CGRect]) -> Bool) throws {
+enum WindowState: Equatable {
+    case hidden
+    case visible(CGRect)
+}
+
+func checkMenuAndPanel(_ frames: [CGRect], _ screens: [CGRect]) -> WindowState? {
+    // Tahoe hosts menu extras in Control Center. Earlier systems still expose
+    // the menu item under the controller PID and use the legacy visibility check.
+    if #available(macOS 26, *) {
+        return frames.first { frame in screens.contains { isAnchoredPanel(frame, on: $0) } }.map(WindowState.visible)
+    }
+    guard hasMenuItem(frames) else { return nil }
+    return frames.first { frame in
+        isPanel(frame) && screens.contains { $0.intersects(frame) }
+    }.map(WindowState.visible)
+}
+
+func checkHelperWindow(_ frames: [CGRect], _ screens: [CGRect]) -> WindowState? {
+    frames.first { frame in
+        screens.contains { screen in
+            let visible = screen.intersection(frame)
+            return visible.width >= 470 && visible.height >= 500
+        }
+    }.map(WindowState.visible)
+}
+
+func waitFor(_ description: String, in process: Process,
+             matching predicate: ([CGRect], [CGRect]) throws -> WindowState?) throws {
     let deadline = Date().addingTimeInterval(25)
-    var frames: [CGRect] = []
+    let pid = process.processIdentifier
+    var firstVisible: [CGRect]?, lastFrames: [CGRect] = []
+    var previous: WindowState?
+    var streak = 0, longest = 0, samples = 0
     repeat {
         guard process.isRunning else {
-            throw LaunchFailure("HeyBuds exited while waiting for \(description) (status \(process.terminationStatus))")
+            throw LaunchFailure("PID \(pid) exited while waiting for \(description) (status \(process.terminationStatus))")
         }
-        frames = windowFrames(of: process.processIdentifier)
-        if predicate(frames) {
-            print("\(description). Window frames: \(frames)")
-            return
+        let screens = displayBounds()
+        guard !screens.isEmpty, let frames = windowFrames(of: pid) else {
+            throw LaunchFailure("WindowServer snapshot unavailable for \(description) (PID \(pid)). Displays: \(screens)")
         }
+        samples += 1
+        if firstVisible == nil && !frames.isEmpty { firstVisible = frames }
+        lastFrames = frames
+        if let target = try predicate(frames, screens) {
+            streak = previous == target ? streak + 1 : 1
+            previous = target
+            longest = max(longest, streak)
+            if streak >= 3 {
+                print("\(description) (PID \(pid), 3 stable samples). Window frames: \(frames)")
+                return
+            }
+        } else { streak = 0 }
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
     } while Date() < deadline
-    throw LaunchFailure("Timed out waiting for \(description). Window frames: \(frames)")
+    throw LaunchFailure("Timed out waiting for \(description) (PID \(pid), \(samples) samples, longest stable match \(longest)/3). "
+        + "Displays: \(displayBounds()). First nonempty frames: \(firstVisible ?? []). Last frames: \(lastFrames)")
 }
 
 func checkPanel(background: Bool) throws {
@@ -112,9 +152,15 @@ func checkPanel(background: Bool) throws {
     try process.run()
     defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
     if background {
-        try waitFor("Background launch without a panel", in: process) { frames in
-            NSRunningApplication(processIdentifier: process.processIdentifier)?.isFinishedLaunching == true
-                && !hasMenuItem(frames) && !hasAnchoredPanel(frames)
+        try waitFor("Background launch without a panel", in: process) { frames, screens in
+            // Even a misplaced panel is visible. Never allow it to disappear
+            // and then pass a later hidden sample on the same launch.
+            if frames.contains(where: isPanel) {
+                throw LaunchFailure("Unexpected panel on background launch. Displays: \(screens). Window frames: \(frames)")
+            }
+            guard NSRunningApplication(processIdentifier: process.processIdentifier)?.isFinishedLaunching == true,
+                  !hasMenuItem(frames) else { return nil }
+            return .hidden
         }
         initialHostedItems = Set(hostedMenuItems().keys)
         let reopen = Process()
@@ -154,12 +200,7 @@ func checkHelper() throws {
     process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBudsHelper")
     try process.run()
     defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
-    try waitFor("Helper setup window", in: process) { frames in
-        frames.contains { frame in
-            let visible = CGDisplayBounds(CGMainDisplayID()).intersection(frame)
-            return visible.width >= 470 && visible.height >= 500
-        }
-    }
+    try waitFor("Helper setup window", in: process, matching: checkHelperWindow)
     // A transient SwiftUI launch window is insufficient. Require the separate
     // application identities to stay alive together after initial setup.
     RunLoop.current.run(until: Date().addingTimeInterval(2))
@@ -179,6 +220,10 @@ do {
     } else {
         try checkPanel(background: false)
         try checkPanel(background: true)
+        if #available(macOS 26, *) {
+            // The original failure appeared on the third consecutive launch.
+            for _ in 0..<2 { try checkPanel(background: false) }
+        }
     }
 } catch {
     FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))

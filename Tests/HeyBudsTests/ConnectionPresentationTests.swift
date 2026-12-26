@@ -1,4 +1,5 @@
 @testable import HeyBudsKit
+import AppKit
 import Testing
 import HeyBudsBluetooth
 @testable import HeyBuds
@@ -72,4 +73,81 @@ private func soundDevice(_ id:String, _ name:String="Earbuds") -> DeviceCandidat
     #expect(SystemAudio.set(1,on:target,resolve:endpoint) == nil)
     uid=target.uid
     #expect(SystemAudio.set(.nan,on:target,resolve:endpoint) == nil && writes == 1)
+}
+
+@Test func statusItemMustBeAtTheTopOfItsOwnDisplay() {
+    let primary = NSRect(x: 0, y: 0, width: 1470, height: 956)
+    let upperLeft = NSRect(x: -1440, y: 240, width: 1440, height: 900)
+    let below = NSRect(x: 0, y: -900, width: 1600, height: 900)
+    func valid(_ x: CGFloat, _ y: CGFloat, on display: NSRect) -> Bool {
+        MenuBarAnchor.isPositioned(NSRect(x: x, y: y, width: 37, height: 28), on: display, thickness: 28)
+    }
+    // These two temporary positions were observed while the status window was already visible.
+    #expect(!valid(0, -13.5, on: primary))
+    #expect(!valid(0, 3, on: primary))
+    #expect(valid(916, 926, on: primary))
+    #expect(valid(916, 956, on: primary))
+    #expect(!valid(916, 990, on: primary))
+    #expect(valid(-320, 1112, on: upperLeft))
+    #expect(!valid(916, 1112, on: upperLeft))
+    #expect(!valid(-320, 926, on: primary))
+    #expect(!valid(0, -13.5, on: below))
+    #expect(!valid(0, 3, on: below))
+    #expect(valid(1200, -28, on: below))
+    #expect(!valid(1200, -28, on: primary))
+    #expect(!valid(.infinity, 926, on: primary))
+    #expect(!valid(916, .nan, on: primary))
+    #expect(!MenuBarAnchor.isPositioned(.zero, on: primary, thickness: 28))
+    #expect(!MenuBarAnchor.isPositioned(primary, on: primary, thickness: 28))
+}
+
+@MainActor @Test func readyMenuPresentsOnceWithoutDelay() async {
+    var delays = 0, attempts = 0
+    let shown = await MenuBarAnchor.presentWhenReady(delay: { _ in delays += 1 }) {
+        attempts += 1
+        return true
+    }
+    #expect(shown && delays == 0 && attempts == 1)
+}
+
+@MainActor @Test func menuWaitsForValidCoordinatesAndAnActualPresentation() async {
+    let screen = NSRect(x: 0, y: 0, width: 1470, height: 956)
+    var attempts = 0, presentations = 0, waited = Duration.zero
+    let shown = await MenuBarAnchor.presentWhenReady(delay: { waited += $0 }) {
+        attempts += 1
+        let y: CGFloat = attempts < 3 ? 3 : 926
+        let button = NSRect(x: 916, y: y, width: 37, height: 28)
+        guard MenuBarAnchor.isPositioned(button, on: screen, thickness: 28) else { return false }
+        presentations += 1
+        return presentations == 2
+    }
+    #expect(shown && attempts == 4 && presentations == 2)
+    #expect(waited > .zero && waited < .seconds(1))
+}
+
+@MainActor @Test func pendingMenuStopsOnTimeoutOrCancellation() async {
+    var attempts = 0, waited = Duration.zero
+    let shown = await MenuBarAnchor.presentWhenReady(delay: { waited += $0 }) {
+        attempts += 1
+        return false
+    }
+    #expect(!shown && attempts > 1 && attempts < 12)
+    #expect(waited >= .milliseconds(500) && waited < .seconds(2))
+
+    var interrupted = 0
+    let result = await MenuBarAnchor.presentWhenReady(delay: { _ in throw CancellationError() }) {
+        interrupted += 1
+        return false
+    }
+    #expect(!result && interrupted == 1)
+
+    let cancelled = Task { @MainActor in
+        await MenuBarAnchor.presentWhenReady {
+            interrupted += 1
+            return true
+        }
+    }
+    cancelled.cancel()
+    let opened = await cancelled.value
+    #expect(!opened && interrupted == 1)
 }

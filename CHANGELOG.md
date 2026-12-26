@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1 — 2026-12-26
+
+- 修复刚启动 HeyBuds 或从后台重新打开时，面板偶尔出现在屏幕左下角的问题。
+
+- Fixed an issue where the panel could open in the bottom-left corner of the screen at launch or when reopening HeyBuds from the background.
+
 ## 1.4 — 2026-12-26
 
 - 新增独立的 HeyBuds Helper。在设置中点「为我的设备适配…」，可测试连接、降噪、通透、关闭和双设备连接。支持跳过或随时停止，通过的功能会自动保存。
