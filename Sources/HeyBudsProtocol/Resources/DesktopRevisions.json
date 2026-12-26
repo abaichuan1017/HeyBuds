@@ -278,6 +278,40 @@
       "function": {
         "singleBattery": true
       }
+    },
+    {
+      "id": "bowerswilkins:px8-s2",
+      "name": "Bowers & Wilkins Px8 S2",
+      "brand": "Bowers & Wilkins",
+      "protocolFamily": "bowersWilkins",
+      "children": [
+        {
+          "name": "Px8 S2"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": true
+      }
     }
   ]
 }

@@ -2,10 +2,11 @@
 import Foundation
 
 public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
-    case oppo, vivo, huawei, xiaomi, edifier, sony, samsung, google, bose, nothing, soundcore, sennheiser, jbl, rose, earfun
+    case oppo, vivo, huawei, xiaomi, edifier, sony, samsung, google, bose, nothing, soundcore, sennheiser, jbl, rose, earfun, bowersWilkins
     public var allowsModelOverride:Bool { [.oppo,.vivo,.huawei,.xiaomi,.edifier].contains(self) }
     public func transportKinds(for name:String) -> [String] {
         if self == .xiaomi,let profile=XiaomiProfile.named(name) { return profile.transportKinds }
+        if self == .bowersWilkins { return Px8S2Protocol.matches(name) ? ["BLE"] : [] }
         if self == .jbl { return JBLProfile.named(name)?.usesBLE == true ? ["BLE"] : ["RFCOMM"] }
         if self == .oppo || (self == .vivo && Self.normalize(name) == "vivotws5") { return ["RFCOMM","BLE"] }
         if self == .bose,BoseProfile.named(name)?.prefersBLE == true { return ["BLE"] }
@@ -34,6 +35,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         if NothingProfile.named(name) != nil { return .nothing }
         if SoundcoreProfile.named(name) != nil { return .soundcore }
         if SennheiserProfile.named(name) != nil { return .sennheiser }
+        if Px8S2Protocol.matches(name) { return .bowersWilkins }
         if JBLProfile.named(name) != nil { return .jbl }
         if ["honorearbuds2","honorearbuds2se","honorearbuds2lite","荣耀earbuds2","荣耀earbuds2se","荣耀earbuds2lite"].contains(n) { return .huawei }
         if ["Pixel Buds Pro","Pixel Buds Pro 2"].contains(where:{n == normalize($0) || n == normalize("Google "+$0)}) { return .google }
@@ -74,7 +76,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         case .nothing:return NothingProfile.service
         case .soundcore:return SoundcoreProfile.service
         case .sennheiser:return SennheiserProfile.service
-        case .jbl:return nil
+        case .jbl,.bowersWilkins:return nil
         case .rose:return "0CF12D31-FAC3-4553-BD80-D6832E7B3931"
         case .earfun:return "00001101-0000-1000-8000-00805F9B34FB"
         }

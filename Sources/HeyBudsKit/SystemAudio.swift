@@ -2,6 +2,7 @@ import AudioToolbox
 import CoreAudio
 import Foundation
 import HeyBudsBluetooth
+import HeyBudsProtocol
 
 package enum SystemAudio {
     package struct Output {
@@ -76,6 +77,18 @@ package enum SystemAudio {
             return Output(route:.init(uid:uid,objectID:id),name:name,address:address)
         }
     }
+    static func matchesPx8S2(_ device:DeviceCandidate, outputs:[Output]) -> Bool {
+        guard let route=device.audioRoute,let address=device.classicAddress.flatMap(bluetoothAddress),
+              Px8S2Protocol.matches(device.name) else { return false }
+        let matching=outputs.filter { Px8S2Protocol.matches($0.name) }
+        return matching.count == 1 && matching[0].route == route && matching[0].address == address
+    }
+
+    static func matchesPx8S2(_ device:DeviceCandidate) -> Bool {
+        guard let live=outputs() else { return false }
+        return matchesPx8S2(device,outputs:live)
+    }
+
     package actor Inventory {
         private var lastOutputs:[Output]=[]
         private var lastDefaultOutput:AudioDeviceID?

@@ -190,7 +190,7 @@ private struct SonyInbound {
             && profile?.allowsNoiseWrite(firmware:state.firmware) == true && canQuery(Command.noise) && noiseAvailable && state.sonyNoise?.settled == true
     }
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
-        guard let current=state.sonyNoise,let profile else { throw ProtocolError.unsupported }
+        guard let current=state.sonyNoise,profile != nil else { throw ProtocolError.unsupported }
         // V1 NC reports an ambient value of zero. Enter ambient at the documented
         // maximum when there is no retained usable level; ULT never gets a level.
         let level=supportsAmbientLevel ? current.ambientLevel.flatMap { (1...20).contains($0) ? $0 : nil } ?? 20 : nil

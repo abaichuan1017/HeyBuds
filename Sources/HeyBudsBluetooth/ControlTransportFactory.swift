@@ -1,7 +1,7 @@
 import HeyBudsProtocol
 
 @MainActor public enum ControlTransportFactory {
-    public static func make(device:DeviceCandidate,family:EarbudFamily,kind:String) throws -> any EarbudTransport {
+    public static func make(device:DeviceCandidate,family:EarbudFamily,kind:String,px8RouteIsCurrent:(() -> Bool)?=nil) throws -> any EarbudTransport {
         guard !device.systemAudioOnly, family.transportKinds(for:device.protocolName).contains(kind) else { throw ProtocolError.unsupported }
         if family == .xiaomi,let profile=XiaomiProfile.named(device.protocolName) {
             if kind == "System",profile.hasSystemBattery,let address=device.classicAddress {
@@ -14,6 +14,11 @@ import HeyBudsProtocol
         if kind == "BLE" {
             if family == .vivo, EarbudFamily.normalize(device.name) == "vivotws5" {
                 return BLETransport(name:device.name,profile:.vivoTWS5)
+            }
+            if family == .bowersWilkins {
+                guard device.audioConnected,device.permitsVendorBLE,device.advertisedControlFamilies.isEmpty,
+                      Px8S2Protocol.matches(device.name),let px8RouteIsCurrent,px8RouteIsCurrent() else { throw ProtocolError.unsupported }
+                return Px8S2Transport(validRoute:px8RouteIsCurrent)
             }
             if family == .oppo { return BLETransport(name:device.name) }
             if family == .bose,BoseProfile.named(device.protocolName)?.prefersBLE == true { return BLETransport(name:device.name,profile:.bose) }
