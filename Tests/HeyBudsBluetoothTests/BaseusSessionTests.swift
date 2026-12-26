@@ -63,10 +63,14 @@ private func baseusBytes(_ text: String) -> Data {
     let serviceUUID: String?
     var onEvent: ((TransportEvent) -> Void)?
     var first: [Data] = []
+    var onSubscribe: (() -> Void)?
     var sent: [Data] = []
     var reply: (Data) -> [Data] = { _ in [] }
     init(_ endpoint: String? = BaseusProfile.service) { serviceUUID = endpoint }
-    func open() async throws { for packet in first { onEvent?(.data(packet)) } }
+    func open() async throws {
+        for packet in first { onEvent?(.data(packet)) }
+        onSubscribe?()
+    }
     func send(_ bytes: Data) async throws {
         sent.append(bytes)
         for packet in reply(bytes) { onEvent?(.data(packet)) }
@@ -187,18 +191,34 @@ private func baseusUltraReply(_ payload: [UInt8]) -> Data {
 
 @Test @MainActor func baseusDelayedProPushAndReconnectIsolation() async throws {
     let radio = BaseusRadio()
-    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.09)
-    let task = Task { @MainActor in
-        try await Task.sleep(for:.milliseconds(20))
-        radio.onEvent?(.data(baseusBytes("aa0230002001")))
+    let catalog = try ModelCatalog()
+    // Deliver to the subscriber that opened this link, even if the radio is
+    // later reused. A busy main actor can outlast a 90 ms test-only deadline.
+    var delivery: Task<Void, Error>?
+    radio.onSubscribe = { [weak radio] in
+        let notify = radio?.onEvent
+        delivery = Task { @MainActor in
+            try await Task.sleep(for: .milliseconds(20))
+            notify?(.data(baseusBytes("aa0230002001")))
+        }
     }
+    radio.reply = { $0 == baseusBytes("ba42") ? [baseusBytes("aa4201")] : [] }
+    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:catalog)
+    defer { delivery?.cancel(); session.close() }
     try await session.open()
-    try await task.value
-    #expect(session.state.batteries[.left]?.percent == 48)
-    let old = radio.onEvent
+    try await delivery?.value
+    #expect(session.ready && session.state.batteries[.left]?.percent == 48 && session.state.eq == 1)
+    let old = try #require(radio.onEvent)
     session.close()
-    old?(.data(baseusBytes("aa0235002101")))
+    old(.data(baseusBytes("aa0235002101")))
     #expect(session.state.batteries.isEmpty && radio.sent == [baseusBytes("ba42")])
+
+    // A stale callback cannot supply the battery needed by a new subscription.
+    radio.onSubscribe = { old(.data(baseusBytes("aa0235002101"))) }
+    let next = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:catalog,timeout:0.09)
+    defer { next.close() }
+    await #expect(throws:ProtocolError.timeout(Command.battery)) { try await next.open() }
+    #expect(!next.ready && next.state.batteries.isEmpty && radio.sent == [baseusBytes("ba42")])
 }
 
 @Test func baseusProPresetReportsAreModelBoundAndNeverUseEcho() throws {
