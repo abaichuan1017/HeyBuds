@@ -9,7 +9,9 @@ public enum BrandState {
         case .vivo:
             switch c {
             case 0x8207:
-                guard p.count >= 5,p[0] == 0 else { return false }
+                guard p.count >= 5,p[0] == 0,
+                      p[1...3].contains(where:{ $0 <= 100 }),
+                      p[1...3].allSatisfy({ $0 <= 100 || $0 == 255 }) else { return false }
                 for (i,slot) in BatterySlot.allCases.enumerated() { setBattery(p[i+1],slot:slot,charging:p[4] & (1<<i) != 0,state:&state) }
                 observed=Command.battery
             case 0x8230:
@@ -96,10 +98,11 @@ public enum BrandState {
                     state.observedQueries.insert(Command.customEQ)
                 }
             case 0x2B03:
+                let placements = [fields[8],fields[9]].compactMap { $0 }
+                guard !placements.isEmpty, placements.allSatisfy({ $0 == [0] || $0 == [1] }) else { return false }
                 for (type,slot):(UInt8,BatterySlot) in [(8,.left),(9,.right)] {
                     if let value=fields[type]?.first,value <= 1 { state.placement[slot]=value == 1 ? 3 : 1 }
                 }
-                guard [8,9].contains(where:{ fields[UInt8($0)] == [1] || fields[UInt8($0)] == [0] }) else { return false }
                 observed=Command.wear
             // Host enumeration is collected atomically in the session, never incrementally published.
             default:return false
@@ -140,16 +143,22 @@ public enum BrandState {
         for _ in 0..<Int(bytes[1]) {
             guard offset+11 <= bytes.count else { return nil }
             let address=Array(bytes[offset..<offset+6].reversed()),state=bytes[offset+9],count=Int(bytes[offset+10])
-            guard state <= 2,offset+11+count <= bytes.count else { return nil }
+            guard address.contains(where:{ $0 != 0 }), address.contains(where:{ $0 != 255 }), state <= 2,offset+11+count <= bytes.count else { return nil }
             let name=String(bytes:bytes[offset+11..<offset+11+count],encoding:.utf8) ?? ""
             result.append(RemoteHost(address:address,name:name,type:0,connection:state,flags:state == 2 ? 4 : 0));offset += 11+count
         }
         guard offset == bytes.count,Set(result.map(\.id)).count == result.count else { return nil };return result
     }
     public static func huaweiHost(_ bytes:[UInt8]) -> (count:Int,index:Int,host:RemoteHost?)? {
-        guard let f=BrandFrameCodec.tlv(bytes),let count=f[2]?.first,count <= 32 else { return nil }
-        if count == 0 { return (0,0,nil) }
-        guard let index=f[3]?.first,let address=f[4],address.count == 6,let connection=f[5]?.first else { return nil }
+        guard let f=BrandFrameCodec.tlv(bytes), f[127] == nil, f[2]?.count == 1, let count=f[2]?.first,count <= 32 else { return nil }
+        if count == 0 {
+            guard f[3] == nil, f[4] == nil, f[5] == nil else { return nil }
+            return (0,0,nil)
+        }
+        guard f[3]?.count == 1, f[5]?.count == 1, f[7] == nil || f[7]?.count == 1,
+              let index=f[3]?.first,let address=f[4],address.count == 6,
+              address.contains(where:{ $0 != 0 }), address.contains(where:{ $0 != 255 }),
+              let connection=f[5]?.first else { return nil }
         let name=String(bytes:f[9] ?? [],encoding:.utf8)?.trimmingCharacters(in:.controlCharacters) ?? ""
         let flags:UInt8=(f[7]?.first == 1 ? 2 : 0) | (connection == 9 ? 4 : 0)
         return (Int(count),Int(index),RemoteHost(address:address,name:name,type:0,connection:connection > 0 ? 2 : 0,flags:flags))

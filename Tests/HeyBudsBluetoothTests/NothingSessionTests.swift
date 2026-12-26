@@ -317,9 +317,12 @@ import Testing
     #expect(!session.canWrite(Command.setNoise) && !session.canWrite(Command.setEQ))
     await #expect(throws:ProtocolError.unsupported) { try await session.setNoise(.anc) }
     #expect(radio.requests.map(\.command) == [0xC01C,0xC042,0xC007,0xC01E])
+    let stale = radio.onEvent
     session.close()
     radio.replacement = nil
     try await session.open()
+    stale?(.closed("late B195 disconnect"))
+    #expect(session.ready)
     #expect(session.state.productID == "B172" && session.state.batteries[.enclosure] == nil)
     #expect(session.canWrite(Command.setNoise))
 }

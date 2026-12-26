@@ -19,6 +19,7 @@ import HeyBudsProtocol
     private var codec:BrandFrameCodec
     private var bes = W830Codec()
     private var vivoGATT: Bool { family == .vivo && transport.serviceUUID == BLEControlProfile.vivoTWS5.service }
+    private var connected = false
     private var freeProHandshake = false
     private let gate=RequestGate()
     private var generation=UUID()
@@ -29,6 +30,9 @@ import HeyBudsProtocol
     }
     private var pending:Pending?
     private var spatialScene:UInt8?
+    // Preserve the last W830 level for re-entry without presenting it as a
+    // current reading when the headset omits the level.
+    private var lastW830Ambient:Int?
     private var sequence:UInt8=0x90
     private let localHostAddress:[UInt8]?
     private var learning = false
@@ -50,7 +54,7 @@ import HeyBudsProtocol
         if let named, named.raw["exactIdentity"].enabled {
             return named.family == family ? named : .readOnly(name:name,family:family)
         }
-        if family == .edifier && named == nil { return .readOnly(name:name,family:family) }
+        if family == .edifier && (named == nil || named?.id == "edifier:EDIFIER") { return .readOnly(name:name,family:family) }
         if let match=catalog.model(productID:productID,name:name,override:override), !match.raw["exactIdentity"].enabled {
             return match.family == family ? match : .readOnly(name:name,family:family)
         }
@@ -59,11 +63,23 @@ import HeyBudsProtocol
             ?? .readOnly(name:name,family:family)
     }
     func open() async throws {
+        guard !connected else { throw ProtocolError.unsupported }
         let token=generation
+        if let named = catalog.model(productID:nil,name:name), named.raw["exactIdentity"].enabled, named.family != family {
+            throw ProtocolError.unsupported
+        }
+        if model.id == "vivo:194" && !vivoGATT && transport.serviceUUID?.uppercased() != family.serviceUUID {
+            throw ProtocolError.unsupported
+        }
         if model.raw["exactIdentity"].enabled && transport.serviceUUID?.uppercased() != family.serviceUUID {
             throw ProtocolError.unsupported
         }
         if vivoGATT && (EarbudFamily.normalize(name) != "vivotws5" || model.id != "vivo:194") { throw ProtocolError.unsupported }
+        connected = true
+        defer {
+            // Retire the callback even if the caller retries after a failed probe.
+            if generation == token && !ready { close() }
+        }
         transport.onEvent={ [weak self] event in
             guard let self,self.generation == token else { return }
             switch event { case .data(let data):self.receive(data);case .closed(let reason):self.close();self.onClose?(reason) }
@@ -90,6 +106,7 @@ import HeyBudsProtocol
                 break
             }
             if model.raw["sourceCapabilities"]["SupportsRfcommBattery"].enabled { _ = try? await read(Command.battery) }
+            guard generation == token else { throw ProtocolError.disconnected }
             if state.observedQueries.isEmpty,model.raw["sourceCapabilities"]["SupportsAncStateReadback"].enabled { _ = try? await read(Command.noise) }
             guard !state.observedQueries.isEmpty else { throw ProtocolError.invalidPayload }
         case .edifier:
@@ -99,6 +116,7 @@ import HeyBudsProtocol
                 freeProHandshake = true
             }
             _ = try? await read(Command.battery)
+            guard generation == token else { throw ProtocolError.disconnected }
             if state.observedQueries.isEmpty,canQuery(Command.noise) { _ = try? await read(Command.noise) }
             guard !state.observedQueries.isEmpty else { throw ProtocolError.invalidPayload }
         case .xiaomi:
@@ -117,13 +135,14 @@ import HeyBudsProtocol
         ready=true;onChange?()
     }
     func initialize() async {
+        let token = generation
         await refresh()
-        guard ready,!Task.isCancelled else { return }
+        guard ready, generation == token, !Task.isCancelled else { return }
         poll=Task { [weak self] in
             while !Task.isCancelled {
                 guard let self else { return }
                 try? await Task.sleep(for:.seconds(self.interactive ? 15 : 45))
-                guard !Task.isCancelled,self.ready else { return }
+                guard !Task.isCancelled,self.ready,self.generation == token else { return }
                 await self.refresh()
             }
         }
@@ -135,6 +154,7 @@ import HeyBudsProtocol
             guard !Task.isCancelled,ready,generation == token else { return }
             _ = try? await read(command)
         }
+        guard ready, generation == token else { return }
         let stale=state.batteries.filter { Date().timeIntervalSince($0.value.updatedAt) >= 120 }.map(\.key)
         for slot in stale { state.batteries[slot]=nil }
         if !stale.isEmpty { onChange?() }
@@ -184,6 +204,7 @@ import HeyBudsProtocol
         return availableFeatures.contains(feature)
     }
     @discardableResult private func read(_ command:UInt16) async throws -> DeviceState {
+        let token = generation
         var sample=DeviceState()
         switch family {
         case .vivo:
@@ -197,7 +218,9 @@ import HeyBudsProtocol
             case Command.hosts:sample = try await readRequest(0x0249)
             case Command.switches:
                 if model.function["wearDetection"].enabled { _ = try? await readRequest(0x0203) }
+                guard generation == token else { throw ProtocolError.disconnected }
                 if model.supportsGame { _ = try? await readRequest(0x0251) }
+                guard generation == token else { throw ProtocolError.disconnected }
                 if model.function["hearingProtection"].enabled { _ = try? await readRequest(0x0252) }
             default:throw ProtocolError.unsupported
             }
@@ -209,7 +232,9 @@ import HeyBudsProtocol
             case Command.equalizer,Command.customEQ:sample = try await readRequest(0x2B4A,payload:(UInt8(1)...8).flatMap { [$0,0] })
             case Command.switches:
                 if model.function["wearDetection"].enabled { _ = try? await readRequest(0x2B11,payload:[1,0]) }
+                guard generation == token else { throw ProtocolError.disconnected }
                 if model.supportsGame { _ = try? await readRequest(0x2B6C,payload:[2,0]) }
+                guard generation == token else { throw ProtocolError.disconnected }
                 if model.hasMultiDevice { _ = try? await readRequest(model.dualQuery,payload:[1,0]) }
             case Command.hosts:
                 try await collectHuaweiHosts();sample.hosts=state.hosts;sample.priorityAddress=state.priorityAddress;sample.observedQueries.insert(Command.hosts)
@@ -261,11 +286,18 @@ import HeyBudsProtocol
         let exchange=AsyncExchange<BrandFrame>()
         let bytes=try encode(BrandFrame(command,payload,sequence:sequence))
         let expected=family == .vivo ? command | 0x8000 : command
-        pending=Pending(accepts:accepts ?? { $0.command == expected },exchange:exchange)
+        let next=Pending(accepts:accepts ?? { $0.command == expected },exchange:exchange)
         defer { if pending?.exchange === exchange { pending=nil } }
-        return try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
-            self?.close();self?.onClose?("Bluetooth write did not complete")
-        },send:{ [transport] in try await transport.send(bytes) })
+        let reply = try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
+            guard let self, generation == token else { return }
+            close();onClose?("Bluetooth write did not complete")
+        },send:{ [weak self] in
+            guard let self, generation == token else { throw ProtocolError.disconnected }
+            pending = next
+            try await transport.send(bytes)
+        })
+        guard generation == token else { throw ProtocolError.disconnected }
+        return reply
     }
     private func send(_ command:UInt16,payload:[UInt8]=[],sequence:UInt8=0,kind:UInt8=0xC4) async throws {
         let token=generation
@@ -280,7 +312,7 @@ import HeyBudsProtocol
         for frame in frames {
             if model.isFreePro && !freeProHandshake && frame.command != 0xD8 { continue }
             if model.id == "huawei:FreeBuds5I", frame.command == 0x0A0E,
-               let fields = BrandFrameCodec.tlv(frame.payload), fields[1] != nil, fields[2] == nil {
+               let fields = BrandFrameCodec.tlv(frame.payload), fields[1] != nil, fields[2] == nil, fields[127] == nil {
                 respondToDevice(0x0A0E)
                 continue
             }
@@ -291,8 +323,13 @@ import HeyBudsProtocol
             }
             // Huawei lists are published once, after the entire response and write complete.
             if family == .huawei,frame.command == 0x2B31 { continue }
-            if family == .vivo,frame.command == 0x8239,frame.payload.count >= 3 { spatialScene=frame.payload[2] }
-            _ = BrandState.apply(frame,model:model,to:&state,vivoGATT:vivoGATT)
+            let accepted = BrandState.apply(frame,model:model,to:&state,vivoGATT:vivoGATT)
+            if accepted, model.isW830, frame.command == 0xCC, let level = state.edifierAmbient {
+                lastW830Ambient = level
+            }
+            if accepted, family == .vivo,frame.command == 0x8239 {
+                spatialScene = frame.payload.count >= 3 ? frame.payload[2] : nil
+            }
             if family == .vivo,frame.command == 0x8249 {
                 state.hosts=state.hosts.map { host in var value=host;if value.address == localHostAddress { value.flags |= 1 };return value }
             }
@@ -300,7 +337,11 @@ import HeyBudsProtocol
                 let c=Calendar.current.dateComponents([.year,.month,.day,.hour,.minute,.second],from:Date())
                 let year=c.year ?? 0
                 let payload=[year/100,year%100,c.month ?? 1,c.day ?? 1,c.hour ?? 0,c.minute ?? 0,c.second ?? 0].map { UInt8(clamping:$0) }
-                Task { [weak self] in try? await self?.send(0x0509,payload:payload) }
+                let token = generation
+                Task { [weak self] in
+                    guard let self, generation == token else { return }
+                    try? await send(0x0509,payload:payload)
+                }
             }
             onChange?()
         }
@@ -399,7 +440,7 @@ import HeyBudsProtocol
                 if model.isX10Pro && mode == .anc { bytes[1] = state.honorANCLevel ?? 3 }
                 let token = generation
                 let ack = try await request(0x2B04,payload:[1,2]+bytes)
-                guard let result = BrandFrameCodec.tlv(ack.payload)?[2], result.count == 1 else { throw ProtocolError.invalidPayload }
+                guard let fields = BrandFrameCodec.tlv(ack.payload), fields[127] == nil, let result = fields[2], result.count == 1 else { throw ProtocolError.invalidPayload }
                 guard result[0] == 0 else { throw ProtocolError.rejected(result[0]) }
                 let sample = try await read(Command.noise)
                 guard ready, generation == token else { throw ProtocolError.disconnected }
@@ -409,7 +450,7 @@ import HeyBudsProtocol
             }
             return try await confirmedWrite(command:0x2B04,payload:[1,2]+option.writeBytes,read:Command.noise) { $0.noise == mode || (mode == .anc && $0.noise?.group == .anc) }
         case .edifier:
-            if model.isW830 && mode == .transparency { return try await setEdifierAmbient(state.edifierAmbient ?? 0) }
+            if model.isW830 && mode == .transparency { return try await setEdifierAmbient(lastW830Ambient ?? 0) }
             return try await confirmedWrite(command:0xC1,payload:option.writeBytes,read:Command.noise) {
                 self.model.isW830 && mode == .anc ? $0.edifierSlot == 1 : $0.noise == mode
             }
@@ -435,7 +476,7 @@ import HeyBudsProtocol
     }
     func setSpatial(_ value:UInt8) async throws -> WriteOutcome {
         if model.isW830, canWrite(Command.setSpatial,reading:Command.spatial), value <= 2, let extra = state.edifierSceneExtra {
-            return try await confirmedWrite(command:9,payload:[value,extra],read:Command.spatial) { $0.spatial == value }
+            return try await confirmedWrite(command:9,payload:[value,extra],read:Command.spatial) { $0.spatial == value && $0.edifierSceneExtra == extra }
         }
         guard canWrite(Command.setSpatial,reading:Command.spatial),model.spatialModes.contains(value),family == .vivo else { throw ProtocolError.unsupported }
         return try await confirmedWrite(command:0x0139,payload:[value]+(spatialScene.map { [$0] } ?? []),read:Command.spatial) { $0.spatial == value }
@@ -525,7 +566,7 @@ import HeyBudsProtocol
         codec=BrandFrameCodec(family:family,gaiaVersion:UInt8(model.raw["gaiaVersion"].int ?? 4),mbb:model.isWingcloud);onChange?()
     }
     func close() {
-        freeProHandshake=false;bes=W830Codec()
+        connected=false;freeProHandshake=false;bes=W830Codec();spatialScene=nil;lastW830Ambient=nil
         generation=UUID();ready=false;poll?.cancel();poll=nil
         pending?.exchange.cancel();pending=nil
         codec=BrandFrameCodec(family:family,gaiaVersion:UInt8(model.raw["gaiaVersion"].int ?? 4),mbb:model.isWingcloud);codec.requireGAIA4=learning;transport.onEvent=nil;transport.close();state=DeviceState();onChange?()

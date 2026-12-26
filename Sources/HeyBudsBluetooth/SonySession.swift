@@ -95,7 +95,8 @@ private struct SonyInbound {
                 // Require an exact identity and a real dual battery reply. Some
                 // entry-level models never answer optional capability queries.
                 let reply=try await read([0x22,1],reply:0x23)
-                guard reply.payload.count == 6,!state.batteries.isEmpty else { throw ProtocolError.invalidPayload }
+                var sample=DeviceState()
+                guard SonyProtocol.applyBattery(reply.payload,generation:version,to:&sample),!sample.batteries.isEmpty else { throw ProtocolError.invalidPayload }
             } else if identifiedProfile != .whXB910n {
                 let firmware=try await read([4,2],reply:5)
                 guard let version=SonyProtocol.deviceText(firmware.payload,type:2) else { throw ProtocolError.invalidPayload }
@@ -190,21 +191,17 @@ private struct SonyInbound {
             && profile?.allowsNoiseWrite(firmware:state.firmware) == true && canQuery(Command.noise) && noiseAvailable && state.sonyNoise?.settled == true
     }
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
-        guard let current=state.sonyNoise,profile != nil else { throw ProtocolError.unsupported }
-        // V1 NC reports an ambient value of zero. Enter ambient at the documented
-        // maximum when there is no retained usable level; ULT never gets a level.
-        let level=supportsAmbientLevel ? current.ambientLevel.flatMap { (1...20).contains($0) ? $0 : nil } ?? 20 : nil
-        return try await writeNoise(mode:mode,level:level,voice:current.focusOnVoice)
+        try await writeNoise(mode:mode)
     }
     func setAmbient(level:Int,focusOnVoice:Bool) async throws -> WriteOutcome {
         guard supportsAmbientLevel,state.noise == .transparency else { throw ProtocolError.unsupported }
         return try await writeNoise(mode:.transparency,level:level,voice:focusOnVoice)
     }
     func setFocusOnVoice(_ enabled:Bool) async throws -> WriteOutcome {
-        guard supportsFocusOnVoice,state.noise == .transparency,let current=state.sonyNoise else { throw ProtocolError.unsupported }
-        return try await writeNoise(mode:.transparency,level:current.ambientLevel,voice:enabled)
+        guard supportsFocusOnVoice,state.noise == .transparency else { throw ProtocolError.unsupported }
+        return try await writeNoise(mode:.transparency,voice:enabled)
     }
-    private func writeNoise(mode:NoiseMode,level:Int?,voice:Bool) async throws -> WriteOutcome {
+    private func writeNoise(mode:NoiseMode,level requestedLevel:Int?=nil,voice requestedVoice:Bool?=nil) async throws -> WriteOutcome {
         let token=generation
         try await settings.acquire();defer { settings.release() }
         try Task.checkCancellation()
@@ -212,6 +209,14 @@ private struct SonyInbound {
         guard canWrite(Command.setNoise),let profile else { throw ProtocolError.unsupported }
         let before=try await readNoise()
         guard let current=SonyProtocol.noise(before.payload,profile:profile),current.settled else { throw ProtocolError.invalidPayload }
+        // Use the fresh settings after acquiring the gate. A mode-only change
+        // must not revert another controller’s recent level or voice setting.
+        guard canWrite(Command.setNoise),generation == token,
+              requestedVoice == nil || current.mode == .transparency else { throw ProtocolError.unsupported }
+        let retained=current.ambientLevel.flatMap { (1...20).contains($0) ? $0 : nil }
+        // V1 reports zero outside ambient mode. ULT and C510/21 have no level.
+        let level=requestedLevel ?? (supportsAmbientLevel ? retained ?? 20 : nil)
+        let voice=requestedVoice ?? current.focusOnVoice
         let payload=try SonyProtocol.noiseWrite(mode:mode,level:level,voice:voice,profile:profile,current:current)
         _ = try await request(payload,reply:nil)
         guard ready,generation == token else { throw ProtocolError.disconnected }

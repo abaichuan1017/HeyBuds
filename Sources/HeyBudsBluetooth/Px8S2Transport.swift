@@ -45,7 +45,11 @@ struct Px8S2Discovery {
             try await pending.wait(timeout:14, abort:{ [weak self] error in self?.fail(error) }) {
                 manager = CBCentralManager(delegate:self, queue:.main)
             }
-        } catch { close(); throw error }
+        } catch {
+            // A previous open may resume after another attempt started.
+            if opening === pending { close() }
+            throw error
+        }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {

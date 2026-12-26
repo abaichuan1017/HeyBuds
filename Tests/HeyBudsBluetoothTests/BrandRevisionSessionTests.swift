@@ -63,7 +63,7 @@ import HeyBudsProtocol
     radio.reply = { _ in BrandFrame(0xD8,[0]) }
     await #expect(throws:ProtocolError.invalidPayload) { try await s.open() }
     #expect(radio.sent.map(\.command) == [0xD8])
-    s.close()
+    #expect(radio.onEvent == nil)
     var noise: UInt8 = 2
     radio.reply = { frame in
         switch frame.command {
@@ -87,11 +87,13 @@ import HeyBudsProtocol
     let s = DeviceSession(transport:radio,name:"W830NB",catalog:try ModelCatalog())
     defer { s.close() }
     var scene: UInt8 = 0
+    var noise: [UInt8] = [27,5,8]
     radio.reply = { frame in
         switch frame.command {
         case 8: return BrandFrame(8,[scene,42])
         case 9: scene = frame.payload[0]; return nil
-        case 0xCC: return BrandFrame(0xCC,[27,5,8])
+        case 0xCC: return BrandFrame(0xCC,noise)
+        case 0xC1: noise = frame.payload; return nil
         case 0xD5: return BrandFrame(0xD5,[2])
         default: return BrandFrame(0xD0,[44])
         }
@@ -101,6 +103,10 @@ import HeyBudsProtocol
     #expect(s.state.edifierAmbient == 2 && s.state.eq == 2)
     #expect(try await s.setSpatial(1) == .confirmed)
     #expect(radio.sent.suffix(2).map(\.payload) == [[1,42],[]])
+    try radio.emit(BrandFrame(0xCC,[27,1]))
+    #expect(s.state.edifierAmbient == nil)
+    #expect(try await s.setNoise(.transparency) == .confirmed)
+    #expect(radio.sent.suffix(2).map(\.payload) == [[27,5,8],[]])
 }
 
 @Test @MainActor func huaweiBatteryAndDeviceInitiatedCapabilityExchange() async throws {
@@ -138,6 +144,12 @@ import HeyBudsProtocol
     await s.refresh()
     await #expect(throws:ProtocolError.rejected(3)) { try await s.setNoise(.anc) }
     #expect(s.ready && radio.sent.last?.payload == [1,2,1,2])
+    let previous = radio.reply
+    radio.reply = { frame in
+        frame.command == 0x2B04 ? BrandFrame(0x2B04,[2,1,0,127,1,1]) : previous(frame)
+    }
+    await #expect(throws:ProtocolError.invalidPayload) { try await s.setNoise(.anc) }
+    #expect(s.ready && radio.sent.last?.command == 0x2B04)
     #expect(!s.canQuery(Command.hosts))
     #expect(try await s.setFeature(FeatureDefinition("dual",17),enabled:true) == .confirmed)
     #expect(radio.sent.suffix(2).map(\.command) == [0x2B2F,0x2B2E])
@@ -178,4 +190,33 @@ import HeyBudsProtocol
     #expect(s.state.noise == .transparency && s.state.switches[17] == nil)
     #expect(radio.sent.map(\.command) == [0x0300,0x0207,0x0207,0x0230,0x0249])
     #expect(!s.canWrite(Command.find))
+}
+
+@Test @MainActor func exactBrandMismatchNeverSendsAProbe() async throws {
+    let catalog = try ModelCatalog()
+    for (family,name) in [(EarbudFamily.edifier,"FreeBuds 7"),(.vivo,"W830NB"),(.huawei,"花再 Free Pro"),(.vivo,"vivo TWS 5")] {
+        let radio = RevisionRadio(family)
+        if name == "vivo TWS 5" { radio.serviceUUID = EarbudFamily.edifier.serviceUUID }
+        let session = BrandSession(transport:radio,name:name,catalog:catalog,family:family,overrideID:nil)
+        defer { session.close() }
+        await #expect(throws:ProtocolError.unsupported) { try await session.open() }
+        #expect(radio.sent.isEmpty)
+    }
+}
+
+@Test @MainActor func vivoGattOldCallbackCannotSeedReopenedSession() async throws {
+    let radio = RevisionRadio(.vivo)
+    radio.serviceUUID = BLEControlProfile.vivoTWS5.service
+    let session = DeviceSession(transport:radio,name:"vivo TWS 5",catalog:try ModelCatalog())
+    defer { session.close() }
+    radio.reply = { frame in
+        frame.command == 0x0300 ? BrandFrame(0x8300,[0]) : BrandFrame(0x8207,[0,53,52,255,0])
+    }
+    try await session.open()
+    let old = radio.onEvent
+    session.close()
+    try await session.open()
+    old?(.data(BrandFrameCodec.vivoPacket(BrandFrame(0x8207,[0,99,99,99,0]))))
+    old?(.closed("stale"))
+    #expect(session.ready && session.state.batteries[.left]?.percent == 53)
 }

@@ -294,6 +294,7 @@ import HeyBudsProtocol
         }
         _ = try await request(31,3,.start,[index,0])
         for attempt in 0..<4 {
+            try check(token)
             // Only a fresh GET after RESULT may confirm. Never cached mode/ACK.
             let fresh=try await readCurrentMode(); try check(token)
             if fresh == index { onChange?(); return .confirmed }

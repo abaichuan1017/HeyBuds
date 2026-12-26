@@ -324,3 +324,28 @@ import HeyBudsProtocol
         }
     }
 }
+
+@Test @MainActor func sonyCompactRequiresSolicitedBatteryAndRetainsFreshAmbient() async throws {
+    let radio=SonyExpansionRadio(.wfC510)
+    var valid=false
+    radio.responseOverride={ [unowned radio] frame in
+        if frame.payload == [0x22,1] {
+            if valid { return [0x23,1,71,0,64,0] }
+            radio.emit([0x25,10,70,0,20])
+            return [0x23,1,255,0,255,0]
+        }
+        return radio.defaultReply(frame)
+    }
+    let session=SonySession(transport:radio,name:radio.name,catalog:try ModelCatalog(),timeout:0.1)
+    defer { session.close() }
+    await #expect(throws:ProtocolError.invalidPayload) { try await session.open() }
+    #expect(!session.ready)
+    valid=true
+    radio.noise=[0x67,0x22,1,0,0,12]
+    try await session.open()
+    await session.refresh()
+    #expect(session.state.sonyNoise?.ambientLevel == 12)
+    radio.noise=[0x67,0x22,1,0,1,7]
+    #expect(try await session.setNoise(.transparency) == .confirmed)
+    #expect(radio.commands.last(where:{ $0.payload.first == 0x68 })?.payload == [0x68,0x22,1,1,1,7])
+}

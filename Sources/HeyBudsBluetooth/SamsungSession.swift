@@ -144,6 +144,23 @@ import HeyBudsProtocol
         let token=generation
         try await controls.acquire();defer { controls.release() }
         guard ready,generation == token else { throw ProtocolError.disconnected }
+        // An intervening extended status can revoke individual controls while
+        // the write waits behind another operation. Never use stale capability
+        // evidence, or restore out-of-date touch preferences.
+        switch command {
+        case 0x78,0x80,0x98:
+            guard canWrite(Command.setNoise) else { throw ProtocolError.unsupported }
+        case 0x86:
+            guard canWrite(Command.setEQ) else { throw ProtocolError.unsupported }
+        case 0x83:
+            guard state.samsungControls?.ancLevel != nil else { throw ProtocolError.unsupported }
+        case 0x84:
+            guard state.samsungControls?.ambientLevel != nil else { throw ProtocolError.unsupported }
+        case 0x90:
+            guard let profile,let current=state.samsungControls,
+                  try profile.touchLockPayload(payload.first == 0,current:current) == payload else { throw ProtocolError.unsupported }
+        default:throw ProtocolError.unsupported
+        }
         var baseline: UInt64 = 0
         var noiseBaseline: UInt64 = 0
         var pendingBeforeWrite = false

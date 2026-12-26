@@ -85,6 +85,13 @@ public enum SoundcoreProfile:String,CaseIterable,Sendable {
         // OpenSCQ30 #410 and #384. Verify the product prefix in place,
         // without decoding or retaining the serial number. Only the measured
         // button block length is supported on Liberty 4 (later fields move).
+        // Older layouts accept longer status frames. Reject a conflicting
+        // product prefix even when a renamed device passes their size checks.
+        if !oldEQ {
+            let identified:Self = singleBattery ? .space2 : .liberty4
+            let offset=singleBattery ? 7 : 16
+            if p[offset..<offset+4].elementsEqual(identified.rawValue.dropFirst().utf8),self != identified { return nil }
+        }
         if self == .space2 || self == .liberty4 {
             let serialStart=singleBattery ? 7 : 16
             guard p[serialStart..<serialStart+4].elementsEqual(rawValue.dropFirst().utf8),
@@ -128,6 +135,10 @@ public enum SoundcoreProfile:String,CaseIterable,Sendable {
         guard let byte:UInt8=[NoiseMode.anc:0,.transparency:1,.off:2][mode],snapshot.noise.count == noiseRange.count else { throw ProtocolError.unsupported }
         guard snapshot.state.productID == modelID else { throw ProtocolError.unsupported }
         var b=snapshot.noise;b[0]=byte
+        if self == .space2 {
+            // The high nibble carries a retained ANC setting (1...5).
+            guard (1...5).contains(b[1] >> 4) else { throw ProtocolError.unsupported }
+        }
         if self == .liberty4 {
             guard (1...6).contains(b[1] >> 4),b[2] <= 2 else { throw ProtocolError.unsupported }
             b[4] &= 1 // keep wind suppression, omit the read-only detection bit

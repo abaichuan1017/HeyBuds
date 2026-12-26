@@ -70,3 +70,32 @@ import Testing
     #expect(BrandFrameCodec.vivoNotification(Data([0,10,130,7,0])).isEmpty)
     #expect(BrandFrameCodec.vivoNotification(Data([0,27,129,48,0])).isEmpty)
 }
+
+@Test func revisedModelsRejectLookalikesAndPartialReports() throws {
+    let catalog = try ModelCatalog()
+    for label in ["FreeBuds 50", "FreeBuds 4E Lite", "HUAWEI FreeBuds 7i Max", "FreeBuds Pro 9",
+                  "EDIFIER W820NB Max", "EDIFIER unknown", "vivo TWS 5 Max", "HONOR vivo TWS 5"] {
+        #expect(catalog.model(productID:nil,name:label) == nil)
+    }
+    for label in ["FreeBuds 4E", "FreeBuds 5", "FreeBuds 3", "FreeBuds 7i"] {
+        #expect(catalog.model(productID:nil,name:label+" (test)")?.id == catalog.model(productID:nil,name:label)?.id)
+    }
+    let vivo = try #require(catalog.model(id:"vivo:194"))
+    var state = DeviceState()
+    #expect(BrandState.apply(BrandFrame(0x8207,[0,48,32,255,0]),model:vivo,to:&state,vivoGATT:true))
+    for bad: [UInt8] in [[0,255,255,255,0],[0,99,101,30,0],[0,80,70,0]] {
+        #expect(!BrandState.apply(BrandFrame(0x8207,bad),model:vivo,to:&state,vivoGATT:true))
+    }
+    #expect(state.batteries[.left]?.percent == 48 && state.batteries[.right]?.percent == 32)
+    let huawei = try #require(catalog.model(productID:nil,name:"FreeBuds 7i"))
+    #expect(!BrandState.apply(BrandFrame(0x2B03,[8,1,1,9,2,1,0]),model:huawei,to:&state))
+    #expect(state.placement.isEmpty)
+    for bad: [UInt8] in [[2,2,0,1],[2,1,0,127,1,1],[2,1,0,3,1,1]] {
+        #expect(BrandState.huaweiHost(bad) == nil)
+    }
+    let w830 = try #require(catalog.model(productID:nil,name:"W830NB"))
+    #expect(BrandState.apply(BrandFrame(0xCC,[27,5,9]),model:w830,to:&state))
+    #expect(state.edifierAmbient == 3)
+    #expect(BrandState.apply(BrandFrame(0xCC,[27,1]),model:w830,to:&state))
+    #expect(state.edifierAmbient == nil)
+}

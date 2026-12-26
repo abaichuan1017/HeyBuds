@@ -61,11 +61,12 @@ import HeyBudsProtocol
     }
     private func rpc(_ method:String,payload:[UInt8]=[],route selected:UInt32?=nil,timeout:Double?=nil,probe:Bool=false) async throws -> GoogleRPCFrame {
         guard let route=selected ?? route else { throw ProtocolError.disconnected }
-        let hash=GoogleMaestro.hash(method),id=nextCall()
+        let token=generation,hash=GoogleMaestro.hash(method),id=nextCall()
         let request=GoogleRPCFrame(channel:route,method:hash,call:id,payload:payload)
         let response=try await channel.request(GoogleFrameCodec.encode(request),timeout:timeout,retireOnTimeout:!probe,matching:{
             $0.channel == route && $0.service == GoogleMaestro.serviceID && $0.method == hash && $0.call == id && ($0.type == 1 || $0.type == 5)
         })
+        guard generation == token else { throw ProtocolError.disconnected }
         guard response.type == 1,response.status == 0 else { throw ProtocolError.unsupported }
         return response
     }
@@ -93,6 +94,7 @@ import HeyBudsProtocol
             guard generation == token else { throw ProtocolError.disconnected }
             guard let value=GoogleMaestro.multipoint(reply.payload) else { throw ProtocolError.invalidPayload }
             state.switches[0x11]=value;state.observedQueries.insert(Command.switches);onChange?()
+            guard generation == token else { throw ProtocolError.disconnected }
             return value
         } catch {
             if generation == token {

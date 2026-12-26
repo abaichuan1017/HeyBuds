@@ -637,3 +637,58 @@ import IOBluetooth
     #expect(SamsungProfile.budsLive.noiseFrame(.transparency) == nil)
     #expect(SamsungProfile.budsLive.noiseFrame(.adaptive) == nil)
 }
+
+@Test func pixelSettingRejectsMixedValuesAndUnknownBands() throws {
+    let noise=ProtoFields.encode(13,.uint(2))
+    let eq=ProtoFields.encode(16,.bytes([]))
+    #expect(GoogleMaestro.noise(ProtoFields.encode(4,.bytes(noise))) == .anc)
+    #expect(GoogleMaestro.equalizer(ProtoFields.encode(4,.bytes(eq))) == [0,0,0,0,0])
+    for mixed in [noise+eq,eq+noise] {
+        let packet=ProtoFields.encode(4,.bytes(mixed))
+        #expect(GoogleMaestro.noise(packet) == nil)
+        #expect(GoogleMaestro.equalizer(packet) == nil)
+    }
+    let foreign=ProtoFields.encode(16,.bytes(ProtoFields.encode(6,.fixed32(0))))
+    #expect(GoogleMaestro.equalizer(ProtoFields.encode(4,.bytes(foreign))) == nil)
+}
+
+@Test @MainActor func samsungQueuedAmbientWriteRequiresCurrentControlEvidence() async throws {
+    let fixture=SamsungExpansionFixture(.buds4Pro)
+    let session=SamsungSession(transport:fixture.radio,name:fixture.profile.rawValue,catalog:try ModelCatalog(),timeout:1)
+    try await session.open()
+    defer { session.close() }
+    #expect(session.state.samsungControls?.ambientLevel == 0)
+    fixture.override={ $0.command == 0x61 ? [] : nil }
+    fixture.commands.removeAll()
+    let pending=Task { await session.refresh() }
+    try await expansionWait { fixture.commands.contains { $0.command == 0x61 } }
+    let write=Task { try await session.setAmbientLevel(4) }
+    await Task.yield()
+    var changed=fixture.payload
+    changed[23]=255
+    fixture.radio.onEvent?(.data(try SamsungFrameCodec.encode(SamsungFrame(0x61,changed))))
+    await pending.value
+    await #expect(throws:ProtocolError.unsupported) { try await write.value }
+    #expect(!fixture.commands.contains { $0.command == 0x84 })
+    #expect(session.state.samsungControls?.ambientLevel == nil && session.state.batteries[.left]?.percent == 70)
+}
+
+@Test @MainActor func pixelRetiredMultipointSampleCannotConfirmOrWrite() async throws {
+    let fixture=GoogleExpansionFixture()
+    fixture.override={ [unowned fixture] request in
+        if request.method == GoogleMaestro.hash("ReadSetting"),request.payload == [0x20,11] {
+            return [fixture.response(request,payload:[0x22,2,0x58,0])]
+        }
+        return nil
+    }
+    let session=GoogleSession(transport:fixture.radio,name:"Pixel Buds Pro 2",catalog:try ModelCatalog())
+    try await session.open()
+    defer { session.close() }
+    let control=try #require(session.availableFeatures.first)
+    session.onChange={ [weak session] in
+        session?.onChange=nil
+        session?.close()
+    }
+    await #expect(throws:ProtocolError.disconnected) { try await session.setFeature(control,enabled:false) }
+    #expect(fixture.commands.allSatisfy { $0.method != GoogleMaestro.hash("WriteSetting") })
+}

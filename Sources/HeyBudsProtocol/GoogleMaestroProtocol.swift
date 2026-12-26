@@ -159,7 +159,7 @@ public enum GoogleMaestro {
         ProtoFields.encode(4,.bytes(ProtoFields.encode(11,.uint(enabled ? 1 : 0))))
     }
     public static func noise(_ bytes:[UInt8]) -> NoiseMode? {
-        guard let setting=(try? ProtoFields(bytes))?.message(4),let raw=setting.uint(13) else { return nil }
+        guard let setting=(try? ProtoFields(bytes))?.message(4),setting.values.count == 1,let raw=setting.uint(13) else { return nil }
         return [UInt64(1):.off,2:.anc,3:.transparency,4:.adaptive][raw]
     }
     public static func noiseWrite(_ mode:NoiseMode) throws -> [UInt8] {
@@ -169,7 +169,8 @@ public enum GoogleMaestro {
     }
     public static let presets:[[Float]]=[[0,0,0,0,0],[4,3,1,0,0],[-1,0,2,3,1],[0,0,1,3,4],[-4,-2,0,0,0]]
     public static func equalizer(_ bytes:[UInt8]) -> [Float]? {
-        guard let p=(try? ProtoFields(bytes))?.message(4)?.message(16) else { return nil }
+        guard let setting=(try? ProtoFields(bytes))?.message(4),setting.values.count == 1,
+              let p=setting.message(16),p.values.keys.allSatisfy({ (1...5).contains($0) }) else { return nil }
         var result:[Float]=[]
         for field in 1...5 {
             guard !p.present(field) || p.fixed(field) != nil else { return nil }

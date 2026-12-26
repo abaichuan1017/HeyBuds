@@ -104,7 +104,7 @@ extension BrandState {
                       p.count == 2 || (p.count == 3 && p[1] == 5 && (3...9).contains(p[2])) else { return nil }
                 state.edifierSlot = p[1]
                 state.noise = [1:.anc,2:.anc,3:.anc,4:.anc,5:.transparency,6:.off][p[1]]
-                if p.count == 3 { state.edifierAmbient = Int(p[2])-6 }
+                state.edifierAmbient = p.count == 3 ? Int(p[2])-6 : nil
             } else {
                 guard let mode = model.noiseOptions.first(where:{ $0.writeBytes == [first] })?.mode,
                       !model.isFreePro || p == [first,6] else { return nil }

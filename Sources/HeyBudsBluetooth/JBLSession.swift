@@ -111,7 +111,7 @@ import HeyBudsProtocol
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
         try await spacing();try await channel.send(JBLFrameCodec.encode(frame,profile:profile))
         for attempt in 0..<4 {
-            try await readNoise();try check(token);if state.noise == mode { return .confirmed }
+            try check(token);try await readNoise();try check(token);if state.noise == mode { return .confirmed }
             if attempt < 3 { try await Task.sleep(for:.milliseconds(200)) }
         }
         throw ProtocolError.readbackMismatch

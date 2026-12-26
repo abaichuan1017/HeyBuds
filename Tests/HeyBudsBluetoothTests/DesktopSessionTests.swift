@@ -419,6 +419,21 @@ import Testing
             body.replaceSubrange(16..<20,with:"3953".utf8)
         }
         body.replaceSubrange(noise..<noise+6,with:space ? [0,95,255,0,0,1] : [0,48,0,0,1,1])
+        let conflicts:[SoundcoreProfile]=space ? [.spaceOnePro] : [.liberty4NC,.liberty5]
+        for other in conflicts {
+            #expect(other.snapshot(body) == nil)
+            let renamed=DesktopRadio()
+            renamed.answer={ _ in [try SoundcoreFrameCodec.encode(SoundcoreFrame(0x0101,body),inbound:true)] }
+            let wrong=SoundcoreSession(transport:renamed,name:other.displayName,catalog:try ModelCatalog(),timeout:0.1)
+            await #expect(throws:ProtocolError.invalidPayload) { try await wrong.open() }
+            #expect(!wrong.canWrite(Command.setNoise) && renamed.sent.count == 1)
+        }
+        if space {
+            var invalid=body
+            invalid[noise+1]=0xF0
+            let sample=try #require(profile.snapshot(invalid))
+            #expect(throws:ProtocolError.unsupported) { try profile.noiseWrite(.anc,snapshot:sample) }
+        }
         var mismatch=body;mismatch[space ? 7 : 16]=0
         #expect(profile.snapshot(mismatch) == nil)
         if !space { mismatch=body;mismatch[103]=19;#expect(profile.snapshot(mismatch) == nil) }
@@ -442,4 +457,28 @@ import Testing
         #expect(try await s.setFeature(FeatureDefinition("dual",0x11),enabled:true) == .confirmed)
         #expect(s.state.switches[0x11] == true)
     }
+}
+
+@Test @MainActor func desktopJBLRetiredWriteCannotPollReopenedSession() async throws {
+    let r=DesktopRadio()
+    var reports=0
+    r.answer={ data in
+        if data[1] == 0x25 { return [Data([0xAA,0x25,5,1,0,0,42,51])] }
+        if data[1] == 0x91,data[3] == 0x11 {
+            reports += 1
+            return [Data([0xAA,0x91,7,0x12,1,0,2,0,3,0])]
+        }
+        return []
+    }
+    let session=JBLSession(transport:r,name:JBLProfile.tune230.rawValue,catalog:try ModelCatalog(),timeout:1,minimumInterval:.zero)
+    try await session.open()
+    defer { session.close() }
+    let old=Task { try await session.setNoise(.anc) }
+    let deadline=ContinuousClock.now.advanced(by:.seconds(1))
+    while reports < 2,ContinuousClock.now < deadline { try await Task.sleep(for:.milliseconds(1)) }
+    try #require(reports == 2)
+    session.close()
+    try await session.open()
+    await #expect(throws:ProtocolError.disconnected) { try await old.value }
+    #expect(session.ready && reports == 3 && session.state.noise == .off)
 }

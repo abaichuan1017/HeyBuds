@@ -238,15 +238,22 @@ public struct ModelCatalog: Sendable {
         if let sennheiser=SennheiserProfile.named(name) { return byID[sennheiser.modelID] }
         if let jbl=JBLProfile.named(name) { return byID[jbl.modelID] }
         let tokens=Set(name.lowercased().split(whereSeparator:{ !$0.isLetter && !$0.isNumber }).map(String.init))
+        // Permit a user suffix in parentheses, never an extra model digit or variant.
+        let baseName = name.last == ")" ? EarbudFamily.normalize(String(name.prefix { $0 != "(" })) : normalized
         return fallbackNames.first { match in
             switch match.model.family {
             case .vivo:
+                if match.name.hasPrefix("vivotws5") {
+                    return ([match.name]+match.aliases).contains(baseName)
+                }
                 return !tokens.isDisjoint(with:match.tokens) || normalized.contains(match.name)
-            case .huawei: return !match.model.id.hasPrefix("honor:") && ([match.name]+match.aliases).contains(where:normalized.hasPrefix)
+            case .huawei: return !match.model.id.hasPrefix("honor:") && ([match.name]+match.aliases).contains(baseName)
             case .edifier:
                 if normalized.contains("w200bt") { return match.name == "w200bt" && ["edifierw200bt","漫步者w200bt"].contains(normalized) }
-                if normalized.contains("freepro") || normalized.contains("w830nb") { return false }
-                return normalized.contains(match.name)
+                guard match.name == "w820nb" else { return false }
+                return ["","edifier","漫步者"].contains { prefix in
+                    baseName == prefix+"w820nb" || baseName == prefix+"w820nbplus"
+                }
             default:return false
             }
         }?.model
