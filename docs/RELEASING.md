@@ -1,6 +1,6 @@
 # Releasing
 
-Use Apple Silicon, Swift 6.4 and the macOS 27 SDK:
+Use Apple Silicon, Swift 6.4 and the macOS 27 SDK.
 
 The 0.6.8 classic source targets macOS 13 and uses the native Aqua interface. The 1.x source targets macOS 26 and uses Liquid Glass. Check out the matching release tag to build a particular edition.
 
@@ -13,7 +13,7 @@ bash scripts/build.sh
 python3 scripts/audit-app.py
 ```
 
-Keep `AppIdentity.version`, `CFBundleShortVersionString` in `scripts/build.sh` and the changelog aligned. Increase `CFBundleVersion` for every release. Forks must use their own update feed and signing key.
+Keep `AppIdentity.version`, the versioned Helper URL, `CFBundleShortVersionString` in `scripts/build.sh` and the changelog aligned. Increase `CFBundleVersion` for every release. Forks must use their own update feed and signing key.
 
 ## Application icon
 
@@ -44,8 +44,12 @@ For a revised build with the same display version, use an independent tag such a
 
 For a GitHub prerelease, use a distinct version such as `0.6.1-beta.1` and increase `CFBundleVersion`. Keep `docs/appcast.xml` on the stable release: do not run `prepare-update.py` for a prerelease. Publish the matching tag and DMG with `gh release create --prerelease --latest=false`. Prerelease installations continue to use the stable update feed and receive a future stable release when its build number is higher.
 
-Upload the DMG directly, without wrapping it in a ZIP. Upload only `dist/HeyBuds-arm64.dmg`. Use GitHub’s automatically generated “Source code (zip)” for the matching tag; do not upload a duplicate source ZIP. GitHub also provides a source tarball automatically. Source packages, manifests and checksums generated under `releases/` remain local verification outputs.
+For 1.4, attach exactly two separate disk images to the same stable release, `dist/HeyBuds-arm64.dmg` and `dist/HeyBudsHelper-arm64.dmg`. Use the complete pair from the same Xcode build. The Helper has its own bundle ID and no Sparkle framework. Sign only the main DMG for the in-app feed. Retain the classic entry unchanged. The classic release and older versions have one DMG.
 
-Release notes describe changes users can see. Keep test counts, build/signing/package-audit results, local paths and process details in private maintenance records. The workflow uploads the app and source archive but does not publish a release or access the signing key.
+Check the public downloads against both build artifacts before publishing the updated feed and README links. The workflow inputs `release_tag` and `check_update_from` select the published images and the prior version for installation and update checks. The Helper link in Settings must match the published asset.
+
+Use GitHub’s automatically generated “Source code (zip)” for the matching tag; do not upload a duplicate source ZIP. GitHub also provides a source tarball automatically. Source packages, manifests and checksums generated under `releases/` remain local verification outputs.
+
+Release notes describe changes users can see. Keep test counts, build/signing/package-audit results, local paths and process details in private maintenance records. The workflow archives the images and source package but does not publish a release or access the signing key.
 
 The source package includes pinned dependency metadata and required licenses. `AGENTS.md`, other local instructions, backups, captures, signing material and temporary previews are excluded. `audit-app.py` checks the bundled files, the pinned Sparkle framework, relative symlinks, catalog equivalence and disk-image contents.

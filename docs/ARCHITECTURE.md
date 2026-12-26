@@ -8,19 +8,23 @@ OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由
 
 ## 未收录设备的本机控制
 
+主程序与独立的 HeyBuds Helper 共用 `HeyBudsKit` 的设备状态、控件、配置和连接规则。主程序始终负责菜单栏、设置和应用内更新。Helper 只在用户选择设备、测试连接后接管控制通道。应用存活与控制权使用分开的文件锁。停止、退出或中断后由主程序重新核对设备与已保存的配置，无需切断音频。
+
+显式选择绑定原蓝牙设备。身份缺失、同名冲突或控制权不明时停止适配。连接和状态首次验证成功后可以单独保存。开始切换前写下设备摘要与待恢复的项目，正常恢复后清除。意外退出时保留提醒，下次只提示用户核对，应用不会凭提醒发送指令。
+
 `LocalSession` 复用主面板的 `DeviceSession` 生命周期。首次由用户启动，先核对当前配对记录和音频连接。经典蓝牙只匹配专用 SDP 服务。BLE 从[系统已连接的外设](https://developer.apple.com/documentation/corebluetooth/cbcentralmanager/retrieveconnectedperipherals%28withservices%3A%29)中按服务筛选，需要名称唯一、外设标识摘要匹配，再检查服务与特征。出现身份冲突时停止，不扫描附近的同名设备。
 
 - 各协议独立解码。OPOv1 需要产品 ID 和能力位图，写入前同时检查读写能力。GAIA 限定版本 4。JBL 只使用 Protocol 3 的听音模式帧。Maestro 需要正常的设备握手。
 - 标准 GATT 依据 [Bluetooth SIG 分配表](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Assigned_Numbers/out/en/index-en.html)识别电量与音量服务。输出静音遵循 [Volume Control Service](https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/77401-VCS-html5/out/en/index-en.html)，要求回读目标状态且变更计数器正好加一。电量特征只读，多个未标明部位的电量服务不会被当作左右耳。
 - [Fast Pair 消息流](https://developers.google.com/nearby/fast-pair/specifications/extensions/messagestream)只解析[设备信息](https://developers.google.com/nearby/fast-pair/specifications/extensions/deviceinformation)和[听音模式](https://developers.google.com/nearby/fast-pair/specifications/extensions/hearablecontrols)。模式写入需要[消息认证](https://developers.google.com/nearby/fast-pair/specifications/extensions/mac)，应用不收集密钥，也不发送该写入。
-- 单次测试按顺序读取当前值、写入用户确认的目标、重新读取。切换与恢复都通过后，才把这一对取值加入草稿。用户保存后，主面板只显示实际可用且通过验证的选项。本机配置保留设备和协议身份摘要、服务类型及验证过的取值，不保存报文、昵称或实时读数，不修改公共型号库。
+- 单次测试按顺序读取当前值、写入用户确认的目标、重新读取。切换与恢复都通过后，才逐项原子保存这一对取值。主面板只显示实际可用且通过验证的选项。本机配置保留设备和协议身份摘要、服务类型及验证过的取值，不保存报文、昵称或实时读数，不修改公共型号库。
 
 ## 生命周期与写入
 
 - 设备会话将所有请求放入异步串行队列，发送完成和响应到达后才释放队列。响应按命令和序列匹配，避免超时旧响应确认新请求。写完成回调有独立超时与取消处理；未结束的写入会关闭通道后交还控制权。
 - RFCOMM 的 NSData 由传输持有直到异步写完成回调；按 MTU 分块。BLE 遵循特征写属性、最大长度及无响应写背压。
 - 重连创建新会话，旧会话回调失效。断连清空实时状态，待处理请求收到取消结果。
-- 界面展开时加快补偿轮询，关闭时降低频率。已收到的通知延后相应轮询；缺失超过两分钟的电量不再显示为当前值。
+- 配对设备列表依赖启动、打开界面、唤醒、蓝牙及音频事件更新。对已连接的设备，界面展开时加快状态复查，关闭时降低频率。OPO 和 Sony 会话睡到下次读数或电量到期，收到相关事件时提前唤醒。已收到的通知延后相应轮询；缺失超过两分钟的电量不再显示为当前值。
 - 用户主动断开后不自动连接；睡眠停止控制会话，唤醒保留用户之前的断开意图。
 - 模式和开关的界面值来自设备。可读设置写后再读，只用本次响应中实际解析到的字段确认；缺失或损坏的字段不能用缓存补齐。T500 使用写入后收到的新通知确认；查找耳机这类无读接口只返回“请求已发送”。
 - 应用操作、刷新、重连和 EQ 编辑绑定会话身份；旧会话任务不能更新新会话的界面状态。低电量提醒按设备和电池位置分别去重，充电或恢复电量后重新允许提醒。
@@ -35,9 +39,12 @@ OPPO 同时保留 RFCOMM 与 BLE GATT；vivo/华为/小米旧系列/漫步者由
 
 `BatteryDisplay` 为菜单栏、面板、连接提示和低电量提醒统一电池顺序与有效期。按最早到期的读数安排一次复查，不唤起设备扫描。单电池和仅有编号的耳机不推断左右位置。相同读数可以延长有效期，无须重绘菜单栏。
 
-型号资源是 GPL 上游 JSON（X4 使用独立 EncoDeck 补充表），保留完整未知字段及固件约束。支持的功能由型号、运行时能力位与已成功解析的响应共同约束。设备控制不依赖网络。用户主动检查更新时使用 Sparkle 的原生窗口与安装辅助服务，通过签名 feed 下载并验证发行包。
+型号资源包含保留原始结构的上游 JSON 和独立型号补充表，保留完整未知字段及固件约束。支持的功能由型号、运行时能力位与已成功解析的响应共同约束。设备控制不依赖网络。用户主动检查更新时使用 Sparkle 的原生窗口与安装辅助服务，通过签名 feed 下载并验证发行包。
 
 ## 多品牌
+
+- [1.4 新增配置](DEVICES_1_4.md)分开处理品牌标识与服务。ROSE 的服务也匹配部分 Soundcore 规则，只有服务不能区分品牌。同一型号使用不同经典蓝牙与 BLE 名称时，按厂商规则合并候选并检查唯一性。匹配不明确时不发送控制。
+- 带流控的通道在写入前复核外设身份，只从请求的最后一个分片提交时开始匹配回复。早于系统写完成回调的有效回复会保留。在发送前到达的旧回复无法确认当前请求。
 
 - `BrandCatalog` 将原始配置转换为统一型号、降噪、EQ 和开关能力。最长型号名优先，避免 FreeBuds Pro 吞掉 Pro 2–5；vivo 项目代号只接受完整令牌。
 - `BrandFrameCodec` 增量处理 GAIA、华为 Legacy/MBB、RCSP 和漫步者流；长度、CRC/校验和、完整 TLV 均检查。MBB 未解释的分片不解读为设置状态，且原表所有华为型号仍走 Legacy。
@@ -76,7 +83,7 @@ Samsung 初代使用 FE/EE 帧和独立服务；新旧状态按型号解析。Bo
 
 ## Xiaomi / Redmi 精确型号
 
-`XiaomiModels.json` 保存 17 个型号。11 款支持 MMA 控制，1 款通过 BLE 只读，5 款由 `XiaomiBatterySession` 按已连接设备地址读取系统电量。`XiaomiFrameCodec` 检查帧长、帧尾和 TLV。端点、服务、配置 ID 和认证方式由 `XiaomiProfile` 指定。需要认证时，`XiaomiCommandAuth` 必须完成 50/51 双向交换，失败即结束会话。
+`XiaomiModels.json` 保存 17 个型号。12 款支持 MMA 控制，1 款通过 BLE 只读，4 款由 `XiaomiBatterySession` 按已连接设备地址读取系统电量。`XiaomiFrameCodec` 检查帧长、帧尾和 TLV。端点、服务、配置 ID 和认证方式由 `XiaomiProfile` 指定。需要认证时，`XiaomiCommandAuth` 必须完成 50/51 双向交换，失败即结束会话。
 
 `XiaomiSession` 串行写入，以新回读或指定通知确认设置。探测超时后丢弃迟到的响应，后续刷新可重试。手势修改保留另一耳及未知记录，自定义 EQ 受设备范围和选中状态约束。
 

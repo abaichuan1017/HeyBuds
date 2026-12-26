@@ -4,7 +4,7 @@ Read [architecture](docs/ARCHITECTURE.md) and [compatibility](docs/COMPATIBILITY
 
 ## Add support for your device
 
-Use the [device assistant](docs/ADAPT_DEVICE.md#english) to contribute a battery profile for a system audio device. Submit only the generated JSON in `Sources/HeyBudsProtocol/Resources/` and include the checked observations in the PR description. Run `ruby scripts/test-adapt-device.rb` when changing the assistant.
+Use the [battery script](docs/ADAPT_DEVICE.md#battery-script-for-contributors) to contribute a battery profile for a system audio device. Submit only the generated JSON in `Sources/HeyBudsProtocol/Resources/` and include the checked observations in the PR description. Run `ruby scripts/test-adapt-device.rb` when changing the assistant.
 
 ## Development
 

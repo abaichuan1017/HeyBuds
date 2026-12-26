@@ -112,3 +112,7 @@ New brand names identify interoperability only. No affiliation with Samsung, Goo
 - GalaxyBudsClient additionally informs the original Galaxy Buds framing and expanded model profiles. SonyHeadphonesClient additionally informs XM6, WF-C700N, WF-1000XM4 and LinkBuds S. Their existing attribution remains applicable.
 
 Pinned revisions, feature limits and provenance are in [Desktop expansion](docs/DESKTOP_EXPANSION.md). Brand names identify interoperability; no affiliation with Soundcore, Sennheiser, JBL or HONOR is implied.
+
+## 1.4 device references
+
+The additional profiles use independently implemented protocol facts from QuickBuds, EncoDeck, OpenFreebuds, OpenSoundLink, sound-connect, OpenSCQ30, xiaomi-buds-app-mac, qcy-control-macos, HeadBridge, earlink-earfun-earbuds-controller, baseus-desktop, GalaxyBudsClient, PixelBudsMacOS, jbl-on-mac, PairFree, vivopods-mac, my-x5s-pro and nadamas. See the [pinned reference table](https://github.com/abaichuan1017/HeyBuds/blob/v1.4/docs/UPSTREAM.md#14-device-references) for their contributions. No code, artwork or recordings were copied from these revisions. All existing notices for previously adapted material remain in force.

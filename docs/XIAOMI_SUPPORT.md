@@ -1,6 +1,6 @@
 # Xiaomi / Redmi 型号支持
 
-共 17 个精确型号，11 款支持 MMA 控制，6 款仅读取基础信息和电量。可用功能取决于型号、固件和设备的有效响应。
+共 17 个精确型号，12 款支持 MMA 控制，5 款仅读取基础信息和电量。可用功能取决于型号、固件和设备的有效响应。
 
 | 型号 | 传输 | 接入范围 |
 | --- | --- | --- |
@@ -15,23 +15,29 @@
 | Redmi Buds 6 Play | RFCOMM | 电量、预设 EQ、手势、低延迟、查找；无 ANC、自定义 EQ 或双连 |
 | Redmi Buds 5 Pro | RFCOMM | 电量、降噪/通透、预设及十段自定义 EQ、手势、双连开关、佩戴检测、固定空间音频、低延迟、查找 |
 | Redmi Buds 5 | RFCOMM | 电量、降噪/通透、预设 EQ、手势、双连开关、佩戴检测、低延迟、查找 |
+| Redmi Buds 4 Pro | RFCOMM FD2D | 电量、轻度/均衡/深度降噪、自适应、通透、关闭。身份或状态无法确认时回到系统电量 |
 | Xiaomi 耳夹式耳机 M2529E1 | BLE AF00 | 只读电量及可用固件信息 |
 | Redmi Buds 6 | macOS 系统上报 | 只读电量及可用固件信息 |
 | Redmi Buds 6 Active | macOS 系统上报 | 只读电量及可用固件信息 |
-| Redmi Buds 4 Pro | macOS 系统上报 | 只读电量及可用固件信息 |
 | Redmi Buds 3 | macOS 系统上报 | 只读电量及可用固件信息 |
 | Mi True Wireless Earbuds Basic S / TWSEJ05LS | macOS 系统上报 | 只读电量及可用固件信息 |
 
 ## REDMI Buds 8 Pro
 
 - [1.3.2 真机反馈](https://github.com/abaichuan1017/HeyBuds/issues/6#issuecomment-7904306051)确认保留配对即可建立控制连接，蓝牙链路恢复后也能重新连接。控制通道来自当次 FD2D 服务查询。降噪关闭时写入 `00 00`，允许耳机在回读或通知中保留原强度。
-- [1.3.3 真机反馈](https://github.com/abaichuan1017/HeyBuds/issues/7#issuecomment-7906252618)中，固定空间音频一直读回关闭。开发版在每次连接时先用 `C4` 读配置 30，再按需尝试 `C4` 和 `C0` 的配置 29。首次有效的读法用于这次连接的后续核对。实机效果待复测。
+- [1.3.3 真机反馈](https://github.com/abaichuan1017/HeyBuds/issues/7#issuecomment-7906252618)中，固定空间音频一直读回关闭。1.4 在每次连接时先用 `C4` 读配置 30，再按需尝试 `C4` 和 `C0` 的配置 29。首次有效的读法用于这次连接的后续核对。实机效果待复测。
 - 空间音频每次只写一次配置 29。保留已有偏好和环绕标记，只有配置 30 全零且要开启时才采用固定模式 `03` 或头部跟踪 `0B`。明确拒绝时停止，无回执时仍检查新读数。只有开关和跟踪位与目标一致才确认成功。诊断记录读写路径、回执结果、模式核对和连接触发方式。
 - 固件来自耳机的 DeviceInfo。左右耳分别排除全零和全 FF 的占位值。没有有效版本时显示「—」。macOS 蓝牙日志中的 `FV` 是系统自己的记录。
 
+## Redmi Buds 4 Pro
+
+仅精确匹配该型号。通过 FD2D 服务确认 VID `5A4D`、PID `EA0E` 或 `EA0F` 及电量。只有主动降噪开启时，强度 `03` 才表示自适应，关闭和通透时忽略缓存的强度。5 Pro 和 6 Pro 的自适应标志不适用于 4 Pro。控制不可用时仍可使用系统上报的电量。
+
+[上游报告](https://github.com/luizchaos/xiaomi-buds-app-mac/pull/4)涉及固件 2.0.2.2。HeyBuds 的实际控制和其他固件仍需真机确认。
+
 ## Xiaomi Buds 4 Pro
 
-[贡献者 shlllshlll](https://github.com/abaichuan1017/HeyBuds/pull/5) 报告于 2026-10-31 在 macOS 27.0（26A428）上测试了固件 2.5.7.4 的连接和表列功能。报告未记录产品 ID。全球版、其他固件和合入后的改动仍待实机验证。Redmi Buds 4 Pro 是另一款设备，仅使用系统上报。
+[贡献者 shlllshlll](https://github.com/abaichuan1017/HeyBuds/pull/5) 报告于 2026-10-31 在 macOS 27.0（26A428）上测试了固件 2.5.7.4 的连接和表列功能。报告未记录产品 ID。全球版、其他固件和合入后的改动仍待实机验证。Redmi Buds 4 Pro 采用独立规则。
 
 - 按型号名匹配，不执行 50/51 认证。DeviceInfo 只请求电量，允许响应中缺少身份 TLV。若有该字段，必须匹配 VID `0x2717` 和 PID `0x5035` 或 `0x503B`（全球版）。[型号来源](licenses/Xiaomi.md)仅为前者列出六个 EQ 预设。
 - 电量值 0 按无读数处理。手势写入整表，保留未分配侧的 `0xFF`。自定义 EQ、低延迟和个性化降噪缺少可靠回读，暂不开放。

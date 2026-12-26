@@ -4,10 +4,11 @@
 
 This list follows the current app catalog. Duplicate display names are merged and special editions are retained. Features vary by model and firmware; inclusion does not mean hardware verification.
 
-[返回首页 / Back to README](../README.md) · [兼容性说明 / Compatibility](COMPATIBILITY.md) · [新增 39 款的功能与限制 / Expansion scope](DESKTOP_EXPANSION.md)
+[返回首页 / Back to README](../README.md) · [兼容性说明 / Compatibility](COMPATIBILITY.md) · [1.4 适配详情 / Changes in 1.4](DEVICES_1_4.md)
 
 ## OPPO
 
+- OPPO Enco Buds3s（只读 / read-only）
 - OPPO Enco X4
 
 - OPPO Enco Air4s
@@ -69,6 +70,8 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## OnePlus
 
+- OnePlus Buds Pro 4
+- OnePlus Buds Clip
 - OnePlus Flow Buds
 - OnePlus Nord Buds 4
 - OnePlus Buds Ace 3
@@ -102,6 +105,7 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## realme / DIZO
 
+- realme TechLife Buds T500 Pro（067852，只读 / read-only）
 - realme Buds Air8
 - realme Buds Air
 - realme Buds Air Neo
@@ -200,6 +204,8 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## HUAWEI
 
+- HUAWEI FreeBuds 6
+- HUAWEI FreeBuds 7
 - HUAWEI FreeBuds 3
 - HUAWEI FreeBuds 4E
 - HUAWEI FreeBuds 5
@@ -227,10 +233,13 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## EDIFIER
 
+- EDIFIER W830NB
+- 漫步者·花再 Free Pro
+- EDIFIER W200BT Plus
 - W820NB
 - W200BT
 
-其他 EDIFIER 设备采用系列识别，目前仅接入 SPP 协议。 / Other EDIFIER devices use family detection; only SPP is currently supported.
+其他 EDIFIER 设备保留原有系列识别。其他设备不会直接套用花再或 W830NB 的指令。 / Other EDIFIER devices use the existing family rules. The Free Pro and W830NB commands require a matching model.
 
 ## Xiaomi / Redmi
 
@@ -248,7 +257,7 @@ This list follows the current app catalog. Duplicate display names are merged an
 - Xiaomi 耳夹式耳机 / Xiaomi Clip-on Earbuds（M2529E1，只读 / read-only）
 - Redmi Buds 6（系统电量 / system battery）
 - Redmi Buds 6 Active（系统电量 / system battery）
-- Redmi Buds 4 Pro（系统电量 / system battery）
+- Redmi Buds 4 Pro（[降噪与自适应 / ANC and adaptive](XIAOMI_SUPPORT.md#redmi-buds-4-pro)）
 - Redmi Buds 3（系统电量 / system battery）
 - Mi True Wireless Earbuds Basic S（TWSEJ05LS，系统电量 / system battery）
 
@@ -262,6 +271,9 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## Sony
 
+- WF-C500
+- WF-C510
+- WF-C710N
 - WH-1000XM6
 - WF-1000XM6
 - WF-C700N
@@ -276,7 +288,7 @@ This list follows the current app catalog. Duplicate display names are merged an
 - WH-XB910N
 - ULT WEAR (WH-ULT900N)
 
-已接入电量、降噪及通透控制，待 HeyBuds/macOS 实机验证。Battery and noise control are implemented; hardware verification is pending. See [compatibility](COMPATIBILITY.md).
+WF-C500 仅读取电量，WF-C510 提供环境声和关闭。WF-C500 reports battery only. WF-C510 offers Ambient Sound and Off. [详情 / Details](DEVICES_1_4.md)
 
 ## Samsung
 
@@ -302,6 +314,9 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## Bose
 
+- Bose QuietComfort Headphones
+- Bose QuietComfort Earbuds
+- Bose Noise Cancelling Headphones 700
 - Bose QuietComfort 35
 - Bose QuietComfort 35 II
 
@@ -328,6 +343,8 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## Soundcore
 
+- Soundcore Space 2
+- Soundcore Liberty 4
 - Soundcore Life Q30
 - Soundcore Life Q35
 - Soundcore Space Q45
@@ -349,6 +366,33 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## HONOR
 
+- HONOR Earbuds X10 Pro
+- HONOR Earbuds S2
+- HONOR CHOICE Earbuds X5s Pro（仅尝试接收电量 / passive battery reports only）
 - HONOR Earbuds 2
 - HONOR Earbuds 2 SE
 - HONOR Earbuds 2 Lite
+
+## Bowers & Wilkins
+
+- Bowers & Wilkins Px8 S2
+
+## ROSE
+
+- ROSE Ceramics MK2
+
+## EarFun
+
+- EarFun Air Pro 4+
+
+## QCY
+
+- QCY Crossky C50S
+- QCY MeloBuds Pro
+
+## Baseus
+
+- Baseus Bass BP1 Pro ANC
+- Baseus Bass BP1 Ultra
+- Baseus Bass BC1
+- Baseus Bowie MC1

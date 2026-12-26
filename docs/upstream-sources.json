@@ -826,5 +826,172 @@
     "docs/reference/VivoDeviceModels.json": "9f6b95482058a6b63944bc1564a8721b253b432794075f0b81b1b840a9ce1d3b",
     "Licenses/EncoDeck-GPL-3.0.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "docs/reference/EncoDeck-X4.cs": "707765fdcee930a46cec7cf50e14b06248282a98a9630a8da7c7d2f455c0e2d3"
+  },
+  "protocolReferences1_4": {
+    "checkedDate": "2026-12-26",
+    "scope": "Public interoperability facts only. Independent Swift implementation. No code, captures or artwork distributed from these revisions.",
+    "projects": [
+      {
+        "url": "https://github.com/spizganed/QuickBuds",
+        "commit": "4c593a31a89005b0e9c334776f374cc2390a06bc",
+        "usage": "OPPO, OnePlus and realme product IDs, capabilities and reply formats",
+        "sourceFilesSHA256": {
+          "docs/OPPO-PROTOCOL.md": "9c817d5e499e8e6220fa010eada133640086b8d633985dbf0795a5a2f5c7bbf4",
+          "docs/MODELS.md": "faf1f5fe7b1702fab0a25c238b91576d34b598992359ea67eb692344a0ab961c",
+          "app/src/main/assets/models.json": "527f01d96f56ade2800efb01a695f8da6b4c95d4419b00417fbc03024e94bc53"
+        }
+      },
+      {
+        "url": "https://github.com/TIANLI0/EncoDeck",
+        "commit": "93637fd037957cfefa95e331150686c4fc63b300",
+        "usage": "EDIFIER, HUAWEI, HONOR, QCY, ROSE and Xiaomi product and packet layouts",
+        "sourceFilesSHA256": {
+          "docs/COMPATIBILITY.md": "5b4fcd397c1e5a166a41f45d88a4c0eb7ec21e050fac6c93d6cf76e6055b64a3",
+          "src/EncoDeck.Protocol/Brands/Edifier/EdifierProfiles.Tws.cs": "b83caed87962e1c07f32dbce1b869a1a315009a4ae9a884ff41ee8ad720aff7e",
+          "tests/EncoDeck.Tests/Protocol/Edifier/EdifierTwsTests.cs": "c90e51d827e3ac6ffd80e37030da9f60a6c29d57226ff93767931e93753d162b",
+          "src/EncoDeck.Protocol/Brands/Edifier/EdifierProfiles.cs": "15f4fb36818a762e83f8abb13eb76b2137f84121a73212978027f60ab98945d0",
+          "src/EncoDeck.Protocol/Brands/Huawei/HuaweiDeviceProfile.cs": "b362e175d1f35b9a9fa7199f744e731aef9578d3ae300bd7446fac643ba19cc5",
+          "src/EncoDeck.Protocol/Brands/Wingcloud/WingcloudProfiles.cs": "bca6baab51ef640fd05c6e23414a5169f403b47dd08c219436ccf8f86b97d0c7",
+          "src/EncoDeck.Protocol/Brands/Xiaomi/XiaomiCommunityModels.cs": "c4018801b456369c4b82b69347c0377c45a8420578cec13ebdb733568edf1509",
+          "src/EncoDeck.Protocol/Brands/Qcy/QcyProfiles.cs": "4ca9ee19c80513e85f6be544c94d0e533e8a67659160ebaf81204c190f4d0134",
+          "src/EncoDeck.Protocol/Brands/Qcy/QcyFrameCodec.cs": "b75200646dde3d8b86a7e6ad75006b7fb75c9f91b5abd2e4415f7396aa7e9d1a",
+          "src/EncoDeck.Protocol/Brands/Rose/RoseProfiles.cs": "36b539ddc7cf09a02c9298a39ab5750df53258aef7104246ae96dd0d473c92a3",
+          "src/EncoDeck.Protocol/Brands/Rose/RoseFrameCodec.cs": "9919df38e5396a7311b4cf23f0c2fa5d7e9b99b03b058a79cc5176bd4f030976"
+        }
+      },
+      {
+        "url": "https://github.com/melianmiko/OpenFreebuds",
+        "commit": "eeac9cde0a48a76f523bfa5f388c6a7c42c60bdb",
+        "usage": "FreeBuds and HONOR service, mode and multipoint variants",
+        "sourceFilesSHA256": {
+          "docs/devices/HUAWEI_FreeBuds_7.md": "285d11ea06ca82148fc0c743f90715b7dce5a6f833417d8abc1eb379d2585268",
+          "docs/devices/HONOR_Earbuds_X10_Pro.md": "3f5419d7cf5741d5cfe4652d12558662133bc04b15e1a3ef1898cb145b7f808b",
+          "docs/devices/HONOR_Earbuds_S2.md": "152cb474387c31bedcd132d096fe7f70c61199d90d8249a6eeba8198fae6dcdc",
+          "openfreebuds/driver/huawei/test/test_honor_dual_connect.py": "f9bf2a00e7b0e5ca3899d4315036d19ed8d0e788b326f3e9dd25dc437e21c744"
+        }
+      },
+      {
+        "url": "https://github.com/MadhurKalia/OpenSoundLink",
+        "commit": "37fd1bac79b8154c75c676324ca34eb9aba5dc7e",
+        "usage": "Sony compact MDR control variants",
+        "sourceFilesSHA256": {
+          "SonyAirPodsMac/Bluetooth/SonyCommandDefinitions.swift": "a538beb0a97980583fc8e4bf22f3e44343c3a688181e31717a2fbd1ba027e4e3",
+          "Tests/SonyAirPodsMacTests/SonyDeviceSessionTests.swift": "7cfd75ed254a562a3a65d7257b53c644ff96a120691c844a1c805cea9bf6b9f3"
+        }
+      },
+      {
+        "url": "https://github.com/aecca/sound-connect",
+        "commit": "06427b33d8d80b657de047d54d3f3081b5e0db85",
+        "usage": "Bose BMAP and Sony MDR model and notification layouts",
+        "sourceFilesSHA256": {
+          "crates/core/src/drivers/bose/mod.rs": "e008081c4dc998704617ab7dfabd81a05d502e6724891b7f71930cde0060d1d5",
+          "crates/core/src/drivers/sony/mod.rs": "f48eecff7e3978f75ec4b710834e570f1d63cc9342977b78426422b3d98f759d"
+        }
+      },
+      {
+        "url": "https://github.com/Oppzippy/OpenSCQ30",
+        "commit": "b9d2bab0ce94dfd4cfe24ecded80b8c50150f817",
+        "usage": "Space 2 and Liberty 4 reports and command fields",
+        "sourceFilesSHA256": {
+          "lib/src/devices/soundcore/a3953.rs": "f0c54ac62c4f1d9452b46ca7d52d33a623808cc96a2bdcfad89deea59051e3ec",
+          "lib/src/devices/soundcore/d1402.rs": "fcfe6bbab2d83cbe35ed0512634ea11527e576872e4c3127cc136b7aada5fa26"
+        }
+      },
+      {
+        "url": "https://github.com/luizchaos/xiaomi-buds-app-mac",
+        "commit": "a1dff0e217ac32e94b3fbee2be5f87d33992606e",
+        "usage": "Redmi Buds 4 Pro adaptive noise strength and state confirmation",
+        "sourceFilesSHA256": {
+          "Tests/BudsKitTests/AdaptiveANCTests.swift": "b7380629c2008dcabc6546318a2eb5f28c7119ad7f5ae28ec4257349af26d2e1",
+          "Sources/BudsKit/Model.swift": "1d1b0e31de86d6678df151a7a24936e2e9d563d7b1a0e394d2a45b79524cf602"
+        }
+      },
+      {
+        "url": "https://github.com/Muyubu1/qcy-control-macos",
+        "commit": "f63736b7a97379dc1e524b7ed15e98481a6cc243",
+        "usage": "MeloBuds Pro BLE identity and state",
+        "sourceFilesSHA256": {
+          "app/QCYKontrol.swift": "a5c59f273f51df4784f9d3a1856a9aa0af45669681b80a90d813e264a38c6892",
+          "tools/read_settings.py": "9a13344fb4ac78342acf3fd709db6275ab8ab5a160d2ad772751c0010aeb1917"
+        }
+      },
+      {
+        "url": "https://github.com/herenickname/HeadBridge",
+        "commit": "8b38a1dfae07deb5d28c18eaa27bc091606899fc",
+        "usage": "Px8 S2 BLE RPC characteristics, battery and noise mode values",
+        "sourceFilesSHA256": {
+          "docs/BowersWilkinsRPC.md": "f66a4a764b0a8dc2a88c407c0863d7e1ba52516f055201a522c322c66fdd58db",
+          "Sources/HeadBridge/Providers/BowersWilkins/BowersWilkinsProvider.swift": "87bf4808be1dc184261ed89fb8f8414b9a31003fab9b2a483c2b712c0338dd96"
+        }
+      },
+      {
+        "url": "https://github.com/wasiulhaque/earlink-earfun-earbuds-controller",
+        "commit": "d6da038b4d3fedc51e60efb7a97ee7f6c9f62056",
+        "usage": "Air Pro 4+ GAIA settings and firmware boundaries",
+        "sourceFilesSHA256": {
+          "src/protocol.rs": "2865ed612b09e073c18ba933f2bd4466a6e924490d0a978c1cb44f12cb0ca18e"
+        }
+      },
+      {
+        "url": "https://github.com/elaxptr/baseus-desktop",
+        "commit": "afa90bd436273d9e75af175b10a7871f35b1fb62",
+        "usage": "BP1, BC1 and MC1 GATT reports, settings and framing",
+        "sourceFilesSHA256": {
+          "docs/protocol/bp1-pro-anc.md": "173243df51eb7e0d6c28b22c03876cf6bd87e9f1ea38d9a08ba4a10d80f03db3",
+          "docs/protocol/bp1-ultra.md": "fdd4b35ee6f88ce726a30158d11153c3df1bc0f1cc809f4d43625f6574f79a33",
+          "docs/protocol/bass-bc1.md": "45b94d76d25caaa796f078a9ec24143cc684a0b869004ea4432e67a20e1460c0",
+          "docs/protocol/bowie-mc1.md": "f82738e40e648442fd35fc5b9b6789f8c164d735aea15209e052caa79670fc5f",
+          "crates/baseus-protocol/src/framing.rs": "a9cf8a56c3b98cc526fd4cba3791b1357549b0797e33361361b081a32ace23b8"
+        }
+      },
+      {
+        "url": "https://github.com/timschneeb/GalaxyBudsClient",
+        "commit": "b5906c4f0346f74a0c8ba65056c89c5225ae1d62",
+        "usage": "Galaxy Buds3 and 4 noise modes and independent level fields",
+        "sourceFilesSHA256": {
+          "GalaxyBudsClient/Model/Specifications/Buds3DeviceSpec.cs": "e9d3cd83ad58e4cfeb24231199472e7cf041628ca6667f0886ac8d5aeacafb55",
+          "GalaxyBudsClient/Model/Specifications/Buds4DeviceSpec.cs": "938d56c6eb2055408d924bff88729c543453381e81e941a43e93ccd9d648726f",
+          "GalaxyBudsClient/Model/Specifications/Buds4ProDeviceSpec.cs": "ba236dd287839e9087c7c9b0145fc6e29aa63cffbea24cfb78dccd0bd017d5c9",
+          "GalaxyBudsClient/Message/Decoder/ExtendedStatusUpdateDecoder.cs": "d5ff40ee2bfdaa99c50a17fd52a7c008bdab29ca870662848ea4f52540d728d1"
+        }
+      },
+      {
+        "url": "https://github.com/KashaMalaga/PixelBudsMacOS",
+        "commit": "0ffd4f96f0d2a3070870798256b25924f9409e26",
+        "usage": "Pixel Buds adaptive mode and multipoint settings",
+        "sourceFilesSHA256": {
+          "Sources/Maestro/Services/MaestroService.swift": "426854360d6076905f6b836bfc915a2728397b8e5c1516da3c421d5b43ea4ddf"
+        }
+      },
+      {
+        "url": "https://github.com/aimpr0xy/jbl-on-mac",
+        "commit": "e7ad49d1c4b02a98209f3d4959d45d006efe5eea",
+        "usage": "TUNE230NC TWS battery and TalkThru reports",
+        "sourceFilesSHA256": {
+          "JblOnMac/Protocol/JBLReply.swift": "586b27369f5061cc65be66546c09068402a76e0bb92c8678c04849d3c60b67a8",
+          "JblOnMacTests/Protocol/Devices/Tune230NCTests.swift": "3177ebe44190dc84d0d29a36e2138fed991a1c715bb6931f8f3afecd063edd99"
+        }
+      },
+      {
+        "url": "https://github.com/Omega-Destroyer/PairFree",
+        "commit": "62990bd4dc517e19bcc2064effc7c6f1b270fab6",
+        "usage": "CMF model variants and Redmi product IDs"
+      },
+      {
+        "url": "https://github.com/FxRayHughes/vivopods-mac",
+        "commit": "be2513351f66a3643863d263587bc7aefd9e81b3",
+        "usage": "vivo TWS 5 GATT reports and device list"
+      },
+      {
+        "url": "https://github.com/shui-tiao/my-x5s-pro",
+        "commit": "085240f6c5ba1f6769b7a824c71736a71cc6133a",
+        "usage": "HONOR CHOICE Earbuds X5s Pro status and handshake limitations"
+      },
+      {
+        "url": "https://github.com/ezvk/nadamas",
+        "commit": "4b3b3d950f3aa5caac57517864d5981e5dc9a939",
+        "usage": "Cross-check of CMF variant identity constraints"
+      }
+    ]
   }
 }

@@ -1,11 +1,16 @@
 # Changelog
 
-## 1.4-dev
+## 1.4 — 2026-12-26
 
-- 未收录的耳机可以在本机读取蓝牙状态。识别到兼容协议后，可逐项验证降噪、通透、佩戴检测、游戏模式、EQ 等功能，保存后从面板控制。
-- 支持单独核对系统电量。已收录的耳机可以检查降噪开关。适配结果可以复制或在 GitHub 反馈。
-- Set up unlisted headphones locally. With a compatible protocol, read device status and verify controls such as ANC, transparency, in-ear detection, gaming mode and EQ. Save them for use in the panel.
-- Check system battery levels independently or test ANC on a listed model. Copy results or share them on GitHub.
+- 新增独立的 HeyBuds Helper。在设置中点「为我的设备适配…」，可测试连接、降噪、通透、关闭和双设备连接。支持跳过或随时停止，通过的功能会自动保存。
+- 新增 29 条设备配置，补充多款耳机的电量、噪声控制、双连和音效。部分型号仅读取状态。
+- 改善连接响应和同名设备识别，减少空闲时的定时唤醒。调整 REDMI Buds 8 Pro 空间音频状态读取。
+
+- Download HeyBuds Helper from Settings → Set up my device… to test the connection, listening modes and optional multipoint. Skip a step or stop at any time. Verified features are saved automatically.
+- Added 29 device profiles and expanded battery, noise, multipoint and sound controls. Some profiles are read-only.
+- Improved connection handling and same-name device detection, reduced idle wakeups and revised spatial audio readings for REDMI Buds 8 Pro.
+
+感谢反馈和复测 / Thanks for reporting and retesting [@naiheSH](https://github.com/naiheSH) · [#7](https://github.com/abaichuan1017/HeyBuds/issues/7)
 
 ## 1.3.3 — 2026-12-21
 

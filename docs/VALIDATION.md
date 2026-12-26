@@ -1,5 +1,7 @@
 # Validation
 
+For [1.4](DEVICES_1_4.md), simulated sessions cover product and service collisions, malformed and delayed replies, write completion, partial controls and read-only variants. Helper tests cover control handoff, interruption during a change, resuming with saved controls, conflicting identities, missing battery readings and recovery after a storage failure. Test both normal and interrupted setup on each target headset, including reconnection after quitting Helper and changing firmware.
+
 Protocol and session tests cover simulated device responses. Application checks cover presentation, preference migration and signed update delivery. See [Actions](https://github.com/abaichuan1017/HeyBuds/actions) for build status.
 
 On Apple Silicon runners with macOS 15.8.2, 26.7.2 and 27.0.1, the same simulated Bluetooth connection reproduced a missed alert in 0.6.5 when the default audio output changed before the paired-device flag. The fix recognized the connection immediately and announced it once. With an offscreen menu bar anchor, the 0.6.5 notification window opened above the display on all three systems. The fixed window appeared fully inside the visible display. [Cross-version runtime comparison](https://github.com/abaichuan1017/HeyBuds/actions/runs/46810020213)
