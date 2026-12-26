@@ -105,15 +105,20 @@ final class LuminaModel: NSObject, ObservableObject, @preconcurrency CBCentralMa
         candidates.append(Candidate(peripheral: peripheral, name: name, signal: RSSI.intValue))
     }
 
-    func connect(_ item: Candidate) {
-        guard phase == .scanning || phase == .selection,
-              candidates.contains(where: { $0.peripheral === item.peripheral }), let central else { return }
-        central.stopScan()
+    func selectable(_ item: Candidate) -> Bool {
+        phase == .selection && central?.isScanning == false &&
+            candidates.contains { $0.peripheral === item.peripheral } &&
+            SpeakerCheck.uniqueName(item.name, among: candidates.map(\.name))
+    }
+
+    func connect(_ item: Candidate) -> Bool {
+        guard selectable(item), let central else { return false }
         phase = .connecting
         target = item.peripheral
         candidates = []
         after(15000) { $0.failed() }
         central.connect(item.peripheral)
+        return true
     }
 
     func centralManager(_ manager: CBCentralManager, didConnect peripheral: CBPeripheral) {

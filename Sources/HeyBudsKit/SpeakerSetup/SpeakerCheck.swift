@@ -55,6 +55,17 @@ enum SpeakerValue: Equatable {
 }
 
 @MainActor enum SpeakerCheck {
+    // Never identify a device by RSSI or accept the first of several name
+    // matches. Callers still verify the exact peripheral or audio route.
+    static func uniqueName(_ name: String, among names: [String]) -> Bool {
+        func key(_ value: String) -> String {
+            value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+                .folding(options: [.caseInsensitive, .widthInsensitive], locale: nil)
+        }
+        let selected = key(name)
+        return !selected.isEmpty && names.filter { key($0) == selected }.count == 1
+    }
+
     enum Exchange {
         case blocked
         case sent(SpeakerValue?)
@@ -106,11 +117,21 @@ enum SpeakerValue: Equatable {
     }
 
     // HAL UIDs can include a Bluetooth address. Keep the binding in memory.
-    static func currentAudio() async -> (BluetoothAudioRoute, String)? {
+    enum AudioChoice: Equatable {
+        case missing, ambiguous
+        case selected(BluetoothAudioRoute, String)
+    }
+
+    static func audioChoice(_ outputs: [DeviceCandidate], defaultID: UInt32?) -> AudioChoice {
+        guard let defaultID else { return .missing }
+        let matches = outputs.filter { $0.audioRoute?.objectID == defaultID }
+        guard let output = matches.first, let route = output.audioRoute, !route.uid.isEmpty else { return .missing }
+        guard matches.count == 1, uniqueName(output.name, among: outputs.map(\.name)) else { return .ambiguous }
+        return .selected(route, output.name)
+    }
+
+    static func currentAudio() async -> AudioChoice {
         let outputs = await SystemAudio.Inventory().devices(paired: [])
-        guard let id = currentDefaultID(),
-              let output = outputs.first(where: { $0.audioRoute?.objectID == id }),
-              let route = output.audioRoute, !route.uid.isEmpty else { return nil }
-        return (route, output.name)
+        return audioChoice(outputs, defaultID: currentDefaultID())
     }
 }

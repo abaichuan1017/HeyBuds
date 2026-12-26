@@ -8,13 +8,15 @@ import SwiftUI
 final class EdifierModel: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     struct Candidate: Identifiable {
         let device: CBPeripheral
-        let label: String
+        let name: String
+        let signal: Int
         var id: UUID { device.identifier }
     }
 
     @Published private(set) var candidates: [Candidate] = []
     @Published private(set) var session: EdifierSession?
     @Published private(set) var active = false
+    @Published private(set) var scanComplete = false
     @Published private(set) var status = ""
 
     private var manager: CBCentralManager?
@@ -77,6 +79,7 @@ final class EdifierModel: NSObject, ObservableObject, @preconcurrency CBCentralM
         session = nil
         candidates = []
         active = false
+        scanComplete = false
         status = ""
     }
 
@@ -98,6 +101,7 @@ final class EdifierModel: NSObject, ObservableObject, @preconcurrency CBCentralM
                 if model.candidates.isEmpty {
                     model.fail(L("未找到音箱。可在播放蓝牙音频时重试。", "No speakers found. Retry during Bluetooth playback."))
                 } else {
+                    model.scanComplete = true
                     model.status = L("请选择要控制的音箱。", "Choose a speaker to control.")
                 }
             }
@@ -120,18 +124,25 @@ final class EdifierModel: NSObject, ObservableObject, @preconcurrency CBCentralM
         guard name.uppercased().hasPrefix("EDIFIER ") ||
                 services.contains(where: search.contains) else { return }
         let label = name.isEmpty ? "EDIFIER" : name
-        candidates.append(Candidate(device: peripheral, label: "\(label) · \(RSSI.intValue) dBm"))
+        candidates.append(Candidate(device: peripheral, name: label, signal: RSSI.intValue))
     }
 
-    func connect(_ item: Candidate) {
-        guard let manager, device == nil, candidates.contains(where: { $0.id == item.id }) else { return }
-        manager.stopScan()
+    func selectable(_ item: Candidate) -> Bool {
+        scanComplete && manager?.isScanning == false && device == nil &&
+            candidates.contains { $0.device === item.device } &&
+            SpeakerCheck.uniqueName(item.name, among: candidates.map(\.name))
+    }
+
+    func connect(_ item: Candidate) -> Bool {
+        guard selectable(item), let manager else { return false }
+        scanComplete = false
         candidates = []
         status = L("正在验证音箱型号…", "Verifying speaker model…")
         device = item.device
         item.device.delegate = self
         manager.connect(item.device)
         timeout(35)
+        return true
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {

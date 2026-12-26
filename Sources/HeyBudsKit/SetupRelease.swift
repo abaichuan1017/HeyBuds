@@ -7,10 +7,12 @@ package enum SetupProduct: String, CaseIterable, Identifiable {
     case heybuds, heyspeaker
     package var id: String { rawValue }
     package var title: String { self == .heybuds ? "HeyBuds" : "HeySpeaker" }
-    package var version: String { self == .heybuds ? "2.0" : "0.1" }
+    package var version: String { self == .heybuds ? "2.0" : "0.3" }
+    private var repository: String { self == .heybuds ? "abaichuan1017/HeyBuds" : "HeySound/HeySpeaker" }
+    package var projectURL: URL { URL(string: "https://github.com/\(repository)")! }
     private var asset: String { title + "-arm64.dmg" }
     private var expected: Profile {
-        Profile(product: rawValue, version: version, build: self == .heybuds ? 2000 : 2,
+        Profile(product: rawValue, version: version, build: self == .heybuds ? 2000 : 4,
                 config: self == .heybuds ? "buds-v1" : "speaker-v1", asset: asset)
     }
 
@@ -35,15 +37,17 @@ package enum SetupProduct: String, CaseIterable, Identifiable {
     }
 
     private struct Release: Decodable {
-        struct Asset: Decodable { let name, state, browser_download_url: String; let size: Int }
+        struct Asset: Decodable {
+            let name: String
+            let state, browser_download_url: String?
+            let size: Int?
+        }
         let draft, prerelease: Bool
         let tag_name: String
-        let published_at, body: String?
+        let published_at: Date?
+        let body: String?
         let assets: [Asset]
     }
-
-    private static let repository = "https://github.com/abaichuan1017/HeyBuds"
-    private static let api = "https://api.github.com/repos/abaichuan1017/HeyBuds/releases"
 
     package func check() async throws {
         let config = URLSessionConfiguration.ephemeral
@@ -65,32 +69,33 @@ package enum SetupProduct: String, CaseIterable, Identifiable {
         }
     }
 
-    // A single release can include several products. Independent releases
-    // need not be marked Latest, and list order follows creation, not publication.
+    // Only the headphones repository also publishes other products and historical
+    // 0.x builds. A missing asset or malformed tag must never hide a newer release.
+    private func belongsToProduct(_ release: Release) -> Bool {
+        guard !release.draft else { return false }
+        guard self == .heybuds else { return true }
+        let tag = release.tag_name
+        return !["classic-v", "heysound-helper-v", "heyspeaker-v", "v0.", "0."].contains { tag.hasPrefix($0) }
+    }
+
     package func check(fetch: (URL) async throws -> Data) async throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
         var matches: [Release] = []
         for page in 1...10 {
             try Task.checkCancellation()
-            let url = URL(string: Self.api + "?per_page=100&page=\(page)")!
+            let url = URL(string: "https://api.github.com/repos/\(repository)/releases?per_page=100&page=\(page)")!
             let data = try await fetch(url)
+            try Task.checkCancellation()
             guard data.count <= 12_000_000,
-                  let releases = try? JSONDecoder().decode([Release].self, from: data) else { throw Problem.unavailable }
-            matches += releases.filter { item in
-                guard !item.draft else { return false }
-                let tag = item.tag_name
-                // Some classic releases have the same old filename as the modern app.
-                // Moving an old DMG must not supersede a compatible modern profile.
-                if tag.hasPrefix("classic-v") || tag.range(of: #"^v?0\."#, options: .regularExpression) != nil {
-                    return false
-                }
-                if self == .heybuds {
-                    return tag.range(of: #"^v[1-9][0-9]*\."#, options: .regularExpression) != nil
-                }
-                return tag.hasPrefix("heyspeaker-v") || item.assets.contains { $0.name == asset }
-            }
+                  let releases = try? decoder.decode([Release].self, from: data),
+                  releases.count <= 100 else { throw Problem.unavailable }
+            matches += releases.filter(belongsToProduct)
             if releases.count < 100 { break }
             guard page < 10 else { throw Problem.unavailable }
         }
+        // List order follows creation, not publication. Do not fall back to an
+        // older compatible profile if the newest stable release is incomplete.
         let stable = matches.filter { !$0.prerelease }
         guard let latest = stable.compactMap(\.published_at).max() else {
             if !stable.isEmpty { throw Problem.incompatible }
@@ -99,21 +104,22 @@ package enum SetupProduct: String, CaseIterable, Identifiable {
         let winners = stable.filter { $0.published_at == latest }
         guard stable.allSatisfy({ $0.published_at != nil }), winners.count == 1, let release = winners.first,
               let body = release.body else { throw Problem.incompatible }
-        let validTag = release.tag_name == "v2.0" || (self == .heyspeaker && release.tag_name == "heyspeaker-v0.1")
-        let packages = release.assets.filter { $0.name == asset }
-        guard validTag, packages.count == 1, let file = packages.first, file.state == "uploaded", file.size > 0,
-              file.browser_download_url == Self.repository + "/releases/download/" + release.tag_name + "/" + asset
+        let packages = release.assets.filter { $0.name.caseInsensitiveCompare(asset) == .orderedSame }
+        guard release.tag_name == "v" + version, packages.count == 1, let file = packages.first,
+              file.name == asset, file.state == "uploaded", (file.size ?? 0) > 0,
+              file.browser_download_url == projectURL.absoluteString + "/releases/download/" + release.tag_name + "/" + asset
         else { throw Problem.incompatible }
 
         let prefix = "<!-- heysound:v1 "
         let suffix = " -->"
-        var profiles: [Profile] = []
-        for line in body.split(whereSeparator: \.isNewline) where line.hasPrefix("<!-- heysound:") {
-            guard line.hasPrefix(prefix), line.hasSuffix(suffix),
-                  let profile = try? JSONDecoder().decode(Profile.self, from: Data(line.dropFirst(prefix.count).dropLast(suffix.count).utf8))
-            else { throw Problem.incompatible }
-            if profile.product == rawValue { profiles.append(profile) }
-        }
-        guard profiles == [expected] else { throw Problem.incompatible }
+        let markers = body.split(whereSeparator: \.isNewline).filter { $0.contains("<!-- heysound:") }
+        guard markers.count == 1, let line = markers.first, line.hasPrefix(prefix), line.hasSuffix(suffix)
+        else { throw Problem.incompatible }
+        let payload = line.dropFirst(prefix.count).dropLast(suffix.count)
+        // v1 is flat and none of its five scalar values contain colons. This
+        // also rejects duplicate or extra keys that JSONDecoder would ignore.
+        guard payload.count(where: { $0 == ":" }) == 5,
+              let profile = try? decoder.decode(Profile.self, from: Data(payload.utf8)),
+              profile == expected else { throw Problem.incompatible }
     }
 }

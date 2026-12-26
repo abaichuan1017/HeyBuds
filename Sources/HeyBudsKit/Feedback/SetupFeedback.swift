@@ -13,25 +13,24 @@ struct SetupFeedback: Encodable, Equatable, Sendable {
     let firmware: String?
     let results: [String: String]
 
-    private static let speakers = Set(["EDIFIER M60", "EDIFIER M90", "Klipsch ProMedia Lumina 2.1"])
     private static let headphones: Set<String> = Set((try? ModelCatalog().models.map(\.name)) ?? [])
     static let statuses = Set(["passed", "failed", "skipped", "restoreFailed", "stopped"])
-    static let fields = ["connection", "battery", "anc", "transparency", "off", "multipoint", "eq", "game", "spatial", "volume", "lighting", "input"]
+    private static let headphoneFields = ["connection", "battery", "anc", "transparency", "off", "multipoint", "eq", "game", "spatial"]
+    static let fields = headphoneFields + ["volume", "lighting", "input"]
 
     init?(product: String, version: String?, model: String, firmware: String?, results: [String: String]) {
         guard let target = SetupProduct(rawValue: product), target.version == version,
               results["connection"] != nil, results.count <= Self.fields.count else { return nil }
         let buds = target == .heybuds
-        let allowed = buds ? Set(Self.fields.prefix(9)) : Set(["connection", "volume", "lighting", "input", "eq"])
+        let speaker = CheckedSpeaker(rawValue: model) ?? .audio
+        let allowed = buds ? Self.headphoneFields : ["connection"] + speaker.features
         guard results.keys.allSatisfy(allowed.contains), results.values.allSatisfy(Self.statuses.contains),
               results["connection"] == "passed" || results.count == 1 else { return nil }
         self.product = product
         self.version = target.version
-        let names = buds ? Self.headphones : Self.speakers
-        let generic = buds ? "Generic Bluetooth Headphones" : "Generic Bluetooth Speaker"
-        // Emit the catalog's canonical spelling (including its Unicode normalization).
-        let canonical = names.first { $0 == model }
-        self.model = canonical ?? generic
+        // Emit only canonical catalog spellings and drop firmware on generic reports.
+        let canonical = buds ? Self.headphones.first { $0 == model } : (speaker == .audio ? nil : speaker.rawValue)
+        self.model = canonical ?? (buds ? "Generic Bluetooth Headphones" : CheckedSpeaker.audio.rawValue)
         if canonical != nil, let firmware, firmware.utf8.count <= 19,
            firmware.range(of: #"^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}\z"#, options: .regularExpression) != nil {
             self.firmware = firmware
@@ -48,7 +47,8 @@ struct SetupFeedback: Encodable, Equatable, Sendable {
     var title: String { "[\(product == "heybuds" ? "HeyBuds" : "HeySpeaker")] \(model)" }
     func draft(publicIssue: Bool) throws -> URL {
         let text = String(decoding: try encoded(), as: UTF8.self)
-        var parts = URLComponents(string: publicIssue ? AppIdentity.projectURL.absoluteString + "/issues/new" : "mailto:")
+        guard let target = SetupProduct(rawValue: product) else { throw URLError(.badURL) }
+        var parts = URLComponents(string: publicIssue ? target.projectURL.absoluteString + "/issues/new" : "mailto:")
         parts?.queryItems = [URLQueryItem(name: publicIssue ? "title" : "subject", value: title),
                              URLQueryItem(name: "body", value: publicIssue ? "\u{60}\u{60}\u{60}json\n\(text)\n\u{60}\u{60}\u{60}" : text)]
         let escaped = parts?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")

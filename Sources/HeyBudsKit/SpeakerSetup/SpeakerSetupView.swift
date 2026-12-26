@@ -88,17 +88,36 @@ import HeyBudsBluetooth
         }
     }
 
+    private var ambiguousMessage: String {
+        L("无法区分同名音箱。请断开或关闭其他同名设备，再重新测试。",
+          "Cannot distinguish speakers with the same name. Disconnect or turn off the others and test again.")
+    }
+
     @ViewBuilder private var discovery: some View {
         if path == .edifier {
             Text(edifier.status)
-            ForEach(edifier.candidates) { candidate in
-                Button(candidate.label) { connect { edifier.connect(candidate) } }
+            if edifier.scanComplete {
+                if edifier.candidates.contains(where: { !edifier.selectable($0) }) {
+                    Text(ambiguousMessage).foregroundStyle(.orange)
+                }
+                ForEach(edifier.candidates) { candidate in
+                    Button("\(candidate.name) · \(candidate.signal) dBm") { connect { edifier.connect(candidate) } }
+                        .disabled(!edifier.selectable(candidate))
+                }
             }
         } else if path == .lumina {
-            Text(lumina.message.isEmpty ? L("请选择附近的 Lumina 音箱。", "Select a nearby Lumina speaker.") : lumina.message)
-            ForEach(lumina.candidates) { candidate in
-                Button("\(candidate.name) · \(candidate.signal) dBm") { connect { lumina.connect(candidate) } }
-            }
+            if lumina.phase == .scanning {
+                Text(L("正在查找附近的音箱…", "Looking for speakers nearby…"))
+            } else if lumina.phase == .selection {
+                Text(L("请选择附近的 Lumina 音箱。", "Select a nearby Lumina speaker."))
+                if lumina.candidates.contains(where: { !lumina.selectable($0) }) {
+                    Text(ambiguousMessage).foregroundStyle(.orange)
+                }
+                ForEach(lumina.candidates) { candidate in
+                    Button("\(candidate.name) · \(candidate.signal) dBm") { connect { lumina.connect(candidate) } }
+                        .disabled(!lumina.selectable(candidate))
+                }
+            } else if !lumina.message.isEmpty { Text(lumina.message) }
         }
     }
 
@@ -146,11 +165,15 @@ import HeyBudsBluetooth
         case .audio:
             checking = true
             Task {
-                if let (binding, name) = await SpeakerCheck.currentAudio() {
+                switch await SpeakerCheck.currentAudio() {
+                case let .selected(binding, name):
                     route = binding
                     output = name
                     connected(.audio)
-                } else {
+                case .ambiguous:
+                    message = ambiguousMessage
+                    results["connection"] = "failed"
+                case .missing:
                     message = L("请先将蓝牙音箱设为 Mac 默认输出。", "Set a Bluetooth speaker as the Mac default output first.")
                     results["connection"] = "failed"
                 }
@@ -166,9 +189,8 @@ import HeyBudsBluetooth
         message = ""
     }
 
-    private func connect(_ start: () -> Void) {
-        guard !checking, lease != nil, permitted else { return }
-        start()
+    private func connect(_ start: () -> Bool) {
+        guard !checking, !stopping, !saveFailed, lease != nil, permitted, start() else { return }
         checking = true
         message = L("正在验证控制服务和当前设置…", "Verifying controls and current settings…")
         Task {
@@ -222,7 +244,9 @@ import HeyBudsBluetooth
                                               mayStart: { !stopping && permitted && self.route == route })
                 else { return .blocked }
                 try? await Task.sleep(for: .milliseconds(450))
-            } else if SpeakerCheck.currentDefaultID() != route.objectID { return .blocked }
+            } else {
+                guard case let .selected(live, _) = await SpeakerCheck.currentAudio(), live == route else { return .blocked }
+            }
         case .edifier:
             if case let .edifier(setting) = value { edifier.change(setting, restoring: restoring) }
             else { edifier.refresh() }

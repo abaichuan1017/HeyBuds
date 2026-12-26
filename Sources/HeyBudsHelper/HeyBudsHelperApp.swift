@@ -125,7 +125,7 @@ struct HelperRoot: View {
                                 Text(problem.message)
                                 Text(L("未向设备发送指令，原有配置保留。", "No commands sent. Existing profiles are unchanged."))
                             } actions: {
-                                Link(L("查看发布页", "View releases"), destination: AppIdentity.projectURL.appendingPathComponent("releases"))
+                                Link(L("查看发布页", "View releases"), destination: product.projectURL.appendingPathComponent("releases"))
                                 Button(L("重新检查", "Try again")) { choose(product) }.buttonStyle(.glassProminent)
                             }
                         } else {

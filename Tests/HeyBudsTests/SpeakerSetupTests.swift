@@ -5,6 +5,31 @@ import HeyBudsBluetooth
 import Testing
 
 @MainActor struct SpeakerSetupTests {
+    @Test func speakerNamesMustBeUniqueBeforeSelection() {
+        let names = ["EDIFIER M60", "  edifier   m60 ", "EDIFIER M90", "Lumina", "Ｌｕｍｉｎａ"]
+        #expect(!SpeakerCheck.uniqueName("EDIFIER M60", among: names))
+        #expect(!SpeakerCheck.uniqueName("Lumina", among: names))
+        #expect(!SpeakerCheck.uniqueName("Other", among: names))
+        #expect(!SpeakerCheck.uniqueName(" ", among: [" "]))
+        #expect(SpeakerCheck.uniqueName("EDIFIER M90", among: names))
+    }
+
+    @Test func defaultOutputMustHaveAUniqueRouteAndName() {
+        let selected = BluetoothAudioRoute(uid: "selected", objectID: 12)
+        func output(_ name: String, route: BluetoothAudioRoute) -> DeviceCandidate {
+            DeviceCandidate(id: route.uid, name: name, audioConnected: true,
+                            classicAddress: nil, systemAudioOnly: true, audioRoute: route)
+        }
+        let first = output("Speaker", route: selected)
+        let duplicate = output("speaker", route: .init(uid: "another", objectID: 13))
+        let reused = output("Other", route: .init(uid: "replacement", objectID: 12))
+        #expect(SpeakerCheck.audioChoice([first], defaultID: 12) == .selected(selected, "Speaker"))
+        #expect(SpeakerCheck.audioChoice([first], defaultID: nil) == .missing)
+        #expect(SpeakerCheck.audioChoice([first], defaultID: 13) == .missing)
+        #expect(SpeakerCheck.audioChoice([first, duplicate], defaultID: 12) == .ambiguous)
+        #expect(SpeakerCheck.audioChoice([first, reused], defaultID: 12) == .ambiguous)
+    }
+
     @Test func stopBeforeTrialDoesNotWrite() async {
         let result = await SpeakerCheck.run(stopping: { true }, read: { .volume(0.5) }) { _, _ in
             Issue.record("No change after a stop request")

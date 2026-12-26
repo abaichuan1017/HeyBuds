@@ -23,7 +23,7 @@ private func exampleFeedback() throws -> SetupFeedback {
         #expect(!String(decoding: try safe.encoded(),as:UTF8.self).contains(name))
     }
     for version in ["123456789", "1.2.3\n", "1.2.3.4.5", "1.2.3+identity", "1.2@example.org"] {
-        let safe = try #require(SetupFeedback(product:"heyspeaker",version:"0.1",model:"EDIFIER M90",
+        let safe = try #require(SetupFeedback(product:"heyspeaker",version:"0.3",model:"EDIFIER M90",
                                              firmware:version,results:["connection":"passed","input":"restoreFailed"]))
         #expect(safe.firmware == nil)
     }
@@ -35,10 +35,10 @@ private func exampleFeedback() throws -> SetupFeedback {
                     ["connection":"arbitrary payload"],["anc":"passed"],["address":"passed"]] {
         #expect(SetupFeedback(product:"heybuds",version:"2.0",model:"",firmware:nil,results:invalid) == nil)
     }
-    for pair: (String, String?) in [("heybuds",nil),("heyspeaker","2.0"),("something","2.0"),("heybuds","1.4.2")] {
+    for pair: (String, String?) in [("heybuds",nil),("heyspeaker","2.0"),("heyspeaker","0.1"),("heyspeaker","0.2"),("something","2.0"),("heybuds","1.4.2")] {
         #expect(SetupFeedback(product:pair.0,version:pair.1,model:"",firmware:nil,results:["connection":"stopped"]) == nil)
     }
-    #expect(SetupFeedback(product:"heyspeaker",version:"0.1",model:"EDIFIER M90",firmware:nil,
+    #expect(SetupFeedback(product:"heyspeaker",version:"0.3",model:"EDIFIER M90",firmware:nil,
                           results:["connection":"passed","anc":"passed"]) == nil)
 }
 
@@ -60,6 +60,40 @@ private func exampleFeedback() throws -> SetupFeedback {
         #expect(draft.queryItems?.first { $0.name == "body" }?.value?.contains(text) == true)
     }
     #expect(throws: (any Error).self) { try report.save(in: file) }
+}
+
+@Test func feedbackRestrictsEachSpeakerToItsVerifiableSettings() throws {
+    let expected: [CheckedSpeaker: Set<String>] = [
+        .audio: ["volume"], .m60: ["lighting", "input"], .m90: ["input"], .lumina: ["lighting", "input"]
+    ]
+    for (model, supported) in expected {
+        for feature in ["volume", "lighting", "input", "eq", "anc"] {
+            let report = SetupFeedback(product: "heyspeaker", version: "0.3", model: model.rawValue,
+                                       firmware: "1.0.1", results: ["connection":"passed", feature:"passed"])
+            #expect((report != nil) == supported.contains(feature))
+            if model == .audio { #expect(report?.firmware == nil) }
+        }
+    }
+    let generic = try #require(SetupFeedback(product: "heyspeaker", version: "0.3", model: "Personal speaker",
+                                              firmware: "1.2.3", results: ["connection":"passed", "volume":"passed"]))
+    #expect(generic.model == "Generic Bluetooth Speaker")
+    #expect(generic.firmware == nil)
+    #expect(SetupFeedback(product: "heyspeaker", version: "0.3", model: "Personal speaker", firmware: nil,
+                          results: ["connection":"passed", "input":"passed"]) == nil)
+}
+
+@Test func feedbackUsesTheSpeakerRepositoryAndVerifiedVersion() throws {
+    let report = try #require(SetupFeedback(product: "heyspeaker", version: "0.3", model: "EDIFIER M60",
+                                            firmware: nil, results: ["connection":"passed","input":"skipped"]))
+    let issue = try #require(URLComponents(url: report.draft(publicIssue: true), resolvingAgainstBaseURL: false))
+    #expect(issue.scheme == "https")
+    #expect(issue.host == "github.com")
+    #expect(issue.path == "/HeySound/HeySpeaker/issues/new")
+    #expect(issue.queryItems?.first { $0.name == "title" }?.value == "[HeySpeaker] EDIFIER M60")
+    let text = String(decoding: try report.encoded(), as: UTF8.self)
+    #expect(issue.queryItems?.first { $0.name == "body" }?.value?.contains(text) == true)
+    #expect(report.version == "0.3")
+    #expect(report.helper == "1.0")
 }
 
 @Test func feedbackTreatsOnlyConfirmedServerResponsesAsSuccess() throws {
