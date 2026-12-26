@@ -64,6 +64,12 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         let exchange:AsyncExchange<OPOFrame>
     }
     private var pending:Pending?
+    // The radio can ask for time while a query is waiting for its reply.
+    // Serialize only the writes here, keeping that exchange open.
+    private let output = RequestGate()
+    private var clockReply: Task<Void, Never>?
+    private var clockAnswered = false
+    private var opening: OPOOpening?
     private var counterSequence:UInt8?
     private var counterTimeouts=Set<UInt16>()
     private var changingNoise=false
@@ -164,12 +170,16 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         let named=catalog.model(productID:nil,name:name,matching:.oppo)
         if standardSPP && named?.id != "8CD10F" { throw ProtocolError.unsupported }
         try await transport.open()
+        guard generation == token else { throw ProtocolError.disconnected }
         if transport.label == "BLE GATT" {
-            // OPOv1 BLE session opener documented by the reference protocol notes.
-            try await transport.send(Data([0xAA,7,0,0,0,1,1,0,0,0x12]))
-            try await Task.sleep(for:.seconds(2))
-            try await transport.send(try OPOFrameCodec.encode(OPOFrame(command:0x8500,sequence:2,payload:[0,0xB5,0x50,0xA0,0x69])))
-            try await Task.sleep(for:.milliseconds(1600))
+            let handshake = OPOOpening()
+            opening = handshake
+            defer { if opening === handshake { opening = nil } }
+            sequence = 2
+            let bitmap = try await handshake.start(on: transport)
+            guard generation == token else { throw ProtocolError.disconnected }
+            if let bitmap { state.apply(bitmap) }
+            clockAnswered = true
         }
         codec.modelID=named?.id
         codec.acceptsRealmeHeader=named.map { OppoRevisions.alternateHeader.contains($0.id) } == true
@@ -177,7 +187,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         let productFirst=named.map { OppoRevisions.deviceCounter.contains($0.id) } == true
         if productFirst { _ = try? await request(Command.product) }
         if standardSPP && (identified?.id != "8CD10F" || restricted) { throw ProtocolError.unsupported }
-        _ = try? await request(Command.capabilities)
+        if state.supportedCommands == nil { _ = try? await request(Command.capabilities) }
         if !productFirst { _ = try? await request(Command.product) }
         try Task.checkCancellation()
         guard generation == token else { throw ProtocolError.disconnected }
@@ -443,6 +453,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             self?.close(); self?.onClose?("Bluetooth write did not complete")
         },send:{ [weak self,transport] in
             guard let self, self.generation == token else { throw ProtocolError.disconnected }
+            try await self.output.acquire()
+            defer { self.output.release() }
             try await transport.sendRequest(bytes) {
                 guard self.generation == token, self.modelEpoch == epoch else { throw ProtocolError.disconnected }
                 if Command.allowedWrites.contains(command), self.model?.id != expectedModel || self.restricted {
@@ -488,9 +500,32 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         counterSequence=frame.sequence
         return true
     }
+    private func answerTimeRequest(_ frame: OPOFrame) {
+        // QuickBuds §11: Nord Buds 3 Pro may reset the Classic link if its
+        // request is unanswered. Do not infer protocol from generic SPP.
+        guard !clockAnswered, transport.label != "BLE GATT", let uuid = transport.serviceUUID?.uppercased(),
+              EarbudFamily.oppo.classicServiceUUIDs.contains(uuid),
+              let hardware = state.productID == nil ? catalog.model(productID:nil, name:name, matching:.oppo) : identified,
+              ["064414", "065414"].contains(hardware.id), OPOOpening.isTimeRequest(frame)
+        else { return }
+        clockAnswered = true
+        let token = generation
+        clockReply = Task { [weak self] in
+            guard let self else { return }
+            do { try await self.output.acquire() } catch { return }
+            defer { self.output.release() }
+            guard token == self.generation, !Task.isCancelled,
+                  let current = self.state.productID == nil ? self.catalog.model(productID:nil, name:self.name, matching:.oppo) : self.identified,
+                  current.id == hardware.id else { return }
+            try? await self.transport.send(OPOOpening.reply(sequence: frame.sequence))
+        }
+    }
+
     private func receive(_ bytes:Data) {
         for frame in codec.feed(bytes) {
             onDiagnostic?(String(format:"RX %04X, %d bytes",frame.command,frame.payload.count))
+            if let opening, opening.consume(frame) { continue }
+            if frame.command == 0x0500 { answerTimeRequest(frame); continue }
             if frame.command == 0x8202, frame.payload.count >= 2, frame.payload[0] == 0 {
                 let body=Array(frame.payload.dropFirst())
                 state.apply(OPOFrame(command:0x0204,payload:body),t500:model?.isT500 == true,model:model)
@@ -545,6 +580,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         if let additionalSession { additionalSession.close();return }
         if let brandSession { brandSession.close();return }
         ready=false; generation=UUID(); poll?.cancel(); poll=nil
+        opening?.cancel(); opening = nil
+        clockReply?.cancel(); clockReply = nil; clockAnswered = false
         pending?.exchange.cancel(); pending=nil
         counterTimeouts.removeAll(); counterSequence=nil
         retrySwitchAfter.removeAll()
