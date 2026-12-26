@@ -117,7 +117,7 @@ public struct BrandFrameCodec:Sendable {
         while index < bytes.count {
             guard index+2 <= bytes.count else { return nil }
             let count=Int(bytes[index+1]),end=index+2+count
-            guard end <= bytes.count else { return nil }
+            guard end <= bytes.count, result[bytes[index]] == nil else { return nil }
             result[bytes[index]]=Array(bytes[index+2..<end]);index=end
         }
         return result

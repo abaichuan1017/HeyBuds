@@ -31,7 +31,8 @@ public struct RemoteHost: Equatable, Identifiable, Sendable {
     public var flags: UInt8
     public var protocolIndex:UInt8? = nil
     public var id: String { protocolIndex.map { "peer-index:\($0)" } ?? Data(address).base64EncodedString() }
-    public var connected: Bool { connection == 2 }
+    var vivoConnected: Bool? = nil
+    public var connected: Bool { vivoConnected ?? (connection == 2) }
     public var current: Bool { flags & 1 != 0 }
     public var audioActive: Bool { flags & 4 != 0 }
     public var preferred: Bool { flags & 2 != 0 }
@@ -57,6 +58,10 @@ public struct DeviceState: Sendable {
     public var sonyNoise: SonyNoiseState?
     public var samsungControls: SamsungControlState?
     public var eq: UInt8?
+    package var honorANCLevel: UInt8?
+    public var edifierAmbient: Int?
+    public var edifierSlot: UInt8?
+    package var edifierSceneExtra: UInt8?
     public var spatial: UInt8?
     public var switches: [UInt8:Bool] = [:]
     public var customEQ: [CustomEQEntry] = []

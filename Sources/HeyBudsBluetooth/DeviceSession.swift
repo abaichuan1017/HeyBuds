@@ -555,6 +555,14 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         guard let samsung=additionalSession as? SamsungSession else { throw ProtocolError.unsupported }
         return try await samsung.setANCLevel(level)
     }
+    public func setEdifierAmbient(_ level:Int) async throws -> WriteOutcome {
+        guard let brandSession else { throw ProtocolError.unsupported }
+        return try await brandSession.setEdifierAmbient(level)
+    }
+    public func setEdifierSlot(_ slot:UInt8) async throws -> WriteOutcome {
+        guard let brandSession else { throw ProtocolError.unsupported }
+        return try await brandSession.setEdifierSlot(slot)
+    }
     public func setSpatial(_ mode:UInt8) async throws -> WriteOutcome {
         if let local { return try await local.setSpatial(mode) }
         if let xiaomi=additionalSession as? XiaomiSession { return try await xiaomi.setSpatial(mode) }

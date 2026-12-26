@@ -12,6 +12,9 @@ import HeyBudsProtocol
             throw ProtocolError.unsupported
         }
         if kind == "BLE" {
+            if family == .vivo, EarbudFamily.normalize(device.name) == "vivotws5" {
+                return BLETransport(name:device.name,profile:.vivoTWS5)
+            }
             if family == .oppo { return BLETransport(name:device.name) }
             if family == .bose,BoseProfile.named(device.protocolName)?.prefersBLE == true { return BLETransport(name:device.name,profile:.bose) }
             if family == .jbl,JBLProfile.named(device.protocolName)?.usesBLE == true { return BLETransport(name:device.name,profile:.jbl) }

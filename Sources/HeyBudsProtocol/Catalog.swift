@@ -185,10 +185,12 @@ public struct ModelCatalog: Sendable {
                 aliases:entry["children"].elements.compactMap { $0["name"].text },noiseOptions:noise,presets:presets)
         }
         imported = imported.map(OppoRevisions.enrich)
-        for name in ["MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels","AccessoryModels"] {
-            let migrated = try resource(name)
+        let revisions = try resource("BrandRevisions")
+        for name in ["BrandRevisions","MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels","AccessoryModels"] {
+            let migrated = try name == "BrandRevisions" ? revisions : resource(name)
             for entry in migrated["models"].elements {
-                guard let model=DeviceModel.migrated(entry) else { throw ProtocolError.invalidPayload }
+                let updated = entry.withBrandRevision(revisions["revisions"][entry["id"].text ?? ""])
+                guard let model=DeviceModel.migrated(updated) else { throw ProtocolError.invalidPayload }
                 imported.append(model)
             }
         }
@@ -208,7 +210,7 @@ public struct ModelCatalog: Sendable {
             }
         }
         byID=ids; byProductID=products; byName=names
-        let fallbackModels = models.filter { [.vivo,.huawei,.edifier].contains($0.family) }
+        let fallbackModels = models.filter { [.vivo,.huawei,.edifier].contains($0.family) && !$0.raw["exactIdentity"].enabled }
         fallbackNames=fallbackModels.sorted { $0.name.count > $1.name.count }.map { model in
             return NameMatch(model:model,name:EarbudFamily.normalize(model.name),
                 aliases:model.aliases.map(EarbudFamily.normalize),tokens:Set(model.aliases.map { $0.lowercased() }))
@@ -240,7 +242,10 @@ public struct ModelCatalog: Sendable {
             case .vivo:
                 return !tokens.isDisjoint(with:match.tokens) || normalized.contains(match.name)
             case .huawei: return !match.model.id.hasPrefix("honor:") && ([match.name]+match.aliases).contains(where:normalized.hasPrefix)
-            case .edifier: return normalized.contains(match.name)
+            case .edifier:
+                if normalized.contains("w200bt") { return match.name == "w200bt" && ["edifierw200bt","漫步者w200bt"].contains(normalized) }
+                if normalized.contains("freepro") || normalized.contains("w830nb") { return false }
+                return normalized.contains(match.name)
             default:return false
             }
         }?.model
@@ -258,7 +263,7 @@ public struct ModelCatalog: Sendable {
     }
 
     private static func allowsOverride(_ model: DeviceModel) -> Bool {
-        model.family.allowsModelOverride && !automaticXiaomiIDs.contains(model.id)
+        model.family.allowsModelOverride && !model.raw["exactIdentity"].enabled && !automaticXiaomiIDs.contains(model.id)
     }
 
     public func overrideModels(for family: EarbudFamily) -> [DeviceModel] {

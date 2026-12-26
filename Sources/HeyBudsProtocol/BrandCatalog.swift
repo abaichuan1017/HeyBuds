@@ -7,7 +7,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
     public func transportKinds(for name:String) -> [String] {
         if self == .xiaomi,let profile=XiaomiProfile.named(name) { return profile.transportKinds }
         if self == .jbl { return JBLProfile.named(name)?.usesBLE == true ? ["BLE"] : ["RFCOMM"] }
-        if self == .oppo { return ["RFCOMM","BLE"] }
+        if self == .oppo || (self == .vivo && Self.normalize(name) == "vivotws5") { return ["RFCOMM","BLE"] }
         if self == .bose,BoseProfile.named(name)?.prefersBLE == true { return ["BLE"] }
         return ["RFCOMM"]
     }
@@ -21,6 +21,8 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
     public static func detect(_ name:String) -> EarbudFamily? {
         if XiaomiProfile.named(name) != nil { return .xiaomi }
         let n=normalize(name)
+        if ["honorearbudsx10pro","荣耀earbudsx10pro","honorearbudss2","荣耀earbudss2","honorchoiceearbudsx5spro","honorchoicex5spro","荣耀亲选耳机x5spro"].contains(n) { return .huawei }
+        if ["花再freepro","w830nb"].contains(n) { return .edifier }
         if ["oppo","enco","oneplus","realme"].contains(where:n.contains) { return .oppo }
         if n.hasPrefix("vivotws") || n.hasPrefix("iqootws") || n == "vivoheadphones" || n == "iqooheadphones" { return .vivo }
         if ["huawei","freebuds","freeclip","freearc","freelace","eyewear"].contains(where:n.hasPrefix) { return .huawei }

@@ -2,7 +2,7 @@
 import Foundation
 
 public enum BrandState {
-    @discardableResult public static func apply(_ frame:BrandFrame,model:DeviceModel,to state:inout DeviceState) -> Bool {
+    @discardableResult public static func apply(_ frame:BrandFrame,model:DeviceModel,to state:inout DeviceState,vivoGATT:Bool = false) -> Bool {
         let p=frame.payload,c=frame.command
         var observed:UInt16?
         switch model.family {
@@ -31,7 +31,14 @@ public enum BrandState {
                 state.placement[.left]=p[1] & 4 != 0 ? 3 : p[1] & 1 != 0 ? 4 : 1
                 state.placement[.right]=p[1] & 8 != 0 ? 3 : p[1] & 2 != 0 ? 4 : 1;observed=Command.wear
             case 0x8249:
-                guard let hosts=vivoHosts(p) else { return false };state.hosts=hosts;observed=Command.hosts
+                guard var hosts=vivoHosts(p) else { return false }
+                if vivoGATT {
+                    for index in hosts.indices {
+                        hosts[index].address.reverse()
+                        hosts[index].vivoConnected = hosts[index].connection != 0
+                    }
+                }
+                state.hosts=hosts;observed=Command.hosts
                 // GAIA has no automatic-priority setting. Do not synthesize one.
             case 0x821C:
                 guard p.count >= 2,p[0] == 0 else { return false }
@@ -41,28 +48,46 @@ public enum BrandState {
             default:return false
             }
         case .huawei:
-            guard let fields=BrandFrameCodec.tlv(p) else { return false }
+            guard !model.isWingcloud || c == 0x0127,
+                  let fields = model.isWingcloud ? Wingcloud.fields(p) : BrandFrameCodec.tlv(p),
+                  fields[127] == nil else { return false }
             switch c {
             case 0x0108,0x0127:
-                guard let levels=fields[2],!levels.isEmpty else { return false }
+                guard let levels=fields[2], (1...3).contains(levels.count), levels.contains(where: { $0 <= 100 }),
+                      levels.allSatisfy({ $0 <= 100 || $0 == 255 }),
+                      !model.raw["exactIdentity"].enabled || levels.count == 3 else { return false }
+                if model.isWingcloud {
+                    guard c == 0x0127, levels.allSatisfy({ $0 <= 100 }) else { return false }
+                    for (index,slot) in BatterySlot.allCases.enumerated() {
+                        state.batteries[slot] = index == 2 && levels[index] == 0 ? nil : BatteryReading(percent:Int(levels[index]))
+                    }
+                    observed = Command.battery
+                    break
+                }
                 for (i,slot) in BatterySlot.allCases.enumerated() {
                     if model.singleBattery && i > 0 { state.batteries[slot]=nil;continue }
                     if i < levels.count { setBattery(levels[i],slot:slot,charging:(fields[3].flatMap { i < $0.count ? $0[i] : nil } ?? 0) != 0,state:&state) }
                 };observed=Command.battery
             case 0x2B2A:
-                guard let value=fields[1],value.count == 2 else { return false }
+                guard let value=fields[1], value.count == 2,
+                      model.noiseOptions.contains(where: { $0.writeBytes.first == value[1] }) else { return false }
+                if model.isX10Pro && value[0] <= 3 && (value[1] == 1 || (value[1] == 0 && state.honorANCLevel == nil)) {
+                    state.honorANCLevel = value[0]
+                }
                 switch value[1] {
                 case 0:state.noise = .off
                 case 1:state.noise=model.noiseOptions.first { $0.mode != .anc && $0.writeBytes == [1,value[0]] }?.mode ?? .anc
                 case 2:state.noise = .transparency
                 default:return false
                 };observed=Command.noise
-            case 0x2B11,0x2B6C,0x2B2F:
+            case 0x2B11,0x2B6C,0x2B2F,0x2B2E:
+                guard c == 0x2B11 ? model.function["wearDetection"].enabled :
+                    c == 0x2B6C ? model.supportsGame : model.hasMultiDevice && c == model.dualQuery else { return false }
                 let type:UInt8=c == 0x2B6C ? 2 : 1
-                guard let byte=fields[type]?.first,byte <= 1 else { return false }
+                guard fields[type]?.count == 1,let byte=fields[type]?.first,byte <= 1 else { return false }
                 state.switches[c == 0x2B11 ? 4 : c == 0x2B6C ? 6 : 0x11]=byte == 1;observed=Command.switches
             case 0x2B4A:
-                guard fields[1]?.first == 1,let selected=fields[2]?.first else { return false }
+                guard !model.isWingcloud, fields[1] == [1],fields[2]?.count == 1,let selected=fields[2]?.first else { return false }
                 state.eq=selected;observed=Command.equalizer
                 // An ordinary EQ response does not establish that custom slots
                 // were read. Missing/corrupt slot data must preserve the last list.
@@ -73,14 +98,14 @@ public enum BrandState {
             case 0x2B03:
                 for (type,slot):(UInt8,BatterySlot) in [(8,.left),(9,.right)] {
                     if let value=fields[type]?.first,value <= 1 { state.placement[slot]=value == 1 ? 3 : 1 }
-                };observed=Command.wear
+                }
+                guard [8,9].contains(where:{ fields[UInt8($0)] == [1] || fields[UInt8($0)] == [0] }) else { return false }
+                observed=Command.wear
             // Host enumeration is collected atomically in the session, never incrementally published.
             default:return false
             }
         case .edifier:
-            if c == 0xD0,let level=p.first,level <= 100 { setBattery(level,slot:.left,charging:false,state:&state);observed=Command.battery }
-            else if c == 0xCC,let mode=p.first,let value=([1:NoiseMode.off,2:.anc,3:.transparency])[Int(mode)] { state.noise=value;observed=Command.noise }
-            else { return false }
+            observed = edifier(frame,model:model,state:&state)
         case .xiaomi:
             if p.starts(with:[2,2,4,7]),p.count >= 5 {
                 for (i,slot) in BatterySlot.allCases.enumerated() where p.count > i+4 { setBattery(p[i+4],slot:slot,charging:false,state:&state) }

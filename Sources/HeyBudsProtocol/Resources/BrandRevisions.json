@@ -1,0 +1,642 @@
+{
+  "models": [
+    {
+      "id": "huawei:FreeBuds6",
+      "name": "HUAWEI FreeBuds 6",
+      "children": [
+        {
+          "name": "FreeBuds 6"
+        }
+      ],
+      "brand": "HUAWEI",
+      "protocolFamily": "huawei",
+      "route": "FreeBuds6",
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0,
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1,
+            255
+          ]
+        },
+        {
+          "mode": "smart",
+          "bytes": [
+            1,
+            3
+          ]
+        },
+        {
+          "mode": "light",
+          "bytes": [
+            1,
+            1
+          ]
+        },
+        {
+          "mode": "medium",
+          "bytes": [
+            1,
+            0
+          ]
+        }
+      ],
+      "function": {
+        "wearDetection": true,
+        "gameMode": true,
+        "multiDevicesConnect": false
+      },
+      "presets": [
+        {
+          "id": 0,
+          "zh": "默认",
+          "en": "Default"
+        },
+        {
+          "id": 2,
+          "zh": "低音增强",
+          "en": "Bass"
+        },
+        {
+          "id": 3,
+          "zh": "高音增强",
+          "en": "Treble"
+        },
+        {
+          "id": 9,
+          "zh": "人声",
+          "en": "Vocals"
+        }
+      ],
+      "sourceCapabilities": {
+        "SupportsRfcommBattery": true,
+        "SupportsAncStateReadback": true
+      },
+      "exactIdentity": true
+    },
+    {
+      "id": "huawei:FreeBuds7",
+      "name": "HUAWEI FreeBuds 7",
+      "children": [
+        {
+          "name": "FreeBuds 7"
+        }
+      ],
+      "brand": "HUAWEI",
+      "protocolFamily": "huawei",
+      "route": "FreeBuds7",
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0,
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1,
+            255
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2,
+            2
+          ]
+        }
+      ],
+      "function": {
+        "wearDetection": true,
+        "gameMode": true,
+        "multiDevicesConnect": true
+      },
+      "presets": [
+        {
+          "id": 5,
+          "zh": "均衡",
+          "en": "Balanced"
+        },
+        {
+          "id": 9,
+          "zh": "人声",
+          "en": "Vocals"
+        },
+        {
+          "id": 2,
+          "zh": "低音增强",
+          "en": "Bass"
+        },
+        {
+          "id": 13,
+          "zh": "电影",
+          "en": "Movie"
+        },
+        {
+          "id": 15,
+          "zh": "播客",
+          "en": "Podcast"
+        },
+        {
+          "id": 14,
+          "zh": "游戏",
+          "en": "Game"
+        },
+        {
+          "id": 16,
+          "zh": "运动",
+          "en": "Sport"
+        }
+      ],
+      "sourceCapabilities": {
+        "SupportsRfcommBattery": true,
+        "SupportsAncStateReadback": true
+      },
+      "exactIdentity": true,
+      "productCode": "000174",
+      "hardware": "ZAB1",
+      "switchOnly": true
+    },
+    {
+      "id": "honor:earbuds-x10-pro",
+      "name": "HONOR Earbuds X10 Pro",
+      "children": [
+        {
+          "name": "荣耀Earbuds X10 Pro"
+        }
+      ],
+      "brand": "HONOR",
+      "protocolFamily": "huawei",
+      "route": "earbuds-x10-pro",
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0,
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1,
+            3
+          ]
+        },
+        {
+          "mode": "smart",
+          "bytes": [
+            1,
+            3
+          ]
+        },
+        {
+          "mode": "light",
+          "bytes": [
+            1,
+            1
+          ]
+        },
+        {
+          "mode": "medium",
+          "bytes": [
+            1,
+            0
+          ]
+        },
+        {
+          "mode": "deep",
+          "bytes": [
+            1,
+            2
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2,
+            255
+          ]
+        }
+      ],
+      "function": {
+        "wearDetection": false,
+        "gameMode": false,
+        "multiDevicesConnect": true
+      },
+      "presets": [],
+      "sourceCapabilities": {
+        "SupportsRfcommBattery": true,
+        "SupportsAncStateReadback": true
+      },
+      "exactIdentity": true,
+      "hardware": "SCT-T10C",
+      "switchOnly": true
+    },
+    {
+      "id": "honor:earbuds-s2",
+      "name": "HONOR Earbuds S2",
+      "children": [
+        {
+          "name": "荣耀Earbuds S2"
+        }
+      ],
+      "brand": "HONOR",
+      "protocolFamily": "huawei",
+      "route": "earbuds-s2",
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0,
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1,
+            255
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2,
+            255
+          ]
+        },
+        {
+          "mode": "light",
+          "bytes": [
+            1,
+            1
+          ]
+        },
+        {
+          "mode": "medium",
+          "bytes": [
+            1,
+            0
+          ]
+        },
+        {
+          "mode": "deep",
+          "bytes": [
+            1,
+            2
+          ]
+        }
+      ],
+      "function": {},
+      "presets": [],
+      "sourceCapabilities": {
+        "SupportsRfcommBattery": true,
+        "SupportsAncStateReadback": true
+      },
+      "exactIdentity": true,
+      "hardware": "SCT-T10"
+    },
+    {
+      "id": "honor:choice-x5s-pro",
+      "name": "HONOR CHOICE Earbuds X5s Pro",
+      "children": [
+        {
+          "name": "HONOR CHOICE X5s Pro"
+        },
+        {
+          "name": "荣耀亲选耳机X5s Pro"
+        }
+      ],
+      "brand": "HONOR",
+      "protocolFamily": "huawei",
+      "route": "choice-x5s-pro",
+      "noise": [],
+      "function": {},
+      "presets": [],
+      "sourceCapabilities": {
+        "SupportsRfcommBattery": false,
+        "SupportsAncStateReadback": false
+      },
+      "exactIdentity": true,
+      "hardware": "USFY",
+      "wingcloud": true
+    },
+    {
+      "id": "edifier:W830NB",
+      "name": "EDIFIER W830NB",
+      "children": [
+        {
+          "name": "W830NB"
+        },
+        {
+          "name": "漫步者 W830NB"
+        }
+      ],
+      "brand": "EDIFIER",
+      "protocolFamily": "edifier",
+      "function": {
+        "singleBattery": true,
+        "spatialTypes": [
+          0,
+          1,
+          2
+        ]
+      },
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            27,
+            6
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            27,
+            1
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            27,
+            5
+          ]
+        }
+      ],
+      "presets": [
+        {
+          "id": 0,
+          "zh": "经典",
+          "en": "Classic"
+        },
+        {
+          "id": 1,
+          "zh": "流行",
+          "en": "Pop"
+        },
+        {
+          "id": 2,
+          "zh": "古典",
+          "en": "Classical"
+        },
+        {
+          "id": 3,
+          "zh": "摇滚",
+          "en": "Rock"
+        }
+      ],
+      "exactIdentity": true
+    },
+    {
+      "id": "edifier:182",
+      "name": "漫步者·花再 Free Pro",
+      "children": [
+        {
+          "name": "EDIFIER Free Pro"
+        },
+        {
+          "name": "EDIFIER 花再 Free Pro"
+        },
+        {
+          "name": "漫步者 Free Pro"
+        },
+        {
+          "name": "花再 Free Pro"
+        }
+      ],
+      "brand": "EDIFIER",
+      "protocolFamily": "edifier",
+      "function": {
+        "singleBattery": true,
+        "gameMode": true
+      },
+      "noise": [
+        {
+          "mode": "anc",
+          "bytes": [
+            2
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            3
+          ]
+        }
+      ],
+      "presets": [
+        {
+          "id": 0,
+          "zh": "经典",
+          "en": "Classic"
+        },
+        {
+          "id": 1,
+          "zh": "流行",
+          "en": "Pop"
+        },
+        {
+          "id": 2,
+          "zh": "古典",
+          "en": "Classical"
+        },
+        {
+          "id": 3,
+          "zh": "摇滚",
+          "en": "Rock"
+        }
+      ],
+      "exactIdentity": true
+    },
+    {
+      "id": "edifier:W200BTPlus",
+      "name": "EDIFIER W200BT Plus",
+      "children": [
+        {
+          "name": "W200BT Plus"
+        },
+        {
+          "name": "漫步者 W200BT Plus"
+        }
+      ],
+      "brand": "EDIFIER",
+      "protocolFamily": "edifier",
+      "function": {
+        "singleBattery": true
+      },
+      "noise": [],
+      "presets": [
+        {
+          "id": 0,
+          "zh": "经典",
+          "en": "Classic"
+        },
+        {
+          "id": 1,
+          "zh": "流行",
+          "en": "Pop"
+        },
+        {
+          "id": 2,
+          "zh": "古典",
+          "en": "Classical"
+        },
+        {
+          "id": 3,
+          "zh": "摇滚",
+          "en": "Rock"
+        }
+      ],
+      "exactIdentity": true
+    }
+  ],
+  "revisions": {
+    "huawei:FreeBuds3": {
+      "sourceCapabilities": {
+        "SupportsRfcommBattery": true
+      },
+      "noise": []
+    },
+    "huawei:FreeBuds4E": {
+      "presets": [
+        {
+          "id": 1,
+          "zh": "默认",
+          "en": "Default"
+        },
+        {
+          "id": 2,
+          "zh": "低音增强",
+          "en": "Bass"
+        },
+        {
+          "id": 3,
+          "zh": "高音增强",
+          "en": "Treble"
+        }
+      ],
+      "sourceCapabilities": {
+        "SupportsEqualizer": true
+      }
+    },
+    "huawei:FreeBuds5": {
+      "presets": [
+        {
+          "id": 1,
+          "zh": "默认",
+          "en": "Default"
+        },
+        {
+          "id": 2,
+          "zh": "低音增强",
+          "en": "Bass"
+        },
+        {
+          "id": 3,
+          "zh": "高音增强",
+          "en": "Treble"
+        },
+        {
+          "id": 9,
+          "zh": "人声",
+          "en": "Vocals"
+        }
+      ],
+      "sourceCapabilities": {
+        "SupportsEqualizer": true
+      }
+    },
+    "huawei:FreeBudsPro4": {
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0,
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1,
+            255
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2,
+            255
+          ]
+        }
+      ],
+      "sourceCapabilities": {
+        "SupportsTransparency": true,
+        "SupportsAncStateReadback": true
+      }
+    },
+    "huawei:FreeBuds7I": {
+      "function": {
+        "wearDetection": true,
+        "gameMode": true,
+        "multiDevicesConnect": true
+      },
+      "sourceCapabilities": {
+        "SupportsLowLatency": true,
+        "SupportsDualConnect": true
+      }
+    },
+    "huawei:FreeClip": {
+      "function": {
+        "wearDetection": true,
+        "gameMode": true,
+        "multiDevicesConnect": true
+      },
+      "presets": [
+        {
+          "id": 5,
+          "zh": "默认",
+          "en": "Default"
+        },
+        {
+          "id": 1,
+          "zh": "低音增强",
+          "en": "Bass"
+        },
+        {
+          "id": 2,
+          "zh": "高音增强",
+          "en": "Treble"
+        },
+        {
+          "id": 9,
+          "zh": "人声",
+          "en": "Vocals"
+        }
+      ],
+      "sourceCapabilities": {
+        "SupportsLowLatency": true,
+        "SupportsDualConnect": true,
+        "SupportsWearDetection": true,
+        "SupportsEqualizer": true
+      }
+    },
+    "edifier:W820NB": {
+      "function": {
+        "gameMode": true
+      }
+    }
+  }
+}

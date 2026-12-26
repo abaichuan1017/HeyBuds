@@ -10,7 +10,7 @@ import HeyBudsProtocol
     let automaticXiaomiIDs=Set(XiaomiProfile.allCases.map(\.modelID))
     for family in EarbudFamily.allCases {
         let expected=catalog.models.filter {
-            family.allowsModelOverride && $0.family == family && !automaticXiaomiIDs.contains($0.id)
+            family.allowsModelOverride && $0.family == family && !$0.raw["exactIdentity"].enabled && !automaticXiaomiIDs.contains($0.id)
         }.sorted { $0.name < $1.name }.map(\.id)
         #expect(catalog.overrideModels(for:family).map(\.id) == expected)
     }
@@ -57,7 +57,7 @@ import HeyBudsProtocol
 
 @Test func expansionUsesOnlyModelSpecificControlRoutes() throws {
     let catalog=try ModelCatalog()
-    #expect(catalog.models.count == 288)
+    #expect(catalog.models.count == 298)
     #expect(EarbudFamily.oppo.transportKinds(for:"OPPO Enco X4") == ["RFCOMM","BLE"])
     #expect(EarbudFamily.bose.transportKinds(for:"Bose QuietComfort Ultra Earbuds (2nd Gen)") == ["BLE"])
     #expect(EarbudFamily.bose.transportKinds(for:"Bose QuietComfort 45") == ["RFCOMM"])

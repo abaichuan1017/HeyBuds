@@ -220,7 +220,22 @@ struct PanelView: View {
         }
     }
     @ViewBuilder private var noiseCard:some View {
-        if app.model?.family == .sony {
+        if app.model?.family == .edifier {
+            VStack(spacing:10) {
+                noiseModeButtons
+                if app.state.noise == .transparency, let level = app.state.edifierAmbient {
+                    settingPicker(L("环境声音量","Ambient level"),selection:Binding(get:{level},set:{ value in
+                        app.perform { try await $0.setEdifierAmbient(value) }
+                    }),choices:(-3...3).map { .init($0,String($0)) })
+                }
+                if app.model?.isW830 == true, let slot = app.state.edifierSlot, slot <= 4 {
+                    settingPicker(L("降噪模式","ANC mode"),selection:Binding(get:{slot},set:{ value in
+                        app.perform { try await $0.setEdifierSlot(value) }
+                    }),choices:[.init(1,L("深度","Deep")),.init(2,L("舒适","Comfort")),
+                                .init(3,L("宽频","Broadband")),.init(4,L("防风","Wind reduction"))])
+                }
+            }.card().disabled(!app.canWrite(Command.setNoise,reading:Command.noise))
+        } else if app.model?.family == .sony {
             VStack(spacing:10) {
                 noiseModeButtons
                 if let noise=app.state.sonyNoise,noise.mode == .transparency {
@@ -328,7 +343,7 @@ struct PanelView: View {
     }
     private var spatialControls:some View {
         VStack(alignment:.leading,spacing:9) {
-            Text(L("空间音频","Spatial audio")).fontWeight(.semibold)
+            Text(app.model?.isW830 == true ? L("场景模式","Scene mode") : L("空间音频","Spatial audio")).fontWeight(.semibold)
             ForEach(app.model?.spatialModes ?? [],id:\.self) { mode in
                 Button {
                     guard app.state.spatial != mode || (mode > 0 && app.model?.gameBlocksSpatial == true && (app.state.gameSound ?? 0) > 0) else { return }
@@ -337,7 +352,10 @@ struct PanelView: View {
                     HStack(spacing:10) {
                         Image(systemName:mode == 0 ? "headphones" : mode == 1 ? "hifispeaker.2" : "person.fill.viewfinder")
                             .frame(width:22)
-                        Text(spatialLabel(mode)); Spacer()
+                        if app.model?.isW830 == true {
+                            Text(mode == 0 ? L("音乐","Music") : mode == 1 ? L("游戏","Game") : L("空间音效","Spatial sound"))
+                        } else { Text(spatialLabel(mode)) }
+                        Spacer()
                         if app.state.spatial == mode { Image(systemName:"checkmark").fontWeight(.semibold).foregroundStyle(.tint) }
                     }.padding(.vertical,4).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(!app.canWrite(Command.setSpatial,reading:Command.spatial))
