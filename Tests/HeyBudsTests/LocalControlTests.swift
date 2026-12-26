@@ -83,6 +83,7 @@ import HeyBudsBluetooth
     var devices: [DeviceCandidate]
     var app: AppModel!
     var refreshes = 0
+    var legacyRunning = false
     init() throws {
         defaults = try #require(UserDefaults(suiteName: suite))
         var first = DeviceCandidate(id: "selected", name: "Private nickname", audioConnected: true,
@@ -103,7 +104,7 @@ import HeyBudsBluetooth
         services.monitor = nil
         services.observeOutputs = nil
         services.hasCompetitor = { false }
-        services.hasLegacyController = { false }
+        services.hasLegacyController = { [weak self] in self?.legacyRunning ?? false }
         services.discover = { [weak self] _ in self?.devices ?? [] }
         services.makeSession = { _, _, _, _, _ in Issue.record("Unexpected normal session"); throw ProtocolError.unsupported }
         services.openAudio = { _ in Issue.record("Unexpected audio operation") }
@@ -549,5 +550,37 @@ import HeyBudsBluetooth
         #expect(flow.app.error != nil && f.radio.writes.isEmpty)
         #expect(flow.saved == prior)
         #expect(try Data(contentsOf:broken) == Data([0xFF]))
+    }
+}
+
+@MainActor @Test func helperFallbackKeepsOtherChoicesAndReportsAnEmptyRescan() async throws {
+    try await withSetupPair { fixture, _, flow, _ in
+        fixture.radio.dual = 1
+        flow.start()
+        try await waitForLocal { flow.link != nil && !flow.busy }
+        flow.choose(.dual)
+        try #require(flow.active == .dual)
+        fixture.radio.dual = nil
+        flow.app.performRefresh()
+        try await waitForLocal { !flow.busy }
+        #expect(flow.active == .listening)
+        flow.retry()
+        try await waitForLocal { !flow.busy }
+        #expect(flow.scanResult != nil && flow.link != nil && fixture.refreshes == 1)
+        #expect(fixture.radio.writes.isEmpty)
+    }
+}
+
+@MainActor @Test func helperStopsWhenAnOlderControllerStartsAndPreservesReadOnlyProgress() async throws {
+    try await withSetupPair { fixture, _, flow, directory in
+        flow.start()
+        try await waitForLocal { flow.link != nil && !flow.busy }
+        try #require(flow.saved != nil)
+        fixture.legacyRunning = true
+        flow.recheckController()
+        #expect(flow.device == nil && flow.warning != nil && !flow.app.ready)
+        #expect(flow.app.localProfiles.saved(for: fixture.device) != nil && fixture.radio.writes.isEmpty)
+        #expect(SessionLease.status(.setup, directory: directory) == .free)
+        #expect(!fixture.radio.active)
     }
 }

@@ -11,6 +11,7 @@ import HeyBudsBluetooth
 }
 
 @MainActor final class AppDelegate:NSObject,NSApplicationDelegate,NSPopoverDelegate,UNUserNotificationCenterDelegate {
+    private var applicationLease: SessionLease?
     private var model:AppModel!
     private var statusItem:NSStatusItem!
     private let popover=NSPopover()
@@ -56,6 +57,10 @@ import HeyBudsBluetooth
                 alert.runModal()
             }
             NSApp.terminate(nil);return
+        }
+        applicationLease = SessionLease(.application)
+        if applicationLease == nil, case .held = SessionLease.status(.application) {
+            NSApp.terminate(nil); return
         }
         AppIdentity.migrateLegacyPreferences()
         statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)

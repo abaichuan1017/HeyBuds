@@ -43,7 +43,7 @@ import HeyBudsProtocol
     package var hasLegacyController: () -> Bool = {
         !NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.legacyBundleID).isEmpty ||
         NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.bundleID).contains {
-            $0.bundleURL.flatMap(Bundle.init(url:))?.object(forInfoDictionaryKey: "HeyBudsSetupVersion") as? Int != 1
+            SessionLease.status(.application) != .held($0.processIdentifier)
         }
     }
     package var hasCompetitor:() -> Bool = {

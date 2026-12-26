@@ -11,6 +11,7 @@ import HeyBudsProtocol
     package private(set) var device: DeviceCandidate?
     package private(set) var scanning = false
     package private(set) var checked = false
+    package private(set) var scanResult: String?
     package private(set) var warning: String?
     package private(set) var battery: DeviceAdaptation?
     package private(set) var selected: LocalControl?
@@ -34,11 +35,15 @@ import HeyBudsProtocol
     package var choices: [LocalControl] {
         guard let link else { return [] }
         let first: [LocalControl] = [.listening, .dual]
-        return (first + link.service.controls.filter { !first.contains($0) }).filter(link.eligible)
+        var available = (first + link.service.controls.filter { !first.contains($0) }).filter(link.eligible)
+        if case .restore(let key, _, _) = link.trial, !available.contains(key) { available.insert(key, at: 0) }
+        return available
     }
     package var active: LocalControl? {
-        if let selected { return choices.contains(selected) ? selected : nil }
-        return choices.first
+        if case .restore(let key, _, _) = link?.trial { return key }
+        let options = choices
+        if let selected, options.contains(selected) { return selected }
+        return options.first
     }
     package var next: LocalControl? {
         guard let active, let index = choices.firstIndex(of: active) else { return nil }
@@ -77,6 +82,7 @@ import HeyBudsProtocol
         checked = false
         completed = false
         warning = nil
+        scanResult = nil
         app.error = nil
         let token = UUID()
         run = token
@@ -107,6 +113,7 @@ import HeyBudsProtocol
         guard !busy, let current, link?.awaitingRestore != true else { return }
         guard app.unlisted(current) else { app.connect(); return }
         app.error = nil
+        scanResult = nil
         let token = run
         scanning = true
         task = Task { [weak self] in
@@ -123,16 +130,31 @@ import HeyBudsProtocol
         }
         guard run == token, !Task.isCancelled, let current else { return }
         checked = true
-        guard link == nil, let service = app.applicableProfile(current)?.service ?? current.localServices.first else { return }
-        use(service)
+        if let link {
+            let others = current.localServices.filter { $0 != link.service }
+            scanResult = others.isEmpty ?
+                L("未找到其他可用服务。", "No other supported services were found.") :
+                L("可在蓝牙状态中选择其他服务。", "Select another service under Bluetooth status.")
+            return
+        }
+        if let service = app.applicableProfile(current)?.service ?? current.localServices.first { use(service) }
     }
     package func use(_ service: LocalService) {
         guard let current, current.localServices.contains(service), !app.connecting, !app.operationBusy,
               link?.awaitingRestore != true else { return }
         selected = nil
         completed = false
+        scanResult = nil
         app.learn(service, for: current)
     }
+    package func recheckController() {
+        guard device != nil, app.legacyControllerRunning else { return }
+        stop()
+        let reason = L("旧版 HeyBuds 正在运行，适配已停止。请退出旧版后重试。",
+                       "An older HeyBuds app is running. Quit it before resuming setup.")
+        warning = [reason, warning].compactMap { $0 }.joined(separator: " ")
+    }
+
     package func stop() {
         guard let device else { return }
         let needsRestore = app.setupMayNeedRestore || link?.awaitingRestore == true || app.operation == .write || app.pendingNoise != nil

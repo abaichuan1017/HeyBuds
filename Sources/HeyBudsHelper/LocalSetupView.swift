@@ -79,6 +79,7 @@ struct LocalSetupView: View {
                         } else {
                             Text(L("已读取状态，当前没有可验证的开关。","Status received. No verifiable switches are available."))
                                 .foregroundStyle(.secondary)
+                            if let result = flow.scanResult { Text(result).font(.callout) }
                             Button(L("检查其他蓝牙服务","Check other Bluetooth services"), action: flow.retry)
                                 .disabled(flow.busy || link.awaitingRestore)
                         }
@@ -117,7 +118,13 @@ struct LocalSetupView: View {
         .padding(22)
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: flow.link?.trial)
         .onChange(of: flow.link?.trial) { _, _ in selectedMode = nil }
-        .onChange(of: flow.active) { _, _ in selectedMode = nil }
+        .onChange(of: flow.active) { previous, next in
+            selectedMode = nil
+            if previous != nil, previous != next, !flow.busy, flow.link?.awaitingRestore != true,
+               !flow.completed, previous == flow.selected {
+                flow.choose(next)
+            }
+        }
         .onChange(of: app.sessionID) { _, _ in selectedMode = nil }
         .sheet(item: $sharing) { report in
             DeviceFeedbackView(outcome: .controls(report), back: { sharing = nil }).frame(width: 470, height: 450)

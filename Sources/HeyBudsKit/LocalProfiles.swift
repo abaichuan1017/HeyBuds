@@ -36,13 +36,20 @@ package extension DeviceCandidate {
 
 @MainActor @Observable package final class LocalProfiles {
     private let storage: ProfileStorage<Data>
+    @ObservationIgnored private var decoded: [String: (Data, LocalProfile)] = [:]
     package init(_ defaults: UserDefaults, directory: URL? = nil) {
         storage = ProfileStorage("localControls.v1", defaults: defaults, directory: directory)
     }
-    @discardableResult package func reload() -> Bool { storage.reload() }
+    @discardableResult package func reload() -> Bool {
+        guard storage.reload() else { return false }
+        decoded.removeAll()
+        return true
+    }
     package func saved(for device: DeviceCandidate) -> LocalProfile? {
-        guard let id = device.controlKey, let data = storage.records[id], data.count <= 16384,
-              let profile = try? JSONDecoder().decode(LocalProfile.self, from: data), profile.valid else { return nil }
+        guard let id = device.controlKey, let data = storage.records[id], data.count <= 16384 else { return nil }
+        if let (snapshot, profile) = decoded[id], snapshot == data { return profile }
+        guard let profile = try? JSONDecoder().decode(LocalProfile.self, from: data), profile.valid else { return nil }
+        decoded[id] = (data, profile)
         return profile
     }
     @discardableResult package func set(_ profile: LocalProfile?, for device: DeviceCandidate) -> Bool {
@@ -56,6 +63,7 @@ package extension DeviceCandidate {
                 try storage.save(data, for: id)
             } else {
                 try storage.save(nil, for: id)
+                decoded[id] = nil
             }
             return true
         } catch { return false }

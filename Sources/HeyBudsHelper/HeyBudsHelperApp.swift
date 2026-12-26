@@ -19,6 +19,15 @@ import HeyBudsProtocol
 }
 
 @MainActor final class HelperDelegate: NSObject, NSApplicationDelegate {
+    private var applicationLease: SessionLease?
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        applicationLease = SessionLease(.helper)
+        guard applicationLease == nil, case .held(let pid) = SessionLease.status(.helper) else { return }
+        if let pid, let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == AppIdentity.helperID {
+            app.activate(options: [])
+        }
+        NSApp.terminate(nil)
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 }
 
@@ -37,6 +46,12 @@ struct HelperRoot: View {
                     }
                     .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
                         flow.app.wake()
+                    }
+                    .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) { event in
+                        guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                              app.bundleIdentifier == AppIdentity.legacyBundleID || app.bundleIdentifier == AppIdentity.bundleID
+                        else { return }
+                        flow.recheckController()
                     }
                     .onDisappear { flow.stop(); flow.app.stop() }
             } else if failed {

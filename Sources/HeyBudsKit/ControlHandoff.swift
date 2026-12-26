@@ -7,6 +7,7 @@ import HeyBudsBluetooth
 @MainActor final class ControlHandoff {
     let directory: URL
     private var request: SessionLease?
+    private var generation = UUID()
     private var controller: SessionLease?
     private var distributed: NSObjectProtocol?
     private var termination: NSObjectProtocol?
@@ -39,7 +40,14 @@ import HeyBudsBluetooth
         DistributedNotificationCenter.default().postNotificationName(Self.changed, object: nil, userInfo: nil, deliverImmediately: true)
     }
 
-    var requested: Bool { SessionLease(.setup, directory: directory) == nil }
+    var requested: Bool {
+        if case .held = SessionLease.status(.setup, directory: directory) { return true }
+        return false
+    }
+    var storageUnavailable: Bool {
+        SessionLease.status(.setup, directory: directory) == .unavailable ||
+            SessionLease.status(.controller, directory: directory) == .unavailable
+    }
     var hasControl: Bool { controller != nil }
 
     func takeControl() -> Bool {
@@ -51,20 +59,23 @@ import HeyBudsBluetooth
     func beginSetup() async -> Bool {
         guard request == nil else { return false }
         request = SessionLease(.setup, directory: directory)
-        guard let intent = request.map(ObjectIdentifier.init) else { return false }
+        guard request != nil else { return false }
+        let intent = UUID()
+        generation = intent
         signal()
         for _ in 0..<50 {
-            guard !Task.isCancelled, request.map(ObjectIdentifier.init) == intent else { break }
+            guard !Task.isCancelled, generation == intent else { break }
             if takeControl() { return true }
             do { try await Task.sleep(for: .milliseconds(80)) } catch { break }
         }
-        if request.map(ObjectIdentifier.init) == intent { endSetup() }
+        if generation == intent { endSetup() }
         return false
     }
 
     func endSetup() {
         releaseControl()
         guard request != nil else { return }
+        generation = UUID()
         request = nil
         signal()
     }

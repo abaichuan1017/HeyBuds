@@ -24,6 +24,10 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package var pendingRestorations: [LocalControl] { recovery.pending(candidate?.controlKey) }
     package private(set) var pausedForSetup = false
     package private(set) var setupDeviceID: String?
+    package var legacyControllerRunning: Bool { services.hasLegacyController() }
+    private var storageWarning: String {
+        L("无法访问本机适配文件夹，请检查磁盘空间和权限。", "Can’t access local setup files. Check disk space and permissions.")
+    }
     package var canChooseDevice: Bool { role != .helper || setupDeviceID == nil }
     package let catalog:ModelCatalog
     package let localBatteries: LocalBatteryProfiles
@@ -448,7 +452,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         if let handoff, role == .controller {
             if handoff.requested { updateHandoff(); return }
             guard handoff.takeControl() else {
-                error = L("其他应用正在使用耳机控制通道。","The control channel is in use by another app.")
+                error = handoff.storageUnavailable ? storageWarning :
+                    L("其他应用正在使用耳机控制通道。","The control channel is in use by another app.")
                 return
             }
         }
@@ -730,7 +735,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         if let handoff, !(await handoff.beginSetup()) {
             if !Task.isCancelled, setupDeviceID == device.id {
                 setupDeviceID = nil
-                error = L("控制通道正被占用。请退出旧版 HeyBuds 或其他耳机控制器，再试一次。",
+                error = handoff.storageUnavailable ? storageWarning :
+                    L("控制通道正被占用。请退出旧版 HeyBuds 或其他耳机控制器，再试一次。",
                           "Controls are busy. Quit older versions of HeyBuds or other controllers and retry.")
             }
             return false
@@ -740,7 +746,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         localBatteries.reload()
         recovery.reload()
         setupKey = device.controlKey
-        guard await rescan(), !Task.isCancelled, setupDeviceID == device.id,
+        guard await rescan(), !Task.isCancelled, setupDeviceID == device.id, !legacyControllerRunning,
               let current = candidate, current.audioConnected, current.controlKey == device.controlKey,
               current.automaticallyVisible else {
             if !Task.isCancelled { endSetup() }
@@ -847,7 +853,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
 
     private func noteTest(_ control: LocalControl, device: DeviceCandidate) throws {
         guard role == .helper else { return }
-        guard let key = setupBinding(device) else { throw ProtocolError.disconnected }
+        guard !legacyControllerRunning, let key = setupBinding(device) else { throw ProtocolError.disconnected }
         try recovery.begin(control,device:key)
     }
 
@@ -933,6 +939,11 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     private func run(_ kind: Operation, verification: ((Bool) -> Void)? = nil,
                      _ action:@escaping (DeviceSession) async throws -> WriteOutcome?) {
         guard !operationBusy, ready, let session else { return }
+        if role == .helper, legacyControllerRunning {
+            error = L("请退出旧版 HeyBuds 后重新测试。", "Quit the older HeyBuds app and retry.")
+            verification?(false)
+            return
+        }
         let token=UUID();operationToken=token
         operation=kind; error=nil; notice=nil; noiseControlHint=nil
         operationTask=Task { [weak self,weak session] in
