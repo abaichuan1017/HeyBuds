@@ -118,7 +118,7 @@ public struct DeviceModel: Identifiable, Sendable {
         let list: [(String,String,UInt8)] = [("wearDetection","wear",4),("vocalEnhance","voice",9),
             ("hearingEnhancement","hearing",0x0B),("multiDevicesConnect","dual",0x11),
             ("autoAnswerCalls","autoAnswer",0x12),
-            ("windReduction","wind",0x1A),("longPowerMode","longBattery",0x17),("spineHealth","posture",0x22)]
+            ("windReduction","wind",0x1A),("longPowerMode","longBattery",0x17)]
         var result = list.filter { function[$0.0].enabled }.map { FeatureDefinition($0.1,$0.2) }
         if hasSpatialSound { result.append(FeatureDefinition("spatialSound",0x1B)) }
         return result

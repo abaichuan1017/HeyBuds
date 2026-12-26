@@ -44,6 +44,7 @@ package enum OppoRevisions {
                 options += [.init(mode:.deep,writeBytes:[8]),.init(mode:.medium,writeBytes:[16]),.init(mode:.light,writeBytes:[4])]
             }
         } else if id == "067814" {
+            function["spineHealth"] = .number(2)
             options = [.init(mode:.off,writeBytes:[1]),.init(mode:.transparency,writeBytes:[4]),
                        .init(mode:.smart,writeBytes:[128]),.init(mode:.deep,writeBytes:[16]),
                        .init(mode:.medium,writeBytes:[32]),.init(mode:.light,writeBytes:[64]),

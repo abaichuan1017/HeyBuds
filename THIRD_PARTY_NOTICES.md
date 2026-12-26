@@ -23,6 +23,8 @@ HeyBuds is distributed under **GPL-3.0-or-later**. See LICENSE.
 
 ## EncoDeck
 
+- The optional posture reader is independently implemented from [EncoDeck's published wire findings](https://github.com/TIANLI0/EncoDeck/blob/93637fd037957cfefa95e331150686c4fc63b300/docs/PROTOCOL_FINDINGS.md#L149-L157) for OPPO and OnePlus earbuds. The upstream notes describe simulated protocol checks.
+
 - Source: https://github.com/TIANLI0/EncoDeck
 - Frozen commit: `ba5db26753eceacaa4ba48ab3b87067cc0ec7da4` (1.0.1).
 - License: GPL-3.0-only. Copyright belongs to the EncoDeck contributors; full license in `Licenses/EncoDeck-GPL-3.0.txt`.

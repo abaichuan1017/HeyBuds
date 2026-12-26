@@ -5,7 +5,7 @@ import HeyBudsProtocol
 import HeyBudsBluetooth
 
 struct PanelNavigation {
-    enum Page: Hashable { case home,hosts,device,advanced,settings }
+    enum Page: Hashable { case home,hosts,device,advanced,settings,health }
     private var path: [Page] = []
     var page: Page { path.last ?? .home }
     private(set) var goingBack = false
@@ -221,6 +221,9 @@ struct PanelView: View {
                 }
             }.card()
         }
+        if app.health.enabled, !app.pausedForSetup, app.candidate != nil {
+            navRow(L("健康","Health"),symbol:"heart",target:.health)
+        }
     }
     @ViewBuilder private func systemBattery(_ device: DeviceCandidate) -> some View {
         if app.interactive, device.systemAudioOnly, device.audioConnected, device.visibility != .nonAudio,
@@ -391,6 +394,7 @@ struct PanelView: View {
         case .device:return L("设备信息","Device info")
         case .advanced:return L("高级功能","Advanced features")
         case .settings:return L("设置","Settings")
+        case .health:return L("健康","Health")
         }
     }
     @ViewBuilder private var pageContent:some View {
@@ -399,6 +403,7 @@ struct PanelView: View {
         case .device: devicePage
         case .advanced: advancedPage
         case .settings: settingsPage
+        case .health: HealthPage(app: app)
         case .home: EmptyView()
         }
     }
@@ -431,7 +436,7 @@ struct PanelView: View {
     private var hasGameControls:Bool { gameFeature != nil || canAdjustGameSound }
     private var canStopFinding:Bool { app.session?.canStopFinding == true }
     private var hasEarbudControls:Bool { availableFeature("wear") != nil || availableFeature("autoAnswer") != nil || !configurableGestures.isEmpty || canFind || canStopFinding }
-    private var assistanceFeatures:[FeatureDefinition] { ["hearing","hearingProtection","posture","wind"].compactMap(availableFeature) }
+    private var assistanceFeatures:[FeatureDefinition] { ["hearing","hearingProtection","wind"].compactMap(availableFeature) }
     @ViewBuilder private var soundControls:some View {
         if let volume = app.state.promptVolume {
             settingPicker(L("耳机提示音量", "Prompt volume"), isDisabled: app.operationBusy,
@@ -660,6 +665,15 @@ struct PanelView: View {
                 settingPicker(L("提醒阈值","Alert threshold"),selection:$app.lowThreshold,
                     choices:Array(Set([10,15,20,25,30,app.lowThreshold])).sorted().map { .init($0,"\($0)%") })
                     .disabled(!app.notifyLow)
+            }
+            settingsGroup(L("健康","Health")) {
+                settingToggle(L("启用健康功能","Enable health features"),
+                    helpText:L("仅在本机统计所选耳机的使用情况。关闭后停止统计和同步，保留本地记录和耳机设置。","Track the selected headphones on this Mac only. Turning this off stops tracking and sync without changing history or device settings."),
+                    isOn:Binding(get:{app.health.enabled},set:app.enableHealth))
+                if app.health.enabled {
+                    Divider()
+                    settingAction(L("健康与提醒","Health & reminders"),symbol:"chevron.right") { navigation.open(.health) }
+                }
             }
             settingsGroup(L("设备","Device")) {
                 settingAction(L("设备信息","Device info"),symbol:"chevron.right") { navigation.open(.device) }

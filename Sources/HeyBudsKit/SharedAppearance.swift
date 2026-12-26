@@ -42,7 +42,6 @@ package func featureLabel(_ key:String) -> String {
     case "hearingProtection":return L("听力保护","Hearing protection")
     case "hearing":return L("听力增强","Hearing enhancement")
     case "longBattery":return L("长续航模式","Long battery mode")
-    case "posture":return L("颈椎健康提醒","Posture reminders")
     case "autoAnswer":return L("自动接听","Auto answer")
     case "spatialSound":return L("空间音效","Spatial sound")
     default:return key

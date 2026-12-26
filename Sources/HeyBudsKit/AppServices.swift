@@ -13,6 +13,10 @@ import HeyBudsProtocol
     package var monitor:BluetoothConnectionMonitor? = BluetoothConnectionMonitor()
     package var observeOutputs:((@escaping () -> Void) -> (() -> Void))? = SystemAudio.observeOutputs
     package var volume=SystemAudio.VolumeService()
+    var observeListening: HealthCenter.Observe = { route, update in
+        let listener = SystemAudio.ListeningObserver(route: route, update: update)
+        return { listener.stop() }
+    }
     package var refreshServices: (String) async -> Bool = { await Discovery.refreshServices(address: $0) }
     package var attachedServices: (String) async -> AttachedBLE? = { await AttachedBLE.connected(name: $0) }
     package var makeLocalSession: (DeviceCandidate, LocalService, LocalProfile?, ModelCatalog) throws -> DeviceSession = {

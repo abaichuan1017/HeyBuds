@@ -62,6 +62,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         let epoch:UInt64
         var answered=false
         let exchange:AsyncExchange<OPOFrame>
+        var dedicatedRead = false
     }
     private var pending:Pending?
     // The radio can ask for time while a query is waiting for its reply.
@@ -70,6 +71,50 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     private var clockReply: Task<Void, Never>?
     private var clockAnswered = false
     private var opening: OPOOpening?
+    private weak var posture: PostureSession?
+    package var postureSettings: [UInt8] {
+        guard ready, family == .oppo, additionalSession == nil, !restricted,
+              identified?.id == model?.id else { return [] }
+        return PostureCodec.settings(for: model, state: state)
+    }
+    package func openPosture() -> PostureSession? {
+        guard !postureSettings.isEmpty else { return nil }
+        posture?.stop()
+        let reader = PostureSession(self, settings: postureSettings)
+        posture = reader
+        return reader
+    }
+    func endPostureRequest(_ owner: PostureSession) {
+        guard posture === owner, let pending, pending.dedicatedRead else { return }
+        // Let any in-flight Bluetooth write finish normally before releasing the gate.
+        pending.exchange.receive(.failure(CancellationError()))
+    }
+    func stopCalibration(_ owner: PostureSession) {
+        let token = generation
+        Task { [weak self, owner] in
+            guard let self, self.generation == token, self.posture === owner, !self.postureSettings.isEmpty else { return }
+            _ = try? await self.request(PostureCodec.detection, payload: [6, 0], timeout: 1, health: owner)
+        }
+    }
+    func requestPosture(_ owner: PostureSession, _ command: UInt16, payload: [UInt8]) async throws -> OPOFrame {
+        let ids = postureSettings
+        guard posture === owner, !ids.isEmpty, owner.active else { throw ProtocolError.disconnected }
+        switch command {
+        case Command.setSwitch:
+            guard payload.count == 2, ids.contains(payload[0]), payload[1] <= 1, canWrite(Command.setSwitch)
+            else { throw ProtocolError.unsupported }
+        case Command.switches:
+            guard payload == [UInt8(ids.count)] + ids else { throw ProtocolError.unsupported }
+        case Command.wear, PostureCodec.calibration:
+            guard payload.isEmpty, state.supportedCommands?.contains(command) == true else { throw ProtocolError.unsupported }
+        case PostureCodec.history:
+            guard payload.count == 8 else { throw ProtocolError.invalidPayload }
+        case PostureCodec.detection:
+            guard payload == [6, 1], state.supportedCommands?.contains(command) == true else { throw ProtocolError.unsupported }
+        default: throw ProtocolError.unsupported
+        }
+        return try await request(command, payload: payload, timeout: command == PostureCodec.history ? 6 : 2.5, health: owner)
+    }
     private var counterSequence:UInt8?
     private var counterTimeouts=Set<UInt16>()
     private var changingNoise=false
@@ -217,6 +262,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         guard id == nil || catalog.validOverride(id,family:family) != nil else { return }
         if let brandSession { brandSession.setModelOverride(id);return }
         guard family == .oppo else { return }
+        posture?.stop()
         overrideID=id
         let next=catalog.model(productID:state.productID,name:name,override:id,matching:.oppo)
         if next?.id != model?.id {
@@ -432,7 +478,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         guard Command.safeQueries.contains(command) else { throw ProtocolError.unsupported }
         return try await request(command,payload:payload,timeout:timeout)
     }
-    private func request(_ command:UInt16, payload:[UInt8]=[], timeout:Double=2.5,reading:UInt16?=nil,beforeSend:(() -> Void)?=nil) async throws -> OPOFrame {
+    private func request(_ command:UInt16, payload:[UInt8]=[], timeout:Double=2.5,reading:UInt16?=nil,health:PostureSession?=nil,beforeSend:(() -> Void)?=nil) async throws -> OPOFrame {
         guard family == .oppo else { throw ProtocolError.unsupported }
         let token=generation, expectedModel=model?.id, epoch=modelEpoch
         try await gate.acquire(); defer { gate.release() }
@@ -447,7 +493,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         let bytes=try OPOFrameCodec.encode(OPOFrame(command:command,sequence:seq,payload:payload))
         if counterTimeouts.contains(command) { throw ProtocolError.unsupported }
         let usesCounter=counterModel != nil
-        let next=Pending(command:command | 0x8000,sequence:seq,payload:payload,epoch:epoch,exchange:exchange)
+        let next=Pending(command:command | 0x8000,sequence:seq,payload:payload,epoch:epoch,exchange:exchange,dedicatedRead:health != nil)
         defer { if pending?.exchange === exchange { pending=nil } }
         do { return try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
             self?.close(); self?.onClose?("Bluetooth write did not complete")
@@ -459,6 +505,13 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
                 guard self.generation == token, self.modelEpoch == epoch else { throw ProtocolError.disconnected }
                 if Command.allowedWrites.contains(command), self.model?.id != expectedModel || self.restricted {
                     throw ProtocolError.unsupported
+                }
+                if let health {
+                    guard self.posture === health, self.model?.id == expectedModel,
+                          !self.postureSettings.isEmpty,
+                          health.active || (command == PostureCodec.detection && payload == [6, 0])
+                    else { throw ProtocolError.disconnected }
+                    health.didBegin(command, payload: payload)
                 }
                 self.pending = next
                 beforeSend?()
@@ -523,7 +576,20 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
 
     private func receive(_ bytes:Data) {
         for frame in codec.feed(bytes) {
-            onDiagnostic?(String(format:"RX %04X, %d bytes",frame.command,frame.payload.count))
+            if frame.command == PostureCodec.event {
+                guard let posture, posture.active else { continue }
+                // History can arrive without a separate 0x8126 acknowledgment.
+                if frame.payload.first == 3, let p = pending, p.dedicatedRead,
+                   !p.answered, p.command == (PostureCodec.history | 0x8000) {
+                    pending?.answered = true
+                    p.exchange.receive(.success(frame))
+                }
+                posture.receive(frame.payload)
+                continue
+            }
+            if pending?.dedicatedRead != true && ![0x8126, 0x8129, 0x840D].contains(frame.command) {
+                onDiagnostic?(String(format:"RX %04X, %d bytes",frame.command,frame.payload.count))
+            }
             if let opening, opening.consume(frame) { continue }
             if frame.command == 0x0500 { answerTimeRequest(frame); continue }
             if frame.command == 0x8202, frame.payload.count >= 2, frame.payload[0] == 0 {
@@ -543,6 +609,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
                 if let status=frame.payload.first, status != 0, !directPriority, !subscription {
                     p.exchange.receive(.failure(ProtocolError.rejected(status))); continue
                 }
+                // A health-only switch reply must never replace unrelated settings.
+                if p.dedicatedRead { p.exchange.receive(.success(frame)); continue }
                 state.apply(frame,t500:model?.isT500 == true,model:model)
                 if frame.command == 0x8103 {
                     model=catalog.model(productID:state.productID,name:name,override:overrideID,matching:.oppo)
@@ -582,6 +650,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         ready=false; generation=UUID(); poll?.cancel(); poll=nil
         opening?.cancel(); opening = nil
         clockReply?.cancel(); clockReply = nil; clockAnswered = false
+        posture?.stop(); posture=nil
         pending?.exchange.cancel(); pending=nil
         counterTimeouts.removeAll(); counterSequence=nil
         retrySwitchAfter.removeAll()

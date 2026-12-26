@@ -192,3 +192,77 @@ package enum SystemAudio {
         }
     }
 }
+
+extension SystemAudio {
+    private static func objectIDs(_ object: AudioObjectID, _ address: AudioObjectPropertyAddress) -> [AudioObjectID] {
+        var p = address, size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(object, &p, 0, nil, &size) == noErr, size > 0,
+              size % UInt32(MemoryLayout<AudioObjectID>.stride) == 0 else { return [] }
+        var ids = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.stride)
+        let result = ids.withUnsafeMutableBytes { AudioObjectGetPropertyData(object, &p, 0, nil, &size, $0.baseAddress!) }
+        return result == noErr ? Array(ids.prefix(Int(size) / MemoryLayout<AudioObjectID>.stride)) : []
+    }
+
+    /// Observe active output streams, never capture their samples, names or process IDs.
+    /// Core Audio clients can hold a silent stream open, so this is an estimate.
+    @MainActor final class ListeningObserver {
+        private let route: BluetoothAudioRoute
+        private let update: (Bool, Float?) -> Void
+        private var cancellations: [() -> Void] = []
+        private var clients: [AudioObjectID: () -> Void] = [:]
+        private var pending = false
+        private var stopped = false
+
+        init(route: BluetoothAudioRoute, update: @escaping (Bool, Float?) -> Void) {
+            self.route = route
+            self.update = update
+            let changed: () -> Void = { [weak self] in self?.schedule() }
+            cancellations.append(observe(system, property(kAudioHardwarePropertyProcessObjectList), changed))
+            for selector in [kAudioDevicePropertyMute, kAudioHardwareServiceDeviceProperty_VirtualMainVolume,
+                             kAudioDevicePropertyVolumeScalar] {
+                cancellations.append(observe(route.objectID, property(selector, output: true), changed))
+            }
+            cancellations.append(observe(route.objectID, property(kAudioDevicePropertyDeviceIsRunningSomewhere), changed))
+            reconcile()
+        }
+        private func schedule() {
+            guard !stopped, !pending else { return }
+            pending = true
+            Task { [weak self] in self?.reconcile() }
+        }
+        private func reconcile() {
+            pending = false
+            guard !stopped else { return }
+            let id = route.objectID
+            guard string(id, kAudioDevicePropertyDeviceUID) == route.uid, isBluetoothOutput(id) else {
+                update(false, nil)
+                return
+            }
+            let devices = property(kAudioProcessPropertyDevices, output: true)
+            let running = property(kAudioProcessPropertyIsRunningOutput)
+            // Keep only the route listeners when the device is idle.
+            let idle = read(id, property(kAudioDevicePropertyDeviceIsRunningSomewhere), initial: UInt32(0)) == 0
+            let current = idle ? [] : Set(objectIDs(system, property(kAudioHardwarePropertyProcessObjectList)))
+            for old in Set(clients.keys).subtracting(current) { clients.removeValue(forKey: old)?() }
+            for process in current where clients[process] == nil {
+                let changed: () -> Void = { [weak self] in self?.schedule() }
+                let stopRouting = observe(process, devices, changed)
+                let stopActivity = observe(process, running, changed)
+                clients[process] = { stopRouting(); stopActivity() }
+            }
+            let volume = level(route)?.value
+            let muted = read(id, property(kAudioDevicePropertyMute, output: true), initial: UInt32(0)) == 1
+            let active = !muted && volume != 0 && current.contains { process in
+                read(process, running, initial: UInt32(0)) == 1 && objectIDs(process, devices).contains(id)
+            }
+            update(active, volume)
+        }
+        func stop() {
+            stopped = true
+            cancellations.forEach { $0() }
+            clients.values.forEach { $0() }
+            cancellations.removeAll()
+            clients.removeAll()
+        }
+    }
+}

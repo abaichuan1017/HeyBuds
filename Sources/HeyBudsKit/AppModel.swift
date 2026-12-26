@@ -13,6 +13,18 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
 @MainActor @Observable package final class AppModel {
     package enum Role { case controller, helper }
     private let role: Role
+    package let health: HealthCenter
+
+    package func enableHealth(_ enabled: Bool) {
+        guard role == .controller else { return }
+        health.setEnabled(enabled)
+        syncHealth()
+    }
+    private func syncHealth() {
+        guard role == .controller, health.enabled else { return }
+        health.attach(sleeping || stopped || pausedForSetup ? nil : candidate)
+        health.updateWear(state, t500: model?.isT500 == true)
+    }
     @ObservationIgnored private let handoff: ControlHandoff?
     @ObservationIgnored private var resumeControls: (id: String, key: String)?
     @ObservationIgnored private var pausedSelection: (id: String, key: String)?
@@ -123,15 +135,22 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     }
     @ObservationIgnored private var lowAlerts=LowBatteryAlerts()
     @ObservationIgnored private var history:[String]=[]
-    package var interactive=false { didSet { session?.interactive=interactive } }
+    package var interactive=false {
+        didSet {
+            session?.interactive=interactive
+            if !interactive { health.endPosture() }
+        }
+    }
 
     package init(catalog:ModelCatalog,defaults:UserDefaults = .standard,services:AppServices?=nil,
                  role: Role = .controller, sharedDirectory: URL? = nil, profileDefaults: UserDefaults? = nil) {
         self.role = role
         visibilityDefaults = role == .helper ? (profileDefaults ?? defaults) : defaults
         recovery = SetupRecovery(defaults: profileDefaults ?? defaults, directory: sharedDirectory)
+        let services = services ?? AppServices()
+        health = HealthCenter(defaults: defaults, controller: role == .controller, observe: services.observeListening)
         handoff = sharedDirectory.map(ControlHandoff.init(directory:))
-        self.catalog=catalog;self.defaults=defaults;self.services=services ?? AppServices()
+        self.catalog=catalog;self.defaults=defaults;self.services=services
         localBatteries = LocalBatteryProfiles(defaults: profileDefaults ?? defaults, directory: sharedDirectory)
         localProfiles = LocalProfiles(profileDefaults ?? defaults, directory: sharedDirectory)
         selectedID=role == .controller ? defaults.string(forKey:"selectedDevice") : nil
@@ -409,6 +428,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package func isManuallyVisible(_ id:String) -> Bool { manualIncluded.contains(id) }
     package func isManuallyHidden(_ id:String) -> Bool { manualExcluded.contains(id) }
     private func updateConnectionPresence(announce:Bool=true) {
+        syncHealth()
         let changes=connectionPresence.update(knownConnectedDevices.map(tipDevice))
         onStatusChange?()
         guard announce, !sleeping, !stopped else { return }
@@ -420,6 +440,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         if role == .helper { helperSelectionPinned = true }
         guard id != selectedID else { return }
         disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0
+        syncHealth()
         stalledControlID = nil
         error=nil
         if role == .helper { return }
@@ -520,6 +541,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                     s.onChange = { [weak self,weak s] in
                         guard let self, let s, self.session === s else { return }
                         self.revision += 1
+                        if self.health.enabled { self.health.updateWear(s.state, t500: s.model?.isT500 == true) }
                         if self.noiseControlHint != nil, s.state.placement.values.contains(where:{
                             $0 == 3 || ($0 == 7 && s.model?.isT500 != true)
                         }) { self.noiseControlHint=nil }
@@ -667,6 +689,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     }
     package func stop() {
         stopped=true
+        syncHealth()
         handoff?.stopObserving()
         startupTask?.cancel(); startupTask=nil
         connectionEventTask?.cancel(); connectionEventTask=nil
@@ -691,6 +714,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             // the radio to Helper. Its bounded wait also handles a stalled app.
             if operationBusy && operation != .refresh { handoffPending = true; return }
             pausedForSetup = true
+            syncHealth()
             pausedSelection = selectionIdentity
             resumeControls = ready || connecting || retryTask != nil ? pausedSelection : nil
             let manual = manualDisconnect
