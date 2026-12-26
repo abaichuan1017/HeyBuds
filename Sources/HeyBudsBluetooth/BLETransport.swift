@@ -11,6 +11,7 @@ public struct BLEControlProfile:Sendable {
     public let bmapSegmentation:Bool
     public static let oppo=BLEControlProfile(service:"0000079A-D102-11E1-9B23-00025B00A5A5",write:"0100079A-D102-11E1-9B23-00025B00A5A5",notify:"0200079A-D102-11E1-9B23-00025B00A5A5",bmapSegmentation:false)
     public static let vivoTWS5=BLEControlProfile(service:"00001100-D102-11E1-9B23-00025B00A5A5",write:"00001101-D102-11E1-9B23-00025B00A5A5",notify:"00001102-D102-11E1-9B23-00025B00A5A5",bmapSegmentation:false)
+    public static let baseus=BLEControlProfile(service:BaseusProfile.service,write:BaseusProfile.write,notify:BaseusProfile.notify,bmapSegmentation:false)
     public static let jbl=BLEControlProfile(service:JBLProfile.service,write:JBLProfile.write,notify:JBLProfile.notify,bmapSegmentation:false)
     public static let xiaomi=BLEControlProfile(service:XiaomiProfile.bleService,write:XiaomiProfile.bleWrite,notify:XiaomiProfile.bleNotify,bmapSegmentation:false)
     public static let bose=BLEControlProfile(service:"0000FEBE-0000-1000-8000-00805F9B34FB",write:"C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8",notify:"C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8",bmapSegmentation:true)

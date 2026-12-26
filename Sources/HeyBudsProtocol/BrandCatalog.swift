@@ -2,9 +2,10 @@
 import Foundation
 
 public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
-    case oppo, vivo, huawei, xiaomi, edifier, sony, samsung, google, bose, nothing, soundcore, sennheiser, jbl, rose, earfun, bowersWilkins
+    case oppo, vivo, huawei, xiaomi, edifier, sony, samsung, google, bose, nothing, soundcore, sennheiser, jbl, rose, earfun, bowersWilkins, baseus
     public var allowsModelOverride:Bool { [.oppo,.vivo,.huawei,.xiaomi,.edifier].contains(self) }
     public func transportKinds(for name:String) -> [String] {
+        if self == .baseus { return BaseusProfile.named(name) == nil ? [] : ["BLE"] }
         if self == .xiaomi,let profile=XiaomiProfile.named(name) { return profile.transportKinds }
         if self == .bowersWilkins { return Px8S2Protocol.matches(name) ? ["BLE"] : [] }
         if self == .jbl { return JBLProfile.named(name)?.usesBLE == true ? ["BLE"] : ["RFCOMM"] }
@@ -20,6 +21,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         return Dictionary(entries, uniquingKeysWith: { first, _ in first })
     }
     public static func detect(_ name:String) -> EarbudFamily? {
+        if BaseusProfile.named(name) != nil { return .baseus }
         if XiaomiProfile.named(name) != nil { return .xiaomi }
         let n=normalize(name)
         if ["honorearbudsx10pro","荣耀earbudsx10pro","honorearbudss2","荣耀earbudss2","honorchoiceearbudsx5spro","honorchoicex5spro","荣耀亲选耳机x5spro"].contains(n) { return .huawei }
@@ -76,7 +78,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         case .nothing:return NothingProfile.service
         case .soundcore:return SoundcoreProfile.service
         case .sennheiser:return SennheiserProfile.service
-        case .jbl,.bowersWilkins:return nil
+        case .jbl,.bowersWilkins,.baseus:return nil
         case .rose:return "0CF12D31-FAC3-4553-BD80-D6832E7B3931"
         case .earfun:return "00001101-0000-1000-8000-00805F9B34FB"
         }

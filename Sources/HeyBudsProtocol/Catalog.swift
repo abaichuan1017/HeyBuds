@@ -186,7 +186,7 @@ public struct ModelCatalog: Sendable {
         }
         imported = imported.map(OppoRevisions.enrich)
         let revisions = try resource("BrandRevisions")
-        for name in ["BrandRevisions","MigratedModels","SonyModels","ExpansionModels","DesktopModels","DesktopRevisions","XiaomiModels","AccessoryModels"] {
+        for name in ["BrandRevisions","MigratedModels","SonyModels","ExpansionModels","DesktopModels","DesktopRevisions","XiaomiModels","AccessoryModels","BaseusModels"] {
             let migrated = try name == "BrandRevisions" ? revisions : resource(name)
             for entry in migrated["models"].elements {
                 let updated = entry.withBrandRevision(revisions["revisions"][entry["id"].text ?? ""])
@@ -281,6 +281,10 @@ public struct ModelCatalog: Sendable {
     public func routingFamily(name:String,services:Set<EarbudFamily>) -> EarbudFamily? {
         // A proprietary service is stronger evidence than a personal nickname.
         // Standard SPP alone cannot identify Huawei.
+        if services.contains(.baseus) {
+            guard services.subtracting([.baseus,.huawei]).isEmpty, BaseusProfile.named(name) != nil else { return nil }
+            return .baseus
+        }
         if services.contains(.rose) {
             // The MK2 service is also a member of the Soundcore UUID range.
             // It is not proof of either brand, even when there is no other service.

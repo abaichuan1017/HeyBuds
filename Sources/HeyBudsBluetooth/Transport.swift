@@ -162,7 +162,7 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
             systemOnly = samsungID == .unknown || SamsungProfile.named(protocolName,on:service) == nil
         } else if family == .nothing, service == NothingProfile.service, hasFastPairService {
             systemOnly = false
-        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore,.rose,.earfun].contains(family) {
+        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore,.rose,.earfun,.baseus].contains(family) {
             systemOnly = catalog.model(productID:nil,name:protocolName,matching:family) == nil
         } else if available.isEmpty, isAudio, catalog.model(productID:nil,name:protocolName,matching:family) == nil {
             systemOnly = true

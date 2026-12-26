@@ -20,6 +20,10 @@ import HeyBudsProtocol
                       Px8S2Protocol.matches(device.name),let px8RouteIsCurrent,px8RouteIsCurrent() else { throw ProtocolError.unsupported }
                 return Px8S2Transport(validRoute:px8RouteIsCurrent)
             }
+            if family == .baseus, let profile=BaseusProfile.named(device.protocolName),
+               BaseusProfile.named(device.name) == profile, let name=profile.advertisingNames.first {
+                return BLETransport(name:name,profile:.baseus)
+            }
             if family == .oppo { return BLETransport(name:device.name) }
             if family == .bose,BoseProfile.named(device.protocolName)?.prefersBLE == true { return BLETransport(name:device.name,profile:.bose) }
             if family == .jbl,JBLProfile.named(device.protocolName)?.usesBLE == true { return BLETransport(name:device.name,profile:.jbl) }
