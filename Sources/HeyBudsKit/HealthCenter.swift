@@ -116,7 +116,15 @@ package struct HealthOptions: Codable, Equatable {
         guard enabled else { return }
         let key = candidate.map { Data(SHA256.hash(data: Data($0.id.utf8))).base64EncodedString() }
         let next = candidate?.audioConnected == true && candidate?.visibility != .nonAudio ? candidate?.audioRoute : nil
-        guard key != current || next != route else { return }
+        if key == current {
+            guard next != route else { return }
+            // The same headphones may switch between stereo and call output
+            // without changing the Bluetooth control session.
+            stopListening()
+            route = next
+            startListening()
+            return
+        }
         detach()
         guard let key else { return }
         current = key
@@ -217,8 +225,12 @@ package struct HealthOptions: Codable, Equatable {
         let date = now()
         if let segment, let current {
             history.append(from: segment, to: date, volume: self.volume, calendar: .current)
-            records[current] = history
-            prune()
+            // A drag of the volume slider can deliver dozens of changes.
+            // Fold them in memory and commit once when the stream stops.
+            if !active {
+                records[current] = history
+                prune()
+            }
         }
         segment = active ? date : nil
         self.volume = volume

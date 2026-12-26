@@ -192,3 +192,34 @@ import HeyBudsProtocol
     app.enableHealth(false)
     #expect(stops == 1)
 }
+
+@Test @MainActor func healthRouteChangeOnSameHeadphonesRetiresOldCallbacks() throws {
+    let suite = "health.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var device = DeviceCandidate(id: "stable", name: "Earbuds", audioConnected: true, classicAddress: nil,
+                                 audioRoute: .init(uid: "music", objectID: 4))
+    var timestamp = Calendar.current.startOfDay(for: Date()).addingTimeInterval(1800)
+    var callbacks = [(Bool, Float?) -> Void]()
+    let center = HealthCenter(defaults: defaults, now: { timestamp }, observe: { _, change in
+        callbacks.append(change)
+        return {}
+    })
+    center.setEnabled(true)
+    center.attach(device)
+    center.update { $0.posture = true }
+    callbacks[0](true, 0.4)
+    timestamp.addTimeInterval(20)
+    device.audioRoute = .init(uid: "calls", objectID: 7)
+    center.attach(device)
+    #expect(center.options.posture)
+    #expect(callbacks.count == 2)
+    callbacks[0](true, 1)
+    #expect(center.listeningSince == nil)
+    callbacks[1](true, 0.6)
+    timestamp.addTimeInterval(20)
+    callbacks[1](false, 0.6)
+    let today = try #require(center.totals(through: timestamp).values.first)
+    #expect(today.seconds == 40 && today.percentage == 50)
+    center.setEnabled(false)
+}
