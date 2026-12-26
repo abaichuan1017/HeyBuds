@@ -14,9 +14,14 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package enum Role { case controller, helper }
     private let role: Role
     @ObservationIgnored private let handoff: ControlHandoff?
-    @ObservationIgnored private var resumeControls = false
+    @ObservationIgnored private var resumeControls: (id: String, key: String)?
+    @ObservationIgnored private var pausedSelection: (id: String, key: String)?
+    private let visibilityDefaults: UserDefaults
+    private let recovery: SetupRecovery
+    private var setupKey: String?
     @ObservationIgnored private var handoffPending = false
-    package private(set) var setupMayNeedRestore = false
+    package var setupMayNeedRestore: Bool { !recovery.pending(setupKey).isEmpty }
+    package var pendingRestorations: [LocalControl] { recovery.pending(candidate?.controlKey) }
     package private(set) var pausedForSetup = false
     package private(set) var setupDeviceID: String?
     package var canChooseDevice: Bool { role != .helper || setupDeviceID == nil }
@@ -116,6 +121,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package init(catalog:ModelCatalog,defaults:UserDefaults = .standard,services:AppServices?=nil,
                  role: Role = .controller, sharedDirectory: URL? = nil, profileDefaults: UserDefaults? = nil) {
         self.role = role
+        visibilityDefaults = role == .helper ? (profileDefaults ?? defaults) : defaults
+        recovery = SetupRecovery(defaults: profileDefaults ?? defaults, directory: sharedDirectory)
         handoff = sharedDirectory.map(ControlHandoff.init(directory:))
         self.catalog=catalog;self.defaults=defaults;self.services=services ?? AppServices()
         localBatteries = LocalBatteryProfiles(defaults: profileDefaults ?? defaults, directory: sharedDirectory)
@@ -129,8 +136,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         notifyLow=defaults.bool(forKey:"notifyLow")
         lowThreshold=defaults.object(forKey:"lowThreshold") as? Int ?? 20
         appearance=defaults.string(forKey:"appearance") ?? "system"
-        manualIncluded=Set(defaults.stringArray(forKey:"manualInclude") ?? [])
-        manualExcluded=Set(defaults.stringArray(forKey:"manualExclude") ?? [])
+        manualIncluded=Set(visibilityDefaults.stringArray(forKey:"manualInclude") ?? [])
+        manualExcluded=Set(visibilityDefaults.stringArray(forKey:"manualExclude") ?? [])
     }
     package var candidate:DeviceCandidate? { candidates.first { $0.id == selectedID } }
     package var state:DeviceState { _ = revision; return session?.state ?? DeviceState() }
@@ -293,6 +300,10 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         scanTask=nil
     }
     private func applyDiscoveredDevices(manualChange:Bool=false) {
+        if role == .helper {
+            manualIncluded = Set(visibilityDefaults.stringArray(forKey:"manualInclude") ?? [])
+            manualExcluded = Set(visibilityDefaults.stringArray(forKey:"manualExclude") ?? [])
+        }
         var visible:[DeviceCandidate]=[],hidden:[DeviceCandidate]=[]
         var names: [String: Int] = [:]
         for device in discovered { names[device.name.folding(options: .caseInsensitive, locale: nil), default: 0] += 1 }
@@ -387,6 +398,12 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         stalledControlID = nil
         error=nil
         if role == .helper { return }
+        if pausedForSetup {
+            // An explicit selection replaces the suspended connection. A
+            // discovery-driven selection never inherits this permission.
+            resumeControls = selectionIdentity
+            return
+        }
         if let candidate, !supportsConnection(candidate) { onStatusChange?() }
         else { connect(trigger:.selection) }
     }
@@ -613,6 +630,11 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         disconnect(audio:false)
         endSetup()
     }
+    private var selectionIdentity: (id: String, key: String)? {
+        guard let candidate, let key = candidate.controlKey else { return nil }
+        return (candidate.id, key)
+    }
+
     /// Recheck the lock on launch, wake and panel open as well as the notification.
     func updateHandoff() {
         guard role == .controller, let handoff, !stopped else { return }
@@ -623,28 +645,39 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             // the radio to Helper. Its bounded wait also handles a stalled app.
             if operationBusy && operation != .refresh { handoffPending = true; return }
             pausedForSetup = true
-            resumeControls = ready || connecting || retryTask != nil
+            pausedSelection = selectionIdentity
+            resumeControls = ready || connecting || retryTask != nil ? pausedSelection : nil
             let manual = manualDisconnect
             disconnect(audio: false)
             manualDisconnect = manual
             return
         }
+        let previous = candidate.flatMap(localProfiles.saved)
         let changed = localProfiles.reload()
         localBatteries.reload()
+        recovery.reload()
         guard pausedForSetup || changed else { return }
+        let suspended = resumeControls
+        let original = pausedForSetup ? pausedSelection : selectionIdentity
+        let changedForSelected = changed && previous != candidate.flatMap(localProfiles.saved)
+        pausedSelection = nil
+        resumeControls = nil
         pausedForSetup = false
-        if changed, activeLocal != nil {
+        if changedForSelected, activeLocal != nil {
             disconnect(audio: false)
             manualDisconnect = false
         }
-        let shouldConnect = resumeControls || changed || canAutoReconnect
-        resumeControls = false
         let token = connectionToken
         Task { [weak self] in
             guard let self, await self.rescan(), !Task.isCancelled, token == self.connectionToken,
                   !self.pausedForSetup, !self.sleeping, !self.stopped, !self.manualDisconnect,
-                  !self.connecting, !self.ready, !self.controlReconnectRequired, shouldConnect,
+                  !self.connecting, !self.ready, !self.controlReconnectRequired,
                   let current = self.candidate, current.audioConnected, self.supportsConnection(current) else { return }
+            func matches(_ selection: (id:String,key:String)?) -> Bool {
+                guard let selection else { return false }
+                return current.id == selection.id && current.controlKey == selection.key
+            }
+            guard self.canAutoReconnect || matches(suspended) || (changedForSelected && matches(original)) else { return }
             self.connect(trigger: .handoff)
         }
     }
@@ -657,7 +690,6 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             return false
         }
         setupDeviceID = device.id
-        setupMayNeedRestore = false
         if let handoff, !(await handoff.beginSetup()) {
             if !Task.isCancelled, setupDeviceID == device.id {
                 setupDeviceID = nil
@@ -669,6 +701,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         guard !Task.isCancelled, setupDeviceID == device.id else { return false }
         localProfiles.reload()
         localBatteries.reload()
+        recovery.reload()
+        setupKey = device.controlKey
         guard await rescan(), !Task.isCancelled, setupDeviceID == device.id,
               let current = candidate, current.audioConnected, current.controlKey == device.controlKey,
               current.automaticallyVisible else {
@@ -681,6 +715,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package func endSetup() {
         guard role == .helper, setupDeviceID != nil else { return }
         setupDeviceID = nil
+        setupKey = nil
+        recovery.endTrial()
         disconnect(audio: false)
         attached.removeAll()
         handoff?.endSetup()
@@ -765,10 +801,41 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         if device.controlKey == activeLocal?.key { disconnect(audio: false); manualDisconnect = false }
     }
 
+    private func setupBinding(_ device: DeviceCandidate) -> String? {
+        guard role == .helper, !stopped, !sleeping, handoff?.hasControl != false,
+              setupDeviceID == device.id, let setupKey, setupKey == device.controlKey,
+              candidate?.controlKey == setupKey, candidate?.id == device.id else { return nil }
+        return setupKey
+    }
+
+    private func noteTest(_ control: LocalControl, device: DeviceCandidate) throws {
+        guard role == .helper else { return }
+        guard let key = setupBinding(device) else { throw ProtocolError.disconnected }
+        try recovery.begin(control,device:key)
+    }
+
+    @discardableResult private func finishTest(_ control: LocalControl, device: DeviceCandidate, manual: Bool = false) -> Bool {
+        guard role == .helper else { return true }
+        guard let key = setupBinding(device) else { return false }
+        do {
+            try recovery.restored(control,device:key,manual:manual)
+            return true
+        } catch {
+            self.error = L("无法移除恢复提醒，请检查文件权限。","Couldn’t clear the reminder. Check file permissions.")
+            return false
+        }
+    }
+
+    package func acknowledgeRecovery(_ control: LocalControl, device: DeviceCandidate) {
+        guard !operationBusy, localSession?.awaitingRestore != true,
+              pendingRestorations.contains(control), finishTest(control,device:device,manual:true) else { return }
+        error = nil
+    }
+
     package func didRestoreManually() {
-        guard !operationBusy, let link = localSession, link.awaitingRestore else { return }
+        guard !operationBusy, let link = localSession, case .restore(let control,_,_) = link.trial,
+              let device = candidate, finishTest(control,device:device,manual:true) else { return }
         link.resetTrial(manuallyRestored: true)
-        setupMayNeedRestore = false
         error = nil
     }
 
@@ -793,11 +860,13 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                                     "The reading didn’t match or hasn’t changed. Switch modes on the headphones and record again.")
                 }
             case .test:
-                self?.setupMayNeedRestore = true
-                try await link.testNext()
-                if case .passed = link.trial, let self, self.role == .helper, self.localSession === link {
-                    self.setupMayNeedRestore = false
+                try await link.testNext { [weak self] control in
+                    guard let self, self.localSession === link, self.matchesForLearning(device) else { throw ProtocolError.disconnected }
+                    try self.noteTest(control,device:device)
+                }
+                if case .passed(let control) = link.trial, let self, self.role == .helper, self.localSession === link {
                     self.checkpoint(device)
+                    self.finishTest(control,device:device)
                 }
             }
             return nil
@@ -813,7 +882,16 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         guard ready, !operationBusy, model?.noiseOptions.contains(where: { $0.mode == mode }) == true,
               canWrite(Command.setNoise, reading: model?.isT500 == true ? nil : Command.noise),
               state.noise?.group != mode.group else { completion(false); return }
-        run(.noise(mode), verification: completion) { try await $0.setNoise(mode) }
+        guard let device = candidate else { completion(false); return }
+        run(.noise(mode), verification: { [weak self] confirmed in
+            let exact = confirmed && self?.state.noise == mode
+            if exact && mode != .off { self?.finishTest(.listening,device:device) }
+            completion(exact)
+        }) { [weak self] session in
+            guard let self else { throw ProtocolError.disconnected }
+            if mode == .off { try self.noteTest(.listening,device:device) }
+            return try await session.setNoise(mode)
+        }
     }
     private func run(_ kind: Operation, verification: ((Bool) -> Void)? = nil,
                      _ action:@escaping (DeviceSession) async throws -> WriteOutcome?) {

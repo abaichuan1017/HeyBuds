@@ -53,6 +53,18 @@ struct LocalSetupView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    if flow.current != nil, !flow.busy, flow.link?.awaitingRestore != true {
+                        ForEach(app.pendingRestorations) { control in
+                            VStack(alignment:.leading,spacing:8) {
+                                Label(control.title,systemImage:"exclamationmark.triangle").foregroundStyle(.orange)
+                                Text(L("请检查耳机是否已恢复原设置。确认只会移除提醒。",
+                                       "Check that the original setting is restored. Confirming only clears this reminder."))
+                                Button(L("已确认恢复","Confirm restored")) {
+                                    app.acknowledgeRecovery(control,device:device)
+                                }
+                            }.card()
+                        }
+                    }
                     if let link = flow.link {
                         readings(link)
                         if link.needsReview {

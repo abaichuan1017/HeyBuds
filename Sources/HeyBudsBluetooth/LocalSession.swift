@@ -256,11 +256,11 @@ import HeyBudsProtocol
         }
     }
 
-    package func testNext() async throws {
+    package func testNext(beforeFirstWrite: (LocalControl) throws -> Void = { _ in }) async throws {
         try await locked {
             switch trial {
             case .test(let key, let target, let restore):
-                try await switchTo(key, target, from: restore)
+                try await switchTo(key, target, from: restore, beforeWrite: beforeFirstWrite)
                 trial = .restore(key, target: restore, original: target)
             case .restore(let key, let target, let original):
                 try await switchTo(key, target, from: original)
@@ -271,13 +271,14 @@ import HeyBudsProtocol
         }
     }
 
-    private func switchTo(_ key: LocalControl, _ target: LocalValue, from expected: LocalValue?) async throws {
+    private func switchTo(_ key: LocalControl, _ target: LocalValue, from expected: LocalValue?, beforeWrite: (LocalControl) throws -> Void = { _ in }) async throws {
         let binding = identity
         guard eligible(key), service.accepts(key, target) else { throw ProtocolError.unsupported }
         let before = try await link.sample(key)
         try Task.checkCancellation()
         guard ready, identity == binding, eligible(key), before == key.value(in: state),
               expected == nil || expected == before, target != before else { throw ProtocolError.readbackMismatch }
+        try beforeWrite(key)
         let result = try await link.apply(key, target)
         try Task.checkCancellation()
         guard result == .confirmed, ready, identity == binding, eligible(key),

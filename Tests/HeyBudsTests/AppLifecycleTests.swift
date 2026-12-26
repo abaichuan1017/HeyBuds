@@ -811,3 +811,115 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(requests == ["RFCOMM"])
     #expect(!fixture.app.ready && !fixture.app.connecting)
 }
+
+@MainActor @Test func helperNoiseRecoverySurvivesStopSleepAndRestartWithoutWriting() async throws {
+    let f = try AppFixture()
+    let directory = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    defer { f.cleanup(); try? FileManager.default.removeItem(at: directory) }
+    let device = DeviceCandidate(id:"a",name:"OPPO Enco Air5 Pro",audioConnected:true,
+                                 classicAddress:String(repeating:"62",count:6),family:.oppo)
+    let radio = AppRadio()
+    var services = AppServices()
+    services.hasLegacyController = { false }
+    services.hasCompetitor = { false }
+    services.discover = { _ in [device] }
+    services.monitor = nil
+    services.observeOutputs = nil
+    services.makeSession = { item,family,_,_,catalog in
+        DeviceSession(transport:radio,name:item.name,catalog:catalog,family:family)
+    }
+    func make() -> AppModel {
+        AppModel(catalog:f.app.catalog,defaults:f.defaults,services:services,role:.helper,sharedDirectory:directory)
+    }
+    let app = make()
+    defer { app.stop() }
+    _ = await app.rescan()
+    let flow = SetupFlow(app:app)
+    flow.start()
+    try await eventually { app.ready && radio.lastCommand == Command.gestures }
+    let check = NoiseCheck(device:device,app:app)
+    check.recordManualMode()
+    radio.noiseMask = 16
+    app.performRefresh()
+    try await eventually { !app.operationBusy }
+    check.recordManualMode()
+    radio.noiseMask = 8
+    check.test()
+    try await eventually { !app.operationBusy }
+    #expect(check.report.stage == .testOn && app.pendingRestorations == [.listening])
+    flow.stop()
+    #expect(flow.warning != nil)
+    app.willSleep()
+    app.stop()
+    let revived = make()
+    defer { revived.stop() }
+    _ = await revived.rescan()
+    #expect(revived.pendingRestorations == [.listening])
+    #expect(await revived.beginSetup(device))
+    revived.acknowledgeRecovery(.listening,device:device)
+    #expect(revived.pendingRestorations.isEmpty && radio.noiseWrites == 1)
+}
+
+@MainActor @Test func setupHandoffNeverTransfersSuspendedConnectionToNewSelection() async throws {
+    let f = try AppFixture()
+    let directory = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    defer { f.cleanup(); try? FileManager.default.removeItem(at:directory) }
+    let first = DeviceCandidate(id:"a",name:"OPPO Enco Air5 Pro",audioConnected:true,
+                                classicAddress:String(repeating:"63",count:6),family:.oppo)
+    let other = DeviceCandidate(id:"b",name:first.name,audioConnected:true,
+                                classicAddress:String(repeating:"64",count:6),family:.oppo)
+    var devices = [first]
+    var opened = [String]()
+    var services = AppServices()
+    services.hasCompetitor = { false }
+    services.discover = { _ in devices }
+    services.monitor = nil
+    services.observeOutputs = nil
+    services.makeSession = { item,family,_,_,catalog in
+        opened.append(item.id)
+        return DeviceSession(transport:AppRadio(),name:item.name,catalog:catalog,family:family)
+    }
+    let menu = AppModel(catalog:f.app.catalog,defaults:f.defaults,services:services,sharedDirectory:directory)
+    defer { menu.stop() }
+    _ = await menu.rescan()
+    menu.connect()
+    try await eventually { menu.ready }
+    #expect(!menu.autoReconnect)
+    var setup = SessionLease(.setup,directory:directory)
+    try #require(setup != nil)
+    menu.updateHandoff()
+    #expect(menu.pausedForSetup && !menu.ready)
+    devices = [other]
+    _ = await menu.rescan()
+    #expect(menu.selectedID == other.id)
+    setup = nil
+    menu.updateHandoff()
+    _ = await menu.rescan()
+    try await Task.sleep(for:.milliseconds(50))
+    #expect(!menu.pausedForSetup && !menu.ready && opened == [first.id])
+}
+
+@MainActor @Test func helperUsesMainVisibilityPreferencesOnEveryScan() async throws {
+    let f = try AppFixture()
+    let suite = UUID().uuidString
+    let shared = try #require(UserDefaults(suiteName:suite))
+    defer { f.cleanup(); shared.removePersistentDomain(forName:suite) }
+    let visible = f.devices[0]
+    var hidden = f.devices[1]
+    hidden.visibility = .unknown
+    var services = AppServices()
+    services.discover = { _ in [visible,hidden] }
+    services.monitor = nil
+    services.observeOutputs = nil
+    shared.set([visible.id],forKey:"manualExclude")
+    shared.set([hidden.id],forKey:"manualInclude")
+    let helper = AppModel(catalog:f.app.catalog,defaults:f.defaults,services:services,role:.helper,profileDefaults:shared)
+    defer { helper.stop() }
+    _ = await helper.rescan()
+    #expect(helper.candidates.map(\.id) == [hidden.id])
+    #expect(helper.candidate?.automaticallyVisible == false)
+    shared.removeObject(forKey:"manualExclude")
+    shared.removeObject(forKey:"manualInclude")
+    _ = await helper.rescan()
+    #expect(helper.candidates.map(\.id) == [visible.id])
+}

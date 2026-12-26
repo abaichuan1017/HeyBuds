@@ -132,6 +132,11 @@ struct HelperView: View {
                         step("laptopcomputer.and.iphone", L("双设备连接", "Dual connection"),
                              L("耳机提供可验证的开关时可选。", "Optional when the headset reports a verifiable switch."))
                     }.card(verticalPadding: 16)
+                    if !app.pendingRestorations.isEmpty {
+                        Label(L("上次测试未确认恢复。请检查耳机设置，点“测试连接”后确认。","Restoration was not confirmed. Check your headphones, then select Test connection to confirm.") + " " +
+                              app.pendingRestorations.map(\.title).joined(separator:" · "), systemImage:"exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
                     if let device = app.candidate, !app.unlisted(device) {
                         Label(L("型号已收录，测试不会覆盖内置适配。","This model has built-in support. Tests won’t replace it."), systemImage: "checkmark.seal")
                     } else if let saved = flow.saved {

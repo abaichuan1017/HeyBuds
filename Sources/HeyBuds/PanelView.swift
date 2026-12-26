@@ -690,6 +690,12 @@ struct PanelView: View {
         SettingsActionRow(title:title,symbol:symbol,action:action)
     }
     @ViewBuilder private var messages:some View {
+        if !app.pausedForSetup, !app.pendingRestorations.isEmpty {
+            let names = app.pendingRestorations.map(\.title).joined(separator: " · ")
+            Label(L("上次测试未确认恢复，请在耳机上检查并在 Helper 中确认。","Check the setting on your headphones, then confirm restoration in Helper.") + " " + names,
+                  systemImage:"exclamationmark.triangle")
+                .font(.caption).foregroundStyle(.orange).fixedSize(horizontal:false,vertical:true)
+        }
         if let error=app.error {
             HStack(alignment:.top,spacing:7) {
                 Image(systemName:"exclamationmark.circle").foregroundStyle(.orange)

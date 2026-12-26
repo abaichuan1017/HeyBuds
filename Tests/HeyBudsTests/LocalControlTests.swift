@@ -509,3 +509,45 @@ import HeyBudsBluetooth
     #expect(AppIdentity.helperURL.absoluteString == "https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg")
     #expect(AppIdentity.bundleID != AppIdentity.helperID)
 }
+
+@MainActor @Test func setupReminderRecordsOnlyKindsAndNeverDropsOtherDevicesOrEarlierInterruptions() throws {
+    let f = try LocalFixture()
+    let directory = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    defer { f.clean(); try? FileManager.default.removeItem(at:directory) }
+    let a = try #require(f.device.controlKey)
+    let b = try #require(DeviceCandidate(id:"other", name:"Other", audioConnected:true,
+                                         classicAddress:String(repeating:"65",count:6)).controlKey)
+    let first = SetupRecovery(defaults:f.defaults,directory:directory)
+    try first.begin(.dual,device:a)
+    let file = directory.appending(path:"setupRecovery.v1.plist")
+    let raw = try PropertyListDecoder().decode([String:[String]].self,from:Data(contentsOf:file))
+    #expect(raw == [a:["dual"]])
+    let next = SetupRecovery(defaults:f.defaults,directory:directory)
+    try next.begin(.listening,device:b)
+    try next.begin(.dual,device:a)
+    try next.restored(.dual,device:a)
+    #expect(next.pending(a) == [.dual])
+    try next.restored(.dual,device:a,manual:true)
+    #expect(next.pending(a).isEmpty && next.pending(b) == [.listening])
+    try next.begin(.wear,device:b)
+    try next.restored(.wear,device:b)
+    #expect(next.pending(b) == [.listening])
+}
+
+@MainActor @Test func recoveryStorageFailureBlocksTrialBeforeRadioWriteAndKeepsVerifiedProfile() async throws {
+    try await withSetupPair { f, _, flow, directory in
+        f.radio.dual = 0
+        flow.start()
+        try await waitForLocal { flow.link != nil }
+        let prior = try #require(flow.saved)
+        let broken = directory.appending(path:"setupRecovery.v1.plist")
+        try Data([0xFF]).write(to:broken)
+        flow.app.performLearning(.capture(.dual),device:f.device)
+        try await waitForLocal { !flow.app.operationBusy }
+        flow.app.performLearning(.test,device:f.device)
+        try await waitForLocal { !flow.app.operationBusy }
+        #expect(flow.app.error != nil && f.radio.writes.isEmpty)
+        #expect(flow.saved == prior)
+        #expect(try Data(contentsOf:broken) == Data([0xFF]))
+    }
+}
