@@ -48,7 +48,7 @@ struct ConnectionTipView:View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private var name:String {
-        guard let device else { return "HeyBuds" }
+        guard let device else { return AppIdentity.name }
         return app.candidates.first(where:{$0.id == device.id})?.name ?? device.name
     }
     private var deviceModel:DeviceModel? {

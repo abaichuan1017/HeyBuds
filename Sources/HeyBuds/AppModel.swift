@@ -99,7 +99,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     var connecting:Bool { phase == "connecting" }
     // The header and connection card use the macOS Bluetooth name, which may be
     // a personal nickname. The protocol model name belongs in Device info.
-    var title:String { candidate?.name ?? "HeyBuds" }
+    var title:String { candidate?.name ?? AppIdentity.name }
     var volume:SystemAudio.VolumeService { services.volume }
     var bluetoothConnected:Bool { !sleeping && (candidate?.audioConnected == true || ready) }
     var transportLabel:String { session?.transport.label ?? "" }
@@ -446,7 +446,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         for (slot,value) in state.batteries {
             guard let identifier=lowAlerts.notificationID(device:device,slot:slot,reading:value,threshold:lowThreshold) else { continue }
             let content=UNMutableNotificationContent()
-            content.title="HeyBuds"
+            content.title=AppIdentity.name
             let part=model?.singleBattery == true ? L("耳机","Headphones") : slot == .left ? L("左耳","Left earbud") : slot == .right ? L("右耳","Right earbud") : L("充电盒","Case")
             content.body="\(part) · \(value.percent)%"; content.sound = .default
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier:identifier,content:content,trigger:nil))
@@ -468,7 +468,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
     func exportDiagnostics() {
         let panel=NSSavePanel(); panel.nameFieldStringValue="HeyBuds-diagnostics.json"
         guard panel.runModal() == .OK, let url=panel.url else { return }
-        let report:[String:Any]=["app":"HeyBuds", "version":AppIdentity.version, "os":ProcessInfo.processInfo.operatingSystemVersionString,
+        let report:[String:Any]=["app":AppIdentity.name, "version":AppIdentity.version, "os":ProcessInfo.processInfo.operatingSystemVersionString,
             "phase":phase,"transport":transportLabel,"catalogModels":catalog.models.count,
             "productID":state.productID ?? "unknown","modelID":model?.id ?? "unknown",
             "firmware":state.firmware ?? "unknown","queries":state.observedQueries.sorted().map{String(format:"%04X",$0)},
@@ -477,7 +477,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         catch { self.error=error.localizedDescription }
     }
     func diagnosticSnapshot() -> [String:Any] {
-        var value:[String:Any]=["app":"HeyBuds","version":AppIdentity.version,"phase":phase,"transport":transportLabel,
+        var value:[String:Any]=["app":AppIdentity.name,"version":AppIdentity.version,"phase":phase,"transport":transportLabel,
             "timestamp":ISO8601DateFormatter().string(from:Date()),"productID":state.productID ?? "unknown",
             "firmware":state.firmware ?? "unknown","noise":state.noise?.rawValue ?? "unknown",
             "eq":state.eq.map(Int.init) ?? -1,"spatial":state.spatial.map(Int.init) ?? -1,

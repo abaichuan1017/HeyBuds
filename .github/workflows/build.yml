@@ -2,12 +2,16 @@ name: Build and test
 
 on:
   push:
-    branches: [main]
+    branches: [classic]
   pull_request:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Test a published DMG on the supported macOS versions
+        description: GitHub release hosting the Classic DMG
+        type: string
+        required: false
+      source_tag:
+        description: Classic source tag (required if the release is shared)
         type: string
         required: false
       compare_connections:
@@ -34,7 +38,8 @@ jobs:
           fetch-depth: 0
       - id: select
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.source_tag || inputs.release_tag }}
+          PUBLISHED: ${{ inputs.release_tag }}
           COMPARE: ${{ inputs.compare_connections }}
         run: |
           python3 - <<'PYCODE'
@@ -45,8 +50,9 @@ jobs:
               manifest = git('show', revision + ':Package.swift')
               minimum = int(re.search(r'\.macOS\("(\d+)\.', manifest).group(1))
               # Hosted arm64 runners are available from Sequoia onwards.
-              return {major for major in (15, 26, 27) if major >= minimum and (minimum >= 15 or major <= 15)}
-          tag = os.environ['RELEASE_TAG']
+              assert minimum == 13, 'Select a Classic source tag, not a modern release tag'
+              return {15}
+          tag = os.environ['RELEASE_TAG'] if os.environ['PUBLISHED'] else ''
           revision = git('rev-parse', '--verify', '--end-of-options', ('refs/tags/' + tag if tag else 'HEAD') + '^{commit}')
           systems = supported(revision)
           if os.environ['COMPARE'] == 'true':
@@ -92,10 +98,10 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: HeyBuds-arm64
+          name: HeyBudsClassic-universal
           path: |
-            dist/HeyBuds-arm64.dmg
-            releases/HeyBuds-v*-source.zip
+            dist/HeyBudsClassic-universal.dmg
+            releases/HeyBuds-classic-v*-source.zip
           if-no-files-found: error
 
   connection-fixtures:
@@ -108,7 +114,7 @@ jobs:
           fetch-depth: 0
       - name: Build reference and candidate with the same test entry point
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          RELEASE_TAG: ${{ inputs.source_tag || inputs.release_tag }}
         run: |
           set -euo pipefail
           reference=$(git rev-parse --verify --end-of-options "refs/tags/$RELEASE_TAG^{commit}")
@@ -120,7 +126,7 @@ jobs:
             git archive "$revision" | tar -x -C "$dest"
             cp scripts/test-connection-replay.swift "$dest/Sources/HeyBuds/HeyBudsApp.swift"
             (cd "$dest" && bash scripts/build.sh)
-            cp "$dest/dist/HeyBuds-arm64.dmg" "$RUNNER_TEMP/fixtures/$kind.dmg"
+            cp "$dest"/dist/HeyBuds*.dmg "$RUNNER_TEMP/fixtures/$kind.dmg"
             echo "$kind: $revision" >> "$GITHUB_STEP_SUMMARY"
           done
       - uses: actions/upload-artifact@v7
@@ -149,14 +155,19 @@ jobs:
       - if: ${{ !inputs.release_tag }}
         uses: actions/download-artifact@v8
         with:
-          name: HeyBuds-arm64
+          name: HeyBudsClassic-universal
           path: ${{ runner.temp }}/package
       - if: ${{ inputs.release_tag }}
         name: Download published DMG
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
+          SOURCE_TAG: ${{ inputs.source_tag || inputs.release_tag }}
+        run: |
+          image=HeyBudsClassic-universal.dmg
+          case "$SOURCE_TAG" in v0.*|0.6.9) image=HeyBuds-arm64.dmg ;; esac
+          mkdir -p "$RUNNER_TEMP/package/dist"
+          gh release download --pattern "$image" --output "$RUNNER_TEMP/package/dist/Classic.dmg" -- "$RELEASE_TAG"
       - name: Check the native runtime
         env:
           EXPECTED_MAJOR: ${{ matrix.major }}
@@ -203,6 +214,15 @@ jobs:
           for appearance in light dark; do
             for state in connected disconnected; do "$dest/check" "$appearance" "$state" "${args[@]}"; done
           done
+      - name: Test panel placement after a simulated window move
+        env:
+          REVISION: ${{ needs.systems.outputs.revision }}
+        run: |
+          if ! git cat-file -e "$REVISION:scripts/test-panel-anchor.swift"; then exit 0; fi
+          dest=$(mktemp -d)
+          git archive "$REVISION" Sources/HeyBuds/MenuBarAnchor.swift scripts/test-panel-anchor.swift | tar -x -C "$dest"
+          swiftc -parse-as-library "$dest/Sources/HeyBuds/MenuBarAnchor.swift" "$dest/scripts/test-panel-anchor.swift" -o "$dest/check"
+          "$dest/check"
       - name: Open the packaged menu bar panel and reopen from background mode
         run: |
           swiftc scripts/test-menu-launch.swift -o "$RUNNER_TEMP/test-menu-launch"
@@ -211,6 +231,7 @@ jobs:
           from pathlib import Path
           from disk_image import mounted
           temp = Path(os.environ["RUNNER_TEMP"])
-          with mounted(temp / "package/dist/HeyBuds-arm64.dmg") as volume:
+          image, = (temp / "package/dist").glob("*.dmg")
+          with mounted(image) as volume:
               subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
           PY

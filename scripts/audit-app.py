@@ -63,15 +63,28 @@ assert info['SUFeedURL'] == 'https://raw.githubusercontent.com/abaichuan1017/Hey
 assert info['SURequireSignedFeed'] is True and info['SUVerifyUpdateBeforeExtraction'] is True
 assert info['SUEnableAutomaticChecks'] is False and info['SUAllowsAutomaticUpdates'] is False
 assert info['SUSendProfileInfo'] is False
-import base64
-assert len(base64.b64decode(info['SUPublicEDKey'], validate=True)) == 32
-assert subprocess.check_output(['lipo', '-archs', str(app / 'Contents/MacOS/HeyBuds')], text=True).strip() == 'arm64'
-build_metadata = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(app / 'Contents/MacOS/HeyBuds')], text=True)
-assert re.search(r'^\s*minos 13\.0\s*$', build_metadata, re.MULTILINE), 'Executable deployment target differs from Info.plist'
-linked_sdk = re.search(r'^\s*sdk ([\d.]+)\s*$', build_metadata, re.MULTILINE)
-assert linked_sdk and tuple(map(int, linked_sdk.group(1).split('.'))) >= (26, 0), 'Linked SDK would opt new systems into legacy UI behavior'
-subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
-image = ROOT / 'dist/HeyBuds-arm64.dmg'
+assert info['SUPublicEDKey'] == 'BsaMQHq82v0/YwPtqwjwuWBvyPjkUjHuk3nQ12sgC3U='
+assert info['CFBundleName'] == info['CFBundleDisplayName'] == 'HeyBuds Classic'
+assert info['CFBundleExecutable'] == 'HeyBuds'
+assert 31 < int(info['CFBundleVersion']) < 1000
+executables = [app / 'Contents/MacOS/HeyBuds']
+executables.extend(path for path in embedded.values() if not path.is_symlink() and os.access(path, os.X_OK))
+assert {p.name for p in executables} == {'HeyBuds', 'Sparkle', 'Updater', 'Autoupdate', 'Downloader', 'Installer'}
+for executable in executables:
+    cpus = subprocess.check_output(['lipo', '-archs', str(executable)], text=True).split()
+    assert set(cpus) == {'arm64', 'x86_64'}, executable
+    for cpu in cpus:
+        metadata = subprocess.check_output(['xcrun', 'vtool', '-arch', cpu, '-show-build', str(executable)], text=True)
+        assert re.search(r'^\s*platform MACOS$', metadata, re.MULTILINE), executable
+        deployment = re.search(r'^\s*minos ([\d.]+)$', metadata, re.MULTILINE).group(1)
+        assert tuple(map(int, deployment.split('.'))) <= (13, 0), (executable, cpu, deployment)
+        if executable == executables[0]:
+            assert deployment == info['LSMinimumSystemVersion']
+            sdk = re.search(r'^\s*sdk ([\d.]+)$', metadata, re.MULTILINE).group(1)
+            assert tuple(map(int, sdk.split('.'))) >= (26, 0), 'Linked SDK would change UI behavior'
+        print(f'{executable.name}: {cpu}, macOS {deployment}+')
+subprocess.run(['codesign', '--verify', '--deep', '--strict', '--all-architectures', str(app)], check=True)
+image = ROOT / 'dist/HeyBudsClassic-universal.dmg'
 subprocess.run(['hdiutil', 'verify', '-quiet', str(image)], check=True)
 with mounted(image) as volume:
     contents = {p.name for p in volume.iterdir()}
@@ -83,5 +96,5 @@ with mounted(image) as volume:
         assert packaged[name].is_symlink() == path.is_symlink(), name
         assert bytes_or_link(packaged[name]) == bytes_or_link(path), name
         assert bool(packaged[name].stat().st_mode & 0o111) == bool(path.stat().st_mode & 0o111), name
-    subprocess.run(['codesign', '--verify', '--deep', '--strict', str(volume / 'HeyBuds.app')], check=True)
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', '--all-architectures', str(volume / 'HeyBuds.app')], check=True)
 print(f'App audit passed: {len(files)} files, {sum(p.stat().st_size for p in files.values())} app bytes, {image.stat().st_size} DMG bytes.')

@@ -13,10 +13,10 @@ audit = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(audit)
 files, version = audit.audit()
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--release-tag', default=f'v{version}')
+parser.add_argument('--release-tag', default=f'classic-v{version}')
 tag = parser.parse_args().release_tag
-if tag != f'v{version}':
-    prefix = f'v{version}-build'
+if tag != f'classic-v{version}':
+    prefix = f'classic-v{version}-build'
     if not tag.startswith(prefix) or not tag[len(prefix):].isdecimal():
         parser.error('release tag must match the source version and include a numeric build')
 output = ROOT / 'releases'
@@ -40,7 +40,7 @@ with zipfile.ZipFile(archive) as z:
 manifest_file = output / 'source-manifest.json'
 manifest_file.write_text(json.dumps({'app': 'HeyBuds', 'version': version, 'files': manifest}, indent=2) + '\n')
 artifacts = [archive, manifest_file]
-app_image = ROOT / 'dist/HeyBuds-arm64.dmg'
+app_image = ROOT / 'dist/HeyBudsClassic-universal.dmg'
 if app_image.is_file():
     artifacts.append(app_image)
 checksums = '\n'.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name for p in artifacts) + '\n'

@@ -2,7 +2,7 @@
 
 <img src="docs/HeyBuds.png" alt="HeyBuds" width="112">
 
-# HeyBuds
+# HeyBuds Classic
 
 **Your earbuds, a click away.**
 
@@ -16,10 +16,9 @@ Check battery levels, switch noise modes, adjust sound and manage connected devi
 
 ## Download
 
-**macOS 27 Golden Gate, macOS 26 Tahoe** — Download [HeyBuds 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg)<br>
-**macOS 15 Sequoia, macOS 14 Sonoma, macOS 13 Ventura** — Download [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg)
+This branch builds **HeyBuds Classic 1.0** for macOS 13–15. One disk image contains Apple silicon and Intel builds. Verification on these systems and physical Intel Macs is pending. The app keeps the filename `HeyBuds.app` for existing settings and in-app updates.
 
-Both downloads are for Apple silicon. The classic edition targets Ventura and Sonoma; runtime verification on those two systems is pending.
+[Stable downloads for all products](https://github.com/abaichuan1017/HeyBuds/blob/main/README_EN.md) · [Previous HeyBuds 0.6.8 · Build 31 (Apple silicon)](https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 
 <table>
   <tr><th>Disconnected</th><th>Connection pop-up</th></tr>

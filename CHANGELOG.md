@@ -1,5 +1,13 @@
 # Changelog
 
+## HeyBuds Classic 1.0 · build 32 — Unreleased
+
+- macOS 13–15 的经典版更名为 HeyBuds Classic。Apple Silicon 和 Intel Mac 共用一个安装包，保留原有设置和应用内更新。
+- 修复启动或从后台重新打开时面板可能停在屏幕左下角，以及连接第二台显示器后面板可能打不开的问题。
+
+- HeyBuds Classic for macOS 13–15 now includes Apple silicon and Intel builds in one download and keeps existing preferences and in-app updates.
+- Fixed a panel that could appear in the bottom-left corner at launch or when reopened from the background, or fail to open with a second display.
+
 ## 0.6.8 · build 31 — 2026-12-03
 
 - 修复 macOS Ventura 和 Sonoma 上菜单栏、耳机电量面板与连接提醒可能缺少耳机或充电盒图标的问题，并补齐头部追踪选项的图标。此修订版仍显示为 0.6.8，构建号为 31。

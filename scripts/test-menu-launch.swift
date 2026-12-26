@@ -57,9 +57,7 @@ func checkMenuAndPanel(_ frames: [CGRect]) -> Bool {
     // From Tahoe, Control Center owns menu extra windows. Filtering WindowServer's
     // list by the app's PID still returns the panel but excludes the menu extra.
     if #available(macOS 26, *) { return hasAnchoredPanel(frames) }
-    return hasMenuItem(frames) && frames.contains { frame in
-        (350...400).contains(frame.width) && frame.height >= 120 && CGDisplayBounds(CGMainDisplayID()).intersects(frame)
-    }
+    return hasMenuItem(frames) && hasAnchoredPanel(frames)
 }
 
 func waitFor(_ description: String, in process: Process, matching predicate: ([CGRect]) -> Bool) throws {

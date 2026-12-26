@@ -2,7 +2,7 @@
 
 <img src="docs/HeyBuds.png" alt="HeyBuds" width="112">
 
-# HeyBuds
+# HeyBuds Classic
 
 **你的耳机，随手可控。**
 
@@ -16,10 +16,9 @@
 
 ## 下载
 
-**macOS 27 Golden Gate、macOS 26 Tahoe**　下载 [HeyBuds 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v1.0/HeyBuds-arm64.dmg)<br>
-**macOS 15 Sequoia、macOS 14 Sonoma、macOS 13 Ventura**　下载 [HeyBuds 0.6.8](https://github.com/abaichuan1017/HeyBuds/releases/download/v0.6.8-build31/HeyBuds-arm64.dmg)
+本分支构建 **HeyBuds Classic 1.0**，面向 macOS 13–15。同一个安装包包含 Apple Silicon 和 Intel 两种架构，旧系统与 Intel 真机验证仍在进行中。为延续旧版设置与应用内更新，安装时仍使用 `HeyBuds.app`。
 
-两个安装包均适用于 Apple Silicon。传统版已按 Ventura 和 Sonoma 的系统要求构建，这两个系统的实机运行仍待验证。
+[各产品正式版下载](https://github.com/abaichuan1017/HeyBuds/blob/main/README.md) · [旧版 HeyBuds 0.6.8 · Build 31（Apple Silicon）](https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 
 <table>
   <tr><th>未连接</th><th>连接弹窗</th></tr>

@@ -2,7 +2,7 @@
 
 Use Apple Silicon, Swift 6.4 and the macOS 27 SDK:
 
-The 0.6.8 classic source targets macOS 13 and uses the native Aqua interface. The 1.x source targets macOS 26 and uses Liquid Glass. Check out the matching release tag to build a particular edition.
+The classic branch builds HeyBuds Classic for macOS 13–15. It keeps the HeyBuds.app filename, bundle ID, settings domain and Sparkle identity from build 31. The display name is HeyBuds Classic.
 
 The build script explicitly records the active SDK version when linking. Lowering the runtime target must not lower the linked SDK metadata and change the default interface behavior on macOS 26+.
 
@@ -15,31 +15,12 @@ python3 scripts/audit-app.py
 
 Keep `AppIdentity.version`, `CFBundleShortVersionString` in `scripts/build.sh` and the changelog aligned. Increase `CFBundleVersion` for every release. Forks must use their own update feed and signing key.
 
-## Signed updates
+## Packaging and updates
 
-The application uses Sparkle's standard native interface and downloads the same DMG used for direct installation. Update checks start when the user requests them. Automatic checks, automatic installation and system-profile reporting are disabled by default. The HTTPS feed and each archive require Ed25519 signatures, and archive verification happens before extraction.
+The Classic installer is `dist/HeyBudsClassic-universal.dmg`. Audit both slices of the executable, embedded framework and helpers. Test startup, reopening, Bluetooth, existing settings and updates on Intel and Apple silicon Macs running the target systems. Rosetta can check the Intel binaries during development. It cannot establish compatibility on Intel hardware.
 
-Initialize the signing account once with Sparkle's `bin/generate_keys --account HeyBuds-updates` and embed only its public key in `scripts/build.sh`. Keep the private key in the login Keychain, outside Git and archives.
+Use `classic-v1.0` for the Classic 1.0 source tag. A shared release can host the installer under the modern release tag. For runtime checks set `release_tag` to the GitHub release containing the installer and `source_tag` to the corresponding Classic source tag. Keep the modern edition as GitHub Latest.
 
-For the in-app release notes, write the Chinese bullets first, leave a blank line, then write the English bullets. The script keeps each language together and starts the English text on a new line in Sparkle.
+Prepare the shared signed feed on `main` using the audited, unchanged DMG. The feed in this branch is historical. Never publish it to clients. Preserve both editions in the live feed, with a signed payload for each. Restrict Classic to macOS 13.0 through 15.99.99 and builds 32–999. The modern edition starts at build 1000 and macOS 26, with an arm64 hardware requirement for Apple silicon builds. Verify that Apple silicon users can upgrade from Classic after an OS upgrade and that Intel Macs cannot receive arm64-only releases.
 
-```sh
-python3 scripts/prepare-update.py --notes-file release-notes.md
-python3 scripts/package-source.py
-```
-
-`prepare-update.py` signs the already-built app archive and `docs/appcast.xml`. Do not rebuild or change the archive after signing it. Both editions use the same bundle identity, key and feed URL. The signed feed keeps one item per edition. Classic updates cover macOS 13 through 15. Modern updates start at macOS 26, with no upper bound. Keep modern builds at 1000 or above and classic builds below 1000 so an OS upgrade can also upgrade HeyBuds.
-
-When releasing from a classic tag, pass the current signed feed from main using `--previous-feed` to preserve the modern item. Publish the tagged DMG before updating the live feed on main; mark only the modern edition as GitHub Latest.
-
-For a revised build with the same display version, use an independent tag such as `v0.6.8-build31`. Pass this tag to both release scripts using `--release-tag`. Keep the original tag and archive available.
-
-## Publication
-
-For a GitHub prerelease, use a distinct version such as `0.6.1-beta.1` and increase `CFBundleVersion`. Keep `docs/appcast.xml` on the stable release: do not run `prepare-update.py` for a prerelease. Publish the matching tag and DMG with `gh release create --prerelease --latest=false`. Prerelease installations continue to use the stable update feed and receive a future stable release when its build number is higher.
-
-Upload the DMG directly, without wrapping it in a ZIP. Upload only `dist/HeyBuds-arm64.dmg`. Use GitHub’s automatically generated “Source code (zip)” for the matching tag; do not upload a duplicate source ZIP. GitHub also provides a source tarball automatically. Source packages, manifests and checksums generated under `releases/` remain local verification outputs.
-
-Release notes describe changes users can see. Keep test counts, build/signing/package-audit results, local paths and process details in private maintenance records. The workflow uploads the app and source archive but does not publish a release or access the signing key.
-
-The source package includes pinned dependency metadata and required licenses. `AGENTS.md`, other local instructions, backups, captures, signing material and temporary previews are excluded. `audit-app.py` checks the bundled files, the pinned Sparkle framework, relative symlinks, catalog equivalence and disk-image contents.
+Run `python3 scripts/package-source.py` for a local source archive and checksums. GitHub creates public source archives from the source tag. Upload only the DMG for Classic.

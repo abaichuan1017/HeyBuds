@@ -320,7 +320,7 @@ struct PanelView: View {
     }
     private var pageTitle:String {
         switch page {
-        case .home:return "HeyBuds"
+        case .home:return AppIdentity.name
         case .hosts:return L("多设备连接","Connected devices")
         case .device:return L("设备信息","Device info")
         case .advanced:return L("高级功能","Advanced features")

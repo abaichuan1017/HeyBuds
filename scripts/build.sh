@@ -5,15 +5,21 @@ config=${1:-release}
 if [[ "$config" != release && "$config" != debug ]]; then echo 'Usage: bash scripts/build.sh [release|debug]' >&2; exit 2; fi
 # Lower the runtime target without opting new systems into an older SDK's UI.
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
-swift build -c "$config" --arch arm64 --product HeyBuds \
-  -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "$sdk_version"
-bin_dir=$(swift build -c "$config" --arch arm64 --show-bin-path)
 mkdir -p dist
 stage=$(mktemp -d "$PWD/dist/.HeyBuds-build.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
+# SwiftPM can reuse the same output directory for both single-architecture builds.
+binaries=()
+for cpu in arm64 x86_64; do
+  swift build -c "$config" --arch "$cpu" --product HeyBuds \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 13.0 -Xlinker "$sdk_version"
+  bin_dir=$(swift build -c "$config" --arch "$cpu" --show-bin-path)
+  cp "$bin_dir/HeyBuds" "$stage/HeyBuds-$cpu"
+  binaries+=("$stage/HeyBuds-$cpu")
+done
 app="$stage/HeyBuds.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$bin_dir/HeyBuds" "$app/Contents/MacOS/HeyBuds"
+xcrun lipo -create "${binaries[@]}" -output "$app/Contents/MacOS/HeyBuds"
 if [[ "$config" == release ]]; then xcrun strip -S -x "$app/Contents/MacOS/HeyBuds"; fi
 cp -R "$bin_dir/HeyBuds_HeyBudsProtocol.bundle" "$app/Contents/Resources/"
 # Keep only the public image and minimal bundle metadata from the app resources.
@@ -94,11 +100,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>local.heybuds.app</string>
 <key>CFBundleExecutable</key><string>HeyBuds</string>
-<key>CFBundleName</key><string>HeyBuds</string>
-<key>CFBundleDisplayName</key><string>HeyBuds</string>
+<key>CFBundleName</key><string>HeyBuds Classic</string>
+<key>CFBundleDisplayName</key><string>HeyBuds Classic</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.6.8</string>
-<key>CFBundleVersion</key><string>31</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>32</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 <key>CFBundleIconFile</key><string>HeyBuds.icns</string>
@@ -120,12 +126,14 @@ HeyBuds uses Bluetooth to read earbud battery levels and control noise cancellat
 PLIST
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign "${HEYBUDS_SIGN_IDENTITY:--}" --identifier local.heybuds.app "$app"
-codesign --verify --strict "$app"
-test "$(lipo -archs "$app/Contents/MacOS/HeyBuds")" = arm64
+codesign --verify --deep --strict --all-architectures "$app"
+for cpu in arm64 x86_64; do
+  xcrun lipo "$app/Contents/MacOS/HeyBuds" -verify_arch "$cpu"
+done
 if [[ -e dist/HeyBuds.app ]]; then
   mkdir -p dist/backups
   mv dist/HeyBuds.app "dist/backups/HeyBuds-$(date +%Y%m%d-%H%M%S)-$$.app"
 fi
 mv "$app" dist/HeyBuds.app
-python3 scripts/disk_image.py dist/HeyBuds.app dist/HeyBuds-arm64.dmg
+python3 scripts/disk_image.py dist/HeyBuds.app dist/HeyBudsClassic-universal.dmg
 echo "Built: $PWD/dist/HeyBuds.app"
