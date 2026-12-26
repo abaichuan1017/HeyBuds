@@ -77,7 +77,7 @@ private func baseusBytes(_ text: String) -> Data {
 @Test @MainActor func baseusProConsumesSubscriptionBatteryWithoutSendingControls() async throws {
     let radio = BaseusRadio()
     radio.first = ["aa0235004901","aa272501","aa3401","aa330168"].map(baseusBytes)
-    let session = DeviceSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog())
+    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.06)
     defer { session.close() }
     try await session.open()
     #expect(session.ready && session.state.batteries[.left]?.percent == 53)
@@ -86,7 +86,8 @@ private func baseusBytes(_ text: String) -> Data {
     radio.onEvent?(.data(baseusBytes("aa0200002201")))
     #expect(session.state.batteries[.left] == nil && session.state.batteries[.right]?.percent == 34)
     await session.refresh()
-    #expect(radio.sent.isEmpty)
+    #expect(radio.sent == [baseusBytes("ba42")])
+    #expect(session.ready && session.model?.presets.isEmpty == true)
 }
 
 @Test @MainActor func baseusEarClipsReadStatusWithoutANC() async throws {
@@ -186,7 +187,7 @@ private func baseusUltraReply(_ payload: [UInt8]) -> Data {
 
 @Test @MainActor func baseusDelayedProPushAndReconnectIsolation() async throws {
     let radio = BaseusRadio()
-    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.5)
+    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.09)
     let task = Task { @MainActor in
         try await Task.sleep(for:.milliseconds(20))
         radio.onEvent?(.data(baseusBytes("aa0230002001")))
@@ -197,5 +198,148 @@ private func baseusUltraReply(_ payload: [UInt8]) -> Data {
     let old = radio.onEvent
     session.close()
     old?(.data(baseusBytes("aa0235002101")))
-    #expect(session.state.batteries.isEmpty && radio.sent.isEmpty)
+    #expect(session.state.batteries.isEmpty && radio.sent == [baseusBytes("ba42")])
+}
+
+@Test func baseusProPresetReportsAreModelBoundAndNeverUseEcho() throws {
+    let catalog = try ModelCatalog()
+    for profile in BaseusProfile.allCases {
+        let pro = profile == .pro
+        #expect(catalog.model(id: profile.modelID)?.presets.map(\.id) == (pro ? [0,1,2] : []))
+        for slot: UInt8 in 0...2 {
+            #expect(profile.decode(Data([0xAA,0x42,slot])) == (pro ? .preset(slot) : nil))
+            #expect(profile.decode(Data([0xAA,0x43,slot])) == nil)
+        }
+        for bytes in ["aa4203","aa42","aa420c00","aa420100","ba4201","aa430c01","aa430c"] {
+            #expect(profile.decode(baseusBytes(bytes)) == nil)
+        }
+        #expect(profile.decode(baseusBytes("aa430c00")) == (pro ? .rejected(0x43) : nil))
+    }
+}
+
+@Test @MainActor func baseusProReadsAllThreePresetsAndNeverWritesANC() async throws {
+    let radio = BaseusRadio()
+    radio.first = [baseusBytes("aa0233005a01")]
+    var preset: UInt8 = 0
+    radio.reply = { packet in
+        if packet == baseusBytes("ba42") { return [Data([0xAA,0x42,preset])] }
+        guard packet.starts(with:[0xBA,0x43]), packet.count == 3 else {
+            Issue.record("Unexpected Baseus Pro command")
+            return []
+        }
+        preset = packet[2]
+        return [Data([0xAA,0x43,preset])]
+    }
+    let session = DeviceSession(transport:radio,name:"Baseus Bass BP1 Pro ANC",catalog:try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    #expect(session.state.eq == 0 && session.canWrite(Command.setEQ,reading:Command.equalizer))
+    #expect(session.model?.noiseOptions.isEmpty == true && session.gameFeature == nil)
+    for slot: UInt8 in [1,2,0] {
+        #expect(try await session.setEQ(slot) == .confirmed)
+        #expect(session.state.eq == slot)
+        #expect(Array(radio.sent.suffix(3)) == [Data([0xBA,0x43,slot]),baseusBytes("ba42"),baseusBytes("ba42")])
+    }
+    await #expect(throws:ProtocolError.unsupported) { try await session.setEQ(3) }
+    await #expect(throws:ProtocolError.unsupported) { try await session.setNoise(.anc) }
+    #expect(radio.sent.count == 10)
+}
+
+@Test @MainActor func baseusProRejectionOrSilenceCannotConfirmOrLoseBattery() async throws {
+    for rejected in [true,false] {
+        let radio = BaseusRadio()
+        radio.first = [baseusBytes("aa0235004901")]
+        var changed = false
+        radio.reply = { packet in
+            if packet == baseusBytes("ba4301") {
+                changed = true
+                return [baseusBytes(rejected ? "aa430c00" : "aa4301")]
+            }
+            return [baseusBytes(changed ? "aa4301" : "aa4200")]
+        }
+        let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.06)
+        defer { session.close() }
+        try await session.open()
+        let expected: ProtocolError = rejected ? .rejected(12) : .timeout(Command.equalizer)
+        await #expect(throws:expected) { try await session.setEQ(1) }
+        #expect(session.ready && session.state.batteries[.left]?.percent == 53)
+        #expect(radio.sent.filter { $0 == baseusBytes("ba4301") }.count == 1)
+        if rejected {
+            #expect(session.state.eq == 0)
+        } else {
+            radio.onEvent?(.data(baseusBytes("aa4201")))
+            let count = radio.sent.count
+            await session.refresh()
+            #expect(session.state.eq == nil && !session.canWrite(Command.setEQ))
+            #expect(radio.sent.count == count)
+        }
+    }
+}
+
+@Test @MainActor func baseusProDoesNotProbeWithoutBudsOrWriteAfterExpiry() async throws {
+    let radio = BaseusRadio()
+    radio.first = [baseusBytes("aa0200000001"), baseusBytes("aa4201")]
+    let empty = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.05)
+    await #expect(throws:ProtocolError.timeout(Command.battery)) { try await empty.open() }
+    #expect(radio.sent.isEmpty)
+    radio.first = [baseusBytes("aa0235004901")]
+    radio.reply = { _ in [baseusBytes("aa4201")] }
+    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.06)
+    defer { session.close() }
+    try await session.open()
+    for slot in [BatterySlot.left,.right] { session.state.batteries[slot]?.updatedAt = Date(timeIntervalSinceNow:-121) }
+    #expect(!session.canWrite(Command.setEQ))
+    await #expect(throws:ProtocolError.unsupported) { try await session.setEQ(2) }
+    await session.refresh()
+    #expect(!session.ready && session.state.batteries.isEmpty)
+    #expect(radio.sent == [baseusBytes("ba42")])
+}
+
+@Test @MainActor func baseusMC1DelayedStateCannotConfirmAgainstRepeatedDump() async throws {
+    let radio = BaseusRadio()
+    var reads = 0
+    radio.reply = { packet in
+        switch Array(packet) {
+        case [0xBA,2]: return [baseusBytes("aa0234004201")]
+        case [0xBA,1]:
+            reads += 1
+            if reads == 2 { return [baseusBytes("aa2301"),baseusBytes("aa2300")] }
+            return [baseusBytes("aa2300")]
+        default: return [baseusBytes("aa2401")]
+        }
+    }
+    let session = BaseusSession(transport:radio,name:"Bowie MC1",catalog:try ModelCatalog(),timeout:0.06)
+    defer { session.close() }
+    try await session.open()
+    await #expect(throws:ProtocolError.readbackMismatch) { try await session.setFeature(.init("game",6),enabled:true) }
+    #expect(session.state.switches[6] == false)
+    #expect(radio.sent.filter { $0 == baseusBytes("ba2401") }.count == 1)
+}
+
+@Test @MainActor func baseusProOnlyCaseIsBatteryOnlyAndProbesAfterBudAppears() async throws {
+    let radio = BaseusRadio()
+    radio.first = [baseusBytes("aa273200"),baseusBytes("aa4201")]
+    radio.reply = { _ in [baseusBytes("aa4202")] }
+    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.1)
+    defer { session.close() }
+    try await session.open()
+    #expect(session.state.batteries[.enclosure]?.percent == 50)
+    #expect(radio.sent.isEmpty && session.state.eq == nil && !session.canWrite(Command.setEQ))
+    radio.onEvent?(.data(baseusBytes("aa0235004901")))
+    await session.refresh()
+    #expect(session.state.eq == 2 && session.canWrite(Command.setEQ))
+    radio.onEvent?(.data(baseusBytes("aa0200000001")))
+    await session.refresh()
+    #expect(session.state.eq == nil && !session.canWrite(Command.setEQ))
+    #expect(radio.sent == [baseusBytes("ba42")])
+}
+
+@Test @MainActor func baseusProQueryUsesLastMatchingResponseInBurst() async throws {
+    let radio = BaseusRadio()
+    radio.first = [baseusBytes("aa0235004901")]
+    radio.reply = { _ in [baseusBytes("aa4201"),baseusBytes("aa4200")] }
+    let session = BaseusSession(transport:radio,name:"Bass BP1 Pro",catalog:try ModelCatalog(),timeout:0.1)
+    defer { session.close() }
+    try await session.open()
+    #expect(session.state.eq == 0)
 }

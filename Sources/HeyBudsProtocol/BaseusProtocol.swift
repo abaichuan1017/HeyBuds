@@ -93,6 +93,14 @@ public enum BaseusProfile: String, CaseIterable, Sendable {
         case 0x23 where self != .pro:
             guard body.count == 1, body[0] <= 1 else { return nil }
             return .game(body[0] == 1)
+        case 0x42 where self == .pro:
+            // Only the independent query carries the current preset. Preset
+            // 03 is speculative; the 43 echo cannot confirm a setting.
+            guard body.count == 1, body[0] <= 2 else { return nil }
+            return .preset(body[0])
+        case 0x43 where self == .pro:
+            // Seen on a unit where writes had no effect. Fail closed.
+            return body == [0x0C,0] ? .rejected(command) : nil
         case 0x34, 0x24:
             guard self == .ultra, body == [0x0B] else { return nil }
             return .rejected(command)
@@ -103,5 +111,5 @@ public enum BaseusProfile: String, CaseIterable, Sendable {
 
 package enum BaseusReport: Equatable, Sendable {
     case buds(UInt8, UInt8), enclosure(UInt8, Bool), firmware(String)
-    case noise(NoiseMode, anc: UInt8, transparency: UInt8), game(Bool), rejected(UInt8)
+    case noise(NoiseMode, anc: UInt8, transparency: UInt8), game(Bool), preset(UInt8), rejected(UInt8)
 }

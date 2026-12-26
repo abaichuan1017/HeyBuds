@@ -1,6 +1,6 @@
 {
   "models": [
-    {"id":"baseus:bp1-pro-anc","name":"Baseus Bass BP1 Pro ANC","brand":"Baseus","protocolFamily":"baseus","children":[{"name":"Bass BP1 Pro"},{"name":"Bass BP1 Pro ANC"},{"name":"Baseus Bass BP1 Pro"}],"function":{}},
+    {"id":"baseus:bp1-pro-anc","name":"Baseus Bass BP1 Pro ANC","brand":"Baseus","protocolFamily":"baseus","children":[{"name":"Bass BP1 Pro"},{"name":"Bass BP1 Pro ANC"},{"name":"Baseus Bass BP1 Pro"}],"function":{},"presets":[{"id":0,"zh":"均衡","en":"Balanced"},{"id":1,"zh":"低音增强","en":"Bass Boost"},{"id":2,"zh":"人声","en":"Voice"}]},
     {"id":"baseus:bp1-ultra","name":"Baseus Bass BP1 Ultra","brand":"Baseus","protocolFamily":"baseus","children":[{"name":"Bass BP1 Ultra"},{"name":"BP1 Ultra"}],"noise":[{"mode":"off","bytes":[0]},{"mode":"anc","bytes":[1]},{"mode":"transparency","bytes":[2]}],"function":{"gameMode":true}},
     {"id":"baseus:bc1","name":"Baseus Bass BC1","brand":"Baseus","protocolFamily":"baseus","children":[{"name":"Bass BC1"}],"function":{"gameMode":true}},
     {"id":"baseus:mc1","name":"Baseus Bowie MC1","brand":"Baseus","protocolFamily":"baseus","children":[{"name":"Bowie MC1"}],"function":{"gameMode":true}}
