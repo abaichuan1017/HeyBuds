@@ -85,3 +85,79 @@ import Testing
     bytes[7]=3
     #expect(decoder.feed(bytes).isEmpty)
 }
+
+@Test func knownOppoLengthDefectsAreScopedAndRequireWholeRecords() throws {
+    for (model,command,declared,body) in [
+        ("062012",UInt16(0x8100),UInt8(5),[UInt8(0),1,2,3,4,5,6]),
+        ("063012",0x8100,5,[0,1,2,3,4,5]),
+        ("061014",0x810D,3,[0,1,6,1]),
+        ("064C12",0x8114,1,[0,8])
+    ] {
+        let frame=OPOFrame(command:command,payload:body)
+        var bytes=try OPOFrameCodec.encode(frame)
+        bytes[7]=declared
+        var codec=OPOFrameCodec()
+        codec.modelID="06C410"
+        #expect(codec.feed(bytes).isEmpty)
+        codec.modelID=model
+        #expect(codec.feed(bytes.dropLast()).isEmpty)
+        #expect(codec.feed(bytes.suffix(1)) == [frame])
+        bytes[9]=1
+        #expect(codec.feed(bytes).isEmpty)
+        bytes[9]=0
+        bytes[7]-=1
+        #expect(codec.feed(bytes).isEmpty)
+    }
+}
+@Test func t310SliceBitIsOnlyAcceptedOnPush() throws {
+    let frame=OPOFrame(command:0x0204,payload:[3,1,1,8])
+    var bytes=try OPOFrameCodec.encode(frame)
+    bytes[2]=8
+    var codec=OPOFrameCodec()
+    #expect(codec.feed(bytes).isEmpty)
+    codec.modelID="063C12"
+    #expect(codec.feed(bytes) == [frame])
+    bytes[5]=0x81
+    #expect(codec.feed(bytes).isEmpty)
+}
+@Test func revisionMasksAndCaseUnknownStayModelSpecific() throws {
+    let catalog=try ModelCatalog()
+    for extra:[UInt8] in [[],[0],[0,0],[0,0,0],[0,1],[0,0,0,0]] {
+        var state=DeviceState()
+        state.apply(OPOFrame(command:0x810C,payload:[0,1,1,16]+extra),model:catalog.model(id:"067814"))
+        let valid=extra.count <= 3 && !extra.contains(1)
+        #expect(state.observedQueries.contains(Command.noise) == valid)
+        #expect(state.noise == (valid ? .deep : nil))
+    }
+    for id in ["064C12","06C410"] {
+        var state=DeviceState()
+        state.apply(OPOFrame(command:0x8106,payload:[0,2,1,47,3,66]),model:catalog.model(id:id))
+        state.apply(OPOFrame(command:0x0204,payload:[1,1,3,0]),model:catalog.model(id:id))
+        #expect(state.batteries[.left]?.percent == 47)
+        #expect(state.batteries[.enclosure]?.percent == (id == "064C12" ? nil : 0))
+    }
+}
+
+@Test func subscriptionAckRequiresExactSuccessfulEventList() {
+    let request:[UInt8]=[2,1,3]
+    #expect(OppoRevisions.subscriptionAck([1,2,1,0,3,0],request:request))
+    for body:[UInt8] in [[1],[1,2,1,0,3],[1,2,1,0,3,1],[1,2,1,0,2,0],[1,1,1,0]] {
+        #expect(!OppoRevisions.subscriptionAck(body,request:request))
+    }
+}
+
+@Test func flatOnePlusReportsDoNotUseBudsFourMasks() throws {
+    let catalog=try ModelCatalog()
+    for id in ["061014","062414","065014","050C14"] {
+        let model=try #require(catalog.model(id:id))
+        let expected:[NoiseMode]=id == "061014" ? [.off,.transparency,.light,.deep] : [.anc,.off,.transparency]
+        for (index,mode) in expected.enumerated() {
+            var state=DeviceState()
+            state.apply(OPOFrame(command:0x810C,payload:[0,1,1,1 << index]),model:model)
+            #expect(state.noise == mode)
+        }
+    }
+    var hold=DeviceState()
+    hold.apply(OPOFrame(command:0x810C,payload:[0,2,1,8]))
+    #expect(hold.noise == nil)
+}

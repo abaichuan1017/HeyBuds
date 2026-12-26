@@ -49,7 +49,7 @@ import HeyBudsProtocol
         profile = saved ?? LocalProfile(service: service, signature: "", peer: peer)
         applied = saved
         switch service {
-        case .opo, .opoBLE: link = DeviceSession(transport: transport, name: "", catalog: catalog, family: .oppo)
+        case .opo, .opoAlternate, .opoBLE: link = DeviceSession(transport: transport, name: "", catalog: catalog, family: .oppo)
         case .jbl: link = JBLSession(transport: transport, name: "", catalog: catalog, learning: true)
         case .volume, .battery:
             guard let reader = transport as? any StandardReader else { throw ProtocolError.unsupported }

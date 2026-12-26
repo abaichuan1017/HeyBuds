@@ -4,12 +4,6 @@
 import Foundation
 
 package enum OppoRevisions {
-    static let additions = [
-        ("067814","OnePlus","OnePlus Buds Pro 4"),
-        ("06E410","OnePlus","OnePlus Buds Clip"),
-        ("06F450","OPPO","OPPO Enco Buds3s"),
-        ("067852","realme","realme TechLife Buds T500 Pro")
-    ]
     package static let readOnly:Set<String> = ["06F450","067852"]
     package static let deviceCounter:Set<String> = ["061412","062812","064412","8CD10F"]
     package static let alternateHeader:Set<String> = ["061412","062812","065052","065852"]
@@ -36,11 +30,6 @@ package enum OppoRevisions {
                                            "066452","066812","051412","065414"]
     private static let spatial:Set<String> = ["050812","051412","062412","063012","063C12","064812",
                                                "064C12","065452","065C12","066452","066812","066C12"]
-    static var newEntries:[JSONValue] {
-        additions.map { id,brand,name in
-            .object(["id":.string(id),"name":.string(name),"brand":.string(brand),"function":.object([:])])
-        }
-    }
 
     static func enrich(_ model:DeviceModel) -> DeviceModel {
         let id=model.id
@@ -63,6 +52,18 @@ package enum OppoRevisions {
                            "4":"deep","5":"medium","6":"light","7":"smart",
                            "11":"adaptive","12":"adaptive","13":"adaptive","14":"adaptive"]
             function["noiseReportModes"] = .object(reports.mapValues(JSONValue.string))
+        }
+        // Flat trees on these OnePlus models use the same bit for SET and
+        // report. In particular 08 on Buds Z2 is deep, not the Buds 4 off bit.
+        if ["061014","062414","065014","050C14"].contains(id) {
+            var reports=[String:JSONValue]()
+            for option in options where option.writeBytes.count == 1 {
+                let mask=option.writeBytes[0]
+                if mask.nonzeroBitCount == 1 {
+                    reports[String(mask.trailingZeroBitCount)] = .string(option.mode.rawValue)
+                }
+            }
+            function["noiseReportModes"] = .object(reports)
         }
         if eq.contains(id) {
             let names=[("自然均衡","Nature Balance"),("低音增强","Bass Boost"),
@@ -101,10 +102,21 @@ extension DeviceModel {
 }
 
 extension OppoRevisions {
+    // Buds 4 reports per-event subscription results (QuickBuds §8).
+    // This is setup metadata only, never proof of a user setting.
+    package static func subscriptionAck(_ bytes:[UInt8], request:[UInt8]) -> Bool {
+        guard let count=request.first, count > 0, request.count == 1+Int(count),
+              bytes.count == 2+2*Int(count), bytes.starts(with:[1,count]) else { return false }
+        return request.dropFirst().enumerated().allSatisfy { index,id in
+            bytes[2+2*index] == id && bytes[3+2*index] == 0
+        }
+    }
+
     // A device counter is usable only with a single in-flight, typed exchange.
     // Validate the whole record, including the switch id and returned table.
     package static func validReply(_ frame:OPOFrame, request:[UInt8], model:DeviceModel) -> Bool {
         let p=frame.payload
+        if frame.command == 0x8205 && subscriptionAck(p,request:request) { return true }
         guard p.first == 0 else { return p.count == 1 }
         switch frame.command {
         case 0x8100: return (2...17).contains(p.count)

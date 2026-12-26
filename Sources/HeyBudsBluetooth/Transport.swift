@@ -149,7 +149,8 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     }
     nonisolated static func candidate(name:String,address:String,connected:Bool,catalog:ModelCatalog,
                                       advertised:[EarbudFamily:[String]],samsungID:SamsungProfile.AdvertisedIdentity,
-                                      isAudio:Bool,includingSystemAudio:Bool,productIDs:Set<BluetoothProductID> = [],hasFastPairService:Bool=false) -> DeviceCandidate? {
+                                      isAudio:Bool,includingSystemAudio:Bool,productIDs:Set<BluetoothProductID> = [],hasFastPairService:Bool=false,
+                                      uniqueAirProSPP:Bool=false) -> DeviceCandidate? {
         let services=Set(advertised.keys)
         let hardwareSamsung = services.contains(.samsung) && samsungID != .absent
         let product=productIDs.first
@@ -159,9 +160,24 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
         let family=hardwareFamily ?? (hardwareSamsung ? .samsung : catalog.routingFamily(name:name,services:services))
         let protocolName=hardwareModelID.flatMap { catalog.model(id:$0)?.name } ?? (hardwareFamily == .sony ? "" : name)
         let available=family.flatMap { advertised[$0] } ?? []
-        let service=family?.serviceUUID(for:protocolName,among:available)
+        var service=family?.serviceUUID(for:protocolName,among:available)
+        if family == .oppo {
+            // Only choose between vendor endpoints actually present. A plain
+            // SPP record is never evidence of brand, including during setup.
+            if available.count > 1, let preferred = catalog.model(productID: nil, name: protocolName, matching: .oppo)?.raw["uuid"].text,
+               available.contains(preferred), EarbudFamily.oppo.classicServiceUUIDs.contains(preferred) {
+                service = preferred
+            }
+            if uniqueAirProSPP, services.isEmpty, productIDs.isEmpty, !hasFastPairService,
+               EarbudFamily.normalize(name) == "realmebudsairpro" {
+                service = EarbudFamily.standardSPP
+            }
+        }
         var systemOnly = family == nil
         if productIDs.count > 1 || (hardwareFamily != nil && (hardwareSamsung || (!services.isEmpty && available.isEmpty))) {
+            systemOnly = true
+        } else if advertised[.oppo]?.contains(EarbudFamily.opoAlternate) == true,
+                  !services.subtracting([.oppo, .huawei]).isEmpty {
             systemOnly = true
         } else if hardwareFamily == .bose {
             systemOnly = hardwareModelID == nil
@@ -189,12 +205,22 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
         result.permitsVendorBLE = !services.contains(.rose) && hardwareFamily == nil && !hardwareSamsung && productIDs.count <= 1
         let direct = result.advertisedControlFamilies
         if !services.contains(.rose), productIDs.count <= 1, hardwareFamily == nil, !hardwareSamsung, direct.count == 1,
-           let only = direct.first, let route = LocalService.allCases.first(where: { !$0.isBLE && $0.family == only }),
-           advertised[only] == [route.uuid] {
-            result.localServices.append(route)
+           let only = direct.first, let endpoints = advertised[only], !endpoints.isEmpty {
+            let routes = LocalService.allCases.filter { !$0.isBLE && $0.family == only && endpoints.contains($0.uuid) }
+            if routes.count == endpoints.count { result.localServices.append(contentsOf: routes) }
         }
         if hasFastPairService { result.localServices.append(.fastPair) }
         return result
+    }
+    private nonisolated static func airProServiceIsUnique(_ records: [IOBluetoothSDPServiceRecord]) -> Bool {
+        let classes = records.flatMap { record in
+            (record.getAttributeDataElement(1)?.getArrayValue() as? [IOBluetoothSDPDataElement] ?? []).compactMap {
+                $0.getUUIDValue()?.getWithLength(16).map { Data(referencing: $0) }
+            }
+        }
+        let standard = Data(referencing: uuid(EarbudFamily.standardSPP))
+        return classes.filter { $0 == standard }.count == 1 &&
+            classes.allSatisfy { $0.count == 16 && $0.dropFirst(4) == standard.dropFirst(4) }
     }
     /// Keep every paired identity for manual selection, including devices with
     /// incomplete service records. Apply visibility only after route enrichment.
@@ -220,11 +246,16 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                             $0.getUUIDValue()?.getWithLength(16).map { Data(referencing:$0) }
                         }
                     })
+                // Air Pro has a documented plain SPP variant. Require an
+                // unambiguous SPP record and no other vendor service classes.
+                let airProSPP = advertised.isEmpty && EarbudFamily.normalize(name) == "realmebudsairpro" &&
+                    airProServiceIsUnique(records)
                 // Keep a system-audio fallback even when no profile is recognized.
                 guard var deviceInfo=candidate(name:name,address:address,connected:device.isConnected(),catalog:catalog,
                                                advertised:advertised,samsungID:samsungID,isAudio:true,
                                                includingSystemAudio:true,productIDs:productIDs,
-                                               hasFastPairService:device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil) else { continue }
+                                               hasFastPairService:device.getServiceRecord(for:uuid(NothingProfile.identityService)) != nil,
+                                               uniqueAirProSPP:airProSPP) else { continue }
                 // A2DP Sink, Headset and Hands-Free. Source/AG profiles don't count.
                 deviceInfo.visibility=visibility(classOfDevice:device.classOfDevice,hasAudioSink:
                     [UInt16(0x110B),0x1108,0x111E].contains { device.getServiceRecord(for:IOBluetoothSDPUUID(uuid16:$0)) != nil })

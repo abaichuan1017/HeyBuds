@@ -108,14 +108,14 @@ public struct DeviceState: Sendable {
             return
         }
         if t500 {
-            guard payload.count >= 3, payload[0] == 1 else { return }
+            guard (3...6).contains(payload.count), payload.starts(with:[1,1]), payload.dropFirst(3).allSatisfy({ $0 == 0 }) else { return }
             noise = [UInt8(1):.off,2:.transparency,4:.light,8:.deep,0x10:.medium,0x20:.smart][payload[2]]
             return
         }
         var p = payload
         if p.first == 0 || p.first == 3 { p.removeFirst() }
-        guard p.count >= 4, p[1] == 1 else { return }
-        let code = UInt16(p[2]) | UInt16(p[3]) << 8
+        guard (3...6).contains(p.count), [1,4].contains(p[0]), p[1] == 1, p.dropFirst(4).allSatisfy({ $0 == 0 }) else { return }
+        let code = UInt16(p[2]) | UInt16(p.count > 3 ? p[3] : 0) << 8
         let mode:NoiseMode?
         if let model, model.function["noiseReportModes"] != .null { mode=model.reportedNoise(mask:code) }
         else { mode = [UInt16(8):.off,2:.smart,0x80:.smart,0x40:.light,0x20:.medium,
@@ -127,6 +127,12 @@ public struct DeviceState: Sendable {
 
     public mutating func apply(_ frame: OPOFrame, t500: Bool = false, model:DeviceModel? = nil) {
         let p = frame.payload
+        defer {
+            // Air7 Pro reports zero for the case when the lid is closed.
+            if model?.id == "064C12", batteries[.enclosure]?.percent == 0 {
+                batteries.removeValue(forKey:.enclosure)
+            }
+        }
         if frame.command & 0x8000 != 0 {
             guard validResponse(frame,t500:t500,model:model) else { return }
             observedQueries.insert(frame.command & ~0x8000)

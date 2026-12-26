@@ -148,8 +148,9 @@ public struct ModelCatalog: Sendable {
             return try JSONValue.read(from: file)
         }
         let raw = try resource("DeviceModels"), enco = try resource("EncoDeckModels")
+        let additions = try resource("OppoAdditions")
         let zh = try resource("EqModeNames")["mapping"], en = try resource("EqModeNames.en")["mapping"]
-        var imported = (raw["whiteList"].elements + enco["whiteList"].elements + OppoRevisions.newEntries).compactMap { entry -> DeviceModel? in
+        var imported = (raw["whiteList"].elements + enco["whiteList"].elements + additions["whiteList"].elements).compactMap { entry -> DeviceModel? in
             guard let id = entry["id"].text, let name = entry["name"].text else { return nil }
             var noise: [NoiseOption] = []
             if id == "066452" {

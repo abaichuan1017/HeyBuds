@@ -52,6 +52,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     private struct Pending {
         let command:UInt16, sequence:UInt8
         let payload:[UInt8]
+        let epoch:UInt64
         var answered=false
         let exchange:AsyncExchange<OPOFrame>
     }
@@ -59,8 +60,14 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     private var counterSequence:UInt8?
     private var counterTimeouts=Set<UInt16>()
     private var changingNoise=false
+    private var changingGestures=false
+    private var modelEpoch:UInt64=0
+    private var standardSPP:Bool {
+        transport.serviceUUID?.uppercased() == EarbudFamily.standardSPP
+    }
     private var identified:DeviceModel? {
-        catalog.model(productID:state.productID,name:name,matching:.oppo)
+        guard let code=state.productID else { return nil }
+        return catalog.model(productID:code,name:name,matching:.oppo)
     }
     private var counterModel:DeviceModel? {
         guard state.productID != nil,let match=identified,match.id == model?.id,
@@ -68,19 +75,26 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         return match
     }
     private var restricted:Bool {
+        if identified == nil, catalog.model(productID:nil,name:name,matching:.oppo)?.isOppoRevision == true {
+            return true
+        }
         if let code=state.productID {
             if OppoRevisions.shared[code] != nil && identified == nil { return true }
             if OppoRevisions.readOnly.contains(code) { return true }
         }
         if let hardware=identified {
             if OppoRevisions.readOnly.contains(hardware.id) { return true }
-            if ["067814","06E410","067452"].contains(hardware.id),hardware.id != model?.id { return true }
+            if (hardware.isOppoRevision || hardware.id == "067452"),hardware.id != model?.id { return true }
         }
-        return model.map { OppoRevisions.readOnly.contains($0.id) } == true
+        if let model,model.isOppoRevision || model.isT500 {
+            return identified?.id != model.id || OppoRevisions.readOnly.contains(model.id)
+        }
+        return false
     }
     private var noiseReportRevision:UInt64=0
     private var poll:Task<Void,Never>?
     private var last:[UInt16:Date]=[:]
+    private var retrySwitchAfter:[UInt8:Date]=[:]
 
     public init(transport:EarbudTransport, name:String, catalog:ModelCatalog, overrideID:String?=nil, family:EarbudFamily?=nil, localHostAddress:[UInt8]?=nil, advertisedModelID:String?=nil) {
         self.transport=transport; self.name=name; self.catalog=catalog
@@ -139,6 +153,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             case .closed(let reason): self.close(); self.onClose?(reason)
             }
         }
+        let named=catalog.model(productID:nil,name:name,matching:.oppo)
+        if standardSPP && named?.id != "8CD10F" { throw ProtocolError.unsupported }
         try await transport.open()
         if transport.label == "BLE GATT" {
             // OPOv1 BLE session opener documented by the reference protocol notes.
@@ -147,16 +163,21 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             try await transport.send(try OPOFrameCodec.encode(OPOFrame(command:0x8500,sequence:2,payload:[0,0xB5,0x50,0xA0,0x69])))
             try await Task.sleep(for:.milliseconds(1600))
         }
-        let named=catalog.model(productID:nil,name:name,matching:.oppo)
+        codec.modelID=named?.id
         codec.acceptsRealmeHeader=named.map { OppoRevisions.alternateHeader.contains($0.id) } == true
         // Look up the device before admitting any non-echo exchanges.
         let productFirst=named.map { OppoRevisions.deviceCounter.contains($0.id) } == true
         if productFirst { _ = try? await request(Command.product) }
+        if standardSPP && (identified?.id != "8CD10F" || restricted) { throw ProtocolError.unsupported }
         _ = try? await request(Command.capabilities)
         if !productFirst { _ = try? await request(Command.product) }
         try Task.checkCancellation()
         guard generation == token else { throw ProtocolError.disconnected }
         _ = try? await request(Command.battery)
+        if standardSPP && state.batteries.isEmpty {
+            _ = try? await request(Command.noise,payload:[1,1])
+            guard state.observedQueries.contains(Command.noise) else { throw ProtocolError.invalidPayload }
+        }
         guard !state.observedQueries.isEmpty || !state.batteries.isEmpty else { throw TransportFailure.unavailable("Control channel opened but no OPOv1 response arrived") }
         ready=true; onChange?()
     }
@@ -179,7 +200,18 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         if let brandSession { brandSession.setModelOverride(id);return }
         guard family == .oppo else { return }
         overrideID=id
-        model=catalog.model(productID:state.productID,name:name,override:id,matching:.oppo)
+        let next=catalog.model(productID:state.productID,name:name,override:id,matching:.oppo)
+        if next?.id != model?.id {
+            modelEpoch &+= 1
+            let old=state
+            state=DeviceState()
+            state.batteries=old.batteries
+            state.productID=old.productID
+            state.supportedCommands=old.supportedCommands
+            last.removeAll()
+            retrySwitchAfter.removeAll()
+            model=next
+        }
         onChange?()
     }
     public var supportsSpatialAudio: Bool {
@@ -204,8 +236,18 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     public func canQuery(_ command:UInt16) -> Bool {
         if let additionalSession { return additionalSession.canQuery(command) }
         if let brandSession { return brandSession.canQuery(command) }
+        if counterTimeouts.contains(command) { return false }
         if [Command.product,Command.capabilities,Command.battery].contains(command) { return true }
-        if restricted { return command == Command.firmware || (command == Command.noise && model?.realmeNoise == true) }
+        if restricted {
+            if command == Command.firmware { return true }
+            if command == Command.noise && model?.realmeNoise == true { return true }
+            // Some firmware never answers 0103. Keep passive bitmap reads,
+            // without authorizing model-specific writes from a name.
+            if state.productID == nil, state.supportedCommands?.contains(command) == true {
+                return [Command.wear,Command.codec,Command.customEQ,Command.equalizer].contains(command)
+            }
+            return false
+        }
         if command == Command.switches { return true }
         if let model, model.isOppoRevision {
             if command == Command.gestures && OppoRevisions.gestures.contains(model.id) {
@@ -216,7 +258,9 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
                 switch command {
                 case Command.noise: return !model.noiseOptions.isEmpty
                 case Command.equalizer: return !model.presets.isEmpty
-                case Command.wear: return model.function["wearDetection"].enabled
+                case Command.wear: return state.supportedCommands?.contains(command) ?? model.function["wearDetection"].enabled
+                case Command.codec,Command.customEQ:
+                    return counterModel == nil && state.supportedCommands?.contains(command) == true
                 case Command.firmware: return true
                 default: return false
                 }
@@ -242,7 +286,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     public func canWrite(_ command:UInt16, reading:UInt16?=nil) -> Bool {
         if let additionalSession { return additionalSession.canWrite(command,reading:reading) }
         if let brandSession { return brandSession.canWrite(command,reading:reading) }
-        guard ready, let model, !restricted else { return false }
+        guard ready, let model, !restricted, !counterTimeouts.contains(command),
+              !counterTimeouts.contains(reading ?? command) else { return false }
         if model.isT500, command == Command.setNoise { return state.noise != nil }
         if model.isOppoRevision {
             guard identified?.id == model.id else { return false }
@@ -296,13 +341,18 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         return queries.filter { canQuery($0.0) && !(model?.isT500 == true && $0.0 == Command.noise) }
     }
     private func subscribe() async {
+        if ["062012","063412"].contains(identified?.id ?? "") { return }
         guard let frame=try? await request(0x0200), frame.payload.count >= 2, frame.payload[0] == 0 else { return }
         let p=frame.payload
-        guard p.count >= 2+Int(p[1]) else { return }
+        guard p.count == 2+Int(p[1]) else { return }
         // Only event types with documented semantics; unknown notification subscriptions are unnecessary.
         let events=Array(p.dropFirst(2).prefix(Int(p[1]))).filter { [UInt8(1),2,3,5,6,0x11,0xF2].contains($0) }
-        if state.supportedCommands?.contains(0x0205) == true,
-           (try? await request(0x0205,payload:[UInt8(events.count)]+events)) != nil { return }
+        guard !events.isEmpty else { return }
+        if state.supportedCommands?.contains(0x0205) == true {
+            // Wear + battery only: firmware does not ACK. Avoid three timeouts.
+            if p != [0,2,2,1] { _ = try? await request(0x0205,payload:[UInt8(events.count)]+events) }
+            return
+        }
         for event in events where !Task.isCancelled { _ = try? await request(0x0201,payload:[event]) }
     }
     private func startPolling() {
@@ -321,11 +371,22 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
                     guard !Task.isCancelled else { return }
                     if self.canQuery(command), !(self.model?.isT500 == true && command == Command.noise),
                        Date().timeIntervalSince(self.last[command] ?? .distantPast) >= interval {
-                        self.last[command]=Date()
                         for request in command == Command.switches ? self.switchRequests : [payload] {
                             guard self.ready, !Task.isCancelled else { return }
-                            _ = try? await self.request(command,payload:request)
+                            if command == Command.switches, self.model?.isOppoRevision == true,
+                               request.count == 2,request.first == 1 {
+                                let id=request[1]
+                                if let retry=self.retrySwitchAfter[id],retry > Date() { continue }
+                                let epoch=self.modelEpoch
+                                let reply=try? await self.request(command,payload:request)
+                                if self.ready,epoch == self.modelEpoch {
+                                    self.retrySwitchAfter[id]=reply == nil ? Date().addingTimeInterval(60) : nil
+                                }
+                            } else {
+                                _ = try? await self.request(command,payload:request)
+                            }
                         }
+                        self.last[command]=Date()
                     }
                 }
                 let cutoff=Date().addingTimeInterval(-120)
@@ -341,34 +402,37 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         guard Command.safeQueries.contains(command) else { throw ProtocolError.unsupported }
         return try await request(command,payload:payload,timeout:timeout)
     }
-    private func request(_ command:UInt16, payload:[UInt8]=[], timeout:Double=2.5,beforeSend:(() -> Void)?=nil) async throws -> OPOFrame {
+    private func request(_ command:UInt16, payload:[UInt8]=[], timeout:Double=2.5,reading:UInt16?=nil,beforeSend:(() -> Void)?=nil) async throws -> OPOFrame {
         guard family == .oppo else { throw ProtocolError.unsupported }
-        let token=generation, expectedModel=model?.id
+        let token=generation, expectedModel=model?.id, epoch=modelEpoch
         try await gate.acquire(); defer { gate.release() }
         try Task.checkCancellation()
-        guard generation == token else { throw ProtocolError.disconnected }
+        guard generation == token, modelEpoch == epoch else { throw ProtocolError.disconnected }
         if Command.allowedWrites.contains(command) {
-            guard !restricted, model?.id == expectedModel else { throw ProtocolError.unsupported }
+            guard !restricted, model?.id == expectedModel,
+                  !counterTimeouts.contains(reading ?? command) else { throw ProtocolError.unsupported }
         }
         sequence = sequence == 0x7F ? 1 : sequence + 1
         let seq=sequence, exchange=AsyncExchange<OPOFrame>()
         let bytes=try OPOFrameCodec.encode(OPOFrame(command:command,sequence:seq,payload:payload))
-        if counterModel != nil && counterTimeouts.contains(command) { throw ProtocolError.unsupported }
-        let next=Pending(command:command | 0x8000,sequence:seq,payload:payload,exchange:exchange)
+        if counterTimeouts.contains(command) { throw ProtocolError.unsupported }
+        let usesCounter=counterModel != nil
+        let next=Pending(command:command | 0x8000,sequence:seq,payload:payload,epoch:epoch,exchange:exchange)
         defer { if pending?.exchange === exchange { pending=nil } }
         do { return try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
             self?.close(); self?.onClose?("Bluetooth write did not complete")
         },send:{ [weak self,transport] in
             guard let self,self.generation == token else { throw ProtocolError.disconnected }
-            if Command.allowedWrites.contains(command), self.model?.id != expectedModel { throw ProtocolError.unsupported }
+            if Command.allowedWrites.contains(command), self.model?.id != expectedModel || self.modelEpoch != epoch || self.restricted { throw ProtocolError.unsupported }
             self.pending=next
             beforeSend?()
             try await transport.send(bytes)
         }) } catch {
             // An unanswered counter request cannot be distinguished from its
             // delayed reply on retry. Quarantine that command until reconnect.
-            if generation == token, counterModel != nil, pending?.exchange === exchange, pending?.answered == false {
+            if generation == token, usesCounter, pending?.exchange === exchange, pending?.answered == false {
                 counterTimeouts.insert(command)
+                onChange?()
             }
             throw error
         }
@@ -376,9 +440,10 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     private func accepts(_ frame:OPOFrame, pending:Pending) -> Bool {
         let echo=frame.sequence == pending.sequence
         if frame.command == 0x8103 {
-            if echo { return true }
             var sample=DeviceState()
             sample.apply(frame)
+            if let pinned=state.productID, let next=sample.productID, next != pinned { return false }
+            if echo { return true }
             guard let code=sample.productID, let hardware=catalog.model(productID:code,name:name,matching:.oppo),
                   hardware.id == catalog.model(productID:nil,name:name,matching:.oppo)?.id,
                   OppoRevisions.deviceCounter.contains(hardware.id),state.productID == nil else { return false }
@@ -411,15 +476,21 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             // Response identity includes the sequence. Push notifications have no pending request.
             if frame.command & 0x8000 != 0 {
                 guard let p=pending, !p.answered, frame.command == p.command,
+                      p.epoch == modelEpoch || frame.command == 0x8103,
                       accepts(frame,pending:p) else { continue }
                 pending?.answered=true
                 let directPriority=frame.command == Command.priority | 0x8000 && FeatureCodec.hostPriority(frame.payload) != nil
-                if let status=frame.payload.first, status != 0, !directPriority {
+                let subscription=frame.command == 0x8205 && OppoRevisions.subscriptionAck(frame.payload,request:p.payload)
+                if let status=frame.payload.first, status != 0, !directPriority, !subscription {
                     p.exchange.receive(.failure(ProtocolError.rejected(status))); continue
                 }
                 state.apply(frame,t500:model?.isT500 == true,model:model)
                 if frame.command == 0x8103 {
                     model=catalog.model(productID:state.productID,name:name,override:overrideID,matching:.oppo)
+                    if counterModel != nil,counterSequence == nil {
+                        counterSequence=frame.sequence
+                    }
+                    codec.modelID=identified?.id
                     codec.acceptsRealmeHeader=identified.map { OppoRevisions.alternateHeader.contains($0.id) } == true
                 }
                 last[frame.command & ~0x8000]=Date()
@@ -451,28 +522,29 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         ready=false; generation=UUID(); poll?.cancel(); poll=nil
         pending?.exchange.cancel(); pending=nil
         counterTimeouts.removeAll(); counterSequence=nil
+        retrySwitchAfter.removeAll()
         transport.onEvent=nil; transport.close(); codec.reset(); state=DeviceState(); last.removeAll(); onChange?()
     }
     @discardableResult private func write(_ command:UInt16, payload:[UInt8], read:UInt16?, readPayload:[UInt8]=[], matches:(DeviceState) -> Bool) async throws -> WriteOutcome {
         guard canWrite(command,reading:read) else { throw ProtocolError.unsupported }
-        let token=generation
-        _ = try await request(command,payload:payload,timeout:3)
+        let token=generation, epoch=modelEpoch
+        _ = try await request(command,payload:payload,timeout:3,reading:read)
         try Task.checkCancellation()
-        guard ready, generation == token else { throw ProtocolError.disconnected }
+        guard ready, generation == token, modelEpoch == epoch else { throw ProtocolError.disconnected }
         guard let read else { return .sent }
         let delayed=command == Command.setSwitch && payload.first.map { [6,0x28].contains($0) } == true && model?.isOppoRevision == true
         let deadline=ContinuousClock.now.advanced(by:.seconds(2))
         repeat {
             let frame=try await request(read,payload:readPayload)
             try Task.checkCancellation()
-            guard ready, generation == token else { throw ProtocolError.disconnected }
+            guard ready, generation == token, modelEpoch == epoch else { throw ProtocolError.disconnected }
             var sample=DeviceState()
             sample.apply(frame,t500:model?.isT500 == true,model:model)
             guard sample.observedQueries.contains(read) else { throw ProtocolError.invalidPayload }
             if matches(sample) { return .confirmed }
             guard delayed else { break }
             try await Task.sleep(for:.milliseconds(250))
-            guard ready, generation == token else { throw ProtocolError.disconnected }
+            guard ready, generation == token, modelEpoch == epoch else { throw ProtocolError.disconnected }
         } while ContinuousClock.now < deadline
         throw ProtocolError.readbackMismatch
     }
@@ -480,14 +552,15 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         if let additionalSession { return try await additionalSession.setNoise(mode) }
         if let brandSession { return try await brandSession.setNoise(mode) }
         guard let option=model?.noiseOptions.first(where:{$0.mode == mode}) else { throw ProtocolError.unsupported }
-        if model?.realmeNoise == true {
+        // Buds Z2 can return its old mode before the new report arrives.
+        if model?.realmeNoise == true || model?.id == "061014" {
             guard !changingNoise,canWrite(Command.setNoise,reading:Command.noise) else { throw ProtocolError.unsupported }
             changingNoise=true
             defer { changingNoise=false }
-            let token=generation, id=model?.id
+            let token=generation, id=model?.id, epoch=modelEpoch
             var revision=noiseReportRevision
             do {
-                _ = try await request(Command.setNoise,payload:option.payload,timeout:1,
+                _ = try await request(Command.setNoise,payload:option.payload,timeout:1,reading:Command.noise,
                                       beforeSend:{ revision=self.noiseReportRevision })
             } catch ProtocolError.timeout(_) {
                 // T200x sometimes sends a push before ACK and increments the
@@ -497,11 +570,11 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             let deadline=ContinuousClock.now.advanced(by:.seconds(id == "064C12" ? 9 : 3))
             repeat {
                 try Task.checkCancellation()
-                guard ready,generation == token,model?.id == id else { throw ProtocolError.disconnected }
+                guard ready,generation == token, modelEpoch == epoch,model?.id == id else { throw ProtocolError.disconnected }
                 if noiseReportRevision != revision && state.noise == mode { return .confirmed }
                 do {
                     let frame=try await request(Command.noise,payload:[1,1],timeout:1)
-                    guard ready,generation == token,model?.id == id else { throw ProtocolError.disconnected }
+                    guard ready,generation == token, modelEpoch == epoch,model?.id == id else { throw ProtocolError.disconnected }
                     var sample=DeviceState()
                     sample.apply(frame,model:model)
                     if sample.noise == mode { return .confirmed }
@@ -514,14 +587,14 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         if model?.isT500 == true {
             guard canWrite(Command.setNoise) else { throw ProtocolError.unsupported }
             var reportRevision=noiseReportRevision
-            let token=generation
+            let token=generation, epoch=modelEpoch
             // Some T500 firmware only pushes state and does not ACK the write.
             do { _ = try await request(Command.setNoise,payload:option.payload,timeout:1,beforeSend:{ reportRevision=self.noiseReportRevision }) }
             catch ProtocolError.timeout(_) { }
             let deadline=Date().addingTimeInterval(2)
             while Date() < deadline {
                 try Task.checkCancellation()
-                guard ready, generation == token else { throw ProtocolError.disconnected }
+                guard ready, generation == token, modelEpoch == epoch else { throw ProtocolError.disconnected }
                 if noiseReportRevision != reportRevision, state.noise == mode { return .confirmed }
                 try await Task.sleep(for:.milliseconds(50))
             }
@@ -726,7 +799,13 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         let allowed=gestureActions(entry)
         guard entry.mode == 1, allowed.contains(action) else { throw ProtocolError.unsupported }
         if let id=model?.id,OppoRevisions.gestures.contains(id) {
-            let table=state.gestures
+            guard !changingGestures,canWrite(Command.setGestures,reading:Command.gestures) else { throw ProtocolError.unsupported }
+            changingGestures=true
+            defer { changingGestures=false }
+            let epoch=modelEpoch, token=generation
+            let fresh=try await request(Command.gestures)
+            guard epoch == modelEpoch,token == generation,model?.id == id,
+                  let table=OppoRevisions.gestureTable(fresh.payload) else { throw ProtocolError.invalidPayload }
             guard table.count <= 29,table.contains(entry),Set(table.map(\.id)).count == table.count else { throw ProtocolError.invalidPayload }
             let bytes=table.flatMap { [$0.side,$0.mode,$0.gesture,$0.id == entry.id ? action : $0.action] }
             guard OppoRevisions.gestureTable([0,UInt8(table.count)]+bytes) != nil else { throw ProtocolError.invalidPayload }
@@ -759,7 +838,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
 extension DeviceSession: LocalLink {
     private var localOPO: Bool {
         guard ready, family == .oppo, model == nil, overrideID == nil,
-              transport.serviceUUID == LocalService.opo.uuid, state.supportedCommands != nil,
+              let route = transport.serviceUUID, EarbudFamily.oppo.classicServiceUUIDs.contains(route), state.supportedCommands != nil,
               let product = state.productID, OppoRevisions.shared[product] == nil, product != "000000", product != "FFFFFF" else { return false }
         return true
     }

@@ -45,7 +45,10 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         if ["Pixel Buds Pro","Pixel Buds Pro 2"].contains(where:{n == normalize($0) || n == normalize("Google "+$0)}) { return .google }
         return nil
     }
+    package static let opoAlternate = "00001107-D102-11E1-9B23-00025B00A5A5"
+    package static let standardSPP = "00001101-0000-1000-8000-00805F9B34FB"
     public var classicServiceUUIDs:[String] {
+        if self == .oppo, let serviceUUID { return [serviceUUID, Self.opoAlternate] }
         if self == .sony { return [SonyProtocol.serviceV2,SonyProtocol.serviceV1] }
         if self == .samsung { return [SamsungProfile.service,SamsungProfile.legacyService] }
         if self == .earfun { return [] } // Standard SPP is never a model identifier.
@@ -70,7 +73,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         switch self {
         case .oppo:return "0000079A-D102-11E1-9B23-00025B00A5A5"
         case .vivo:return "00000837-D102-11E1-9B23-00025B00A5A5"
-        case .huawei:return "00001101-0000-1000-8000-00805F9B34FB"
+        case .huawei:return Self.standardSPP
         case .xiaomi:return "00001101-0000-1000-8000-008584D01810"
         case .edifier:return "EDF00000-EDFE-DFED-FEDF-EDFEDFEDFEDF"
         case .sony:return SonyProtocol.serviceV2
@@ -82,7 +85,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         case .sennheiser:return SennheiserProfile.service
         case .jbl,.bowersWilkins,.baseus,.qcy:return nil
         case .rose:return "0CF12D31-FAC3-4553-BD80-D6832E7B3931"
-        case .earfun:return "00001101-0000-1000-8000-00805F9B34FB"
+        case .earfun:return Self.standardSPP
         }
     }
 }

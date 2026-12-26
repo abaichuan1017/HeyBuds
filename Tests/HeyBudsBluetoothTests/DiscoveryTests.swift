@@ -120,3 +120,26 @@ import HeyBudsProtocol
     }
     #expect(try candidate([:], fastPair: true).localServices == [.fastPair])
 }
+
+@Test func opoUsesTheModelSpecificAdvertisedServiceAndNeverLearnsOnPlainSPP() throws {
+    let catalog = try ModelCatalog()
+    let alt = EarbudFamily.opoAlternate, original = LocalService.opo.uuid
+    func candidate(_ name: String, _ records: [EarbudFamily: [String]], spp: Bool = false) throws -> DeviceCandidate {
+        try #require(Discovery.candidate(name: name, address: "fixture", connected: true, catalog: catalog,
+            advertised: records, samsungID: .absent, isAudio: true, includingSystemAudio: true, uniqueAirProSPP: spp))
+    }
+    let unknown = try candidate("Renamed earbuds", [.oppo: [alt]])
+    #expect(unknown.family == .oppo && unknown.controlServiceUUID == alt)
+    #expect(unknown.localServices == [.opoAlternate])
+    let privateServices: [EarbudFamily: [String]] = [.oppo: [original, alt]]
+    #expect(try candidate("OnePlus Buds Z2", privateServices).controlServiceUUID == alt)
+    #expect(try candidate("OPPO Enco X4", privateServices).controlServiceUUID == original)
+    #expect(try candidate("realme Buds Air Pro", privateServices, spp: true).controlServiceUUID == original)
+    let spp = try candidate("realme Buds Air Pro", [:], spp: true)
+    #expect(spp.controlServiceUUID == EarbudFamily.standardSPP && spp.localServices.isEmpty)
+    #expect(try candidate("realme Buds Air Pro", [:]).controlServiceUUID == nil)
+    #expect(try candidate("realme Buds Air Pro 2", [:], spp: true).controlServiceUUID == nil)
+    #expect(try candidate("renamed", [:], spp: true).family == nil)
+    let ambiguous = try candidate("OnePlus Buds Z2", [.oppo: [alt], .vivo: [LocalService.gaia.uuid]])
+    #expect(ambiguous.systemAudioOnly && ambiguous.localServices.isEmpty)
+}

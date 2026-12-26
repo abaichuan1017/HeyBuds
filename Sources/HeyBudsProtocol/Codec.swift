@@ -30,6 +30,25 @@ public struct OPOFrameCodec: Sendable {
     private var buffer: [UInt8] = []
     // Some realme builds mark an otherwise complete, unsliced frame as 04.
     package var acceptsRealmeHeader = false
+    package var modelID: String?
+
+    // QuickBuds OPPO-PROTOCOL §§6, 21.2. Trust the outer length only for
+    // specific, complete records whose inner length is known to undercount.
+    private func knownUndercount(command: UInt16, count: Int, size: Int) -> Bool {
+        guard let modelID, buffer[2] == 0 else { return false }
+        switch command {
+        case 0x8100:
+            return count == 5 && (6...7).contains(size) &&
+                ["062012","061C12","063412","063012","061014","062414"].contains(modelID)
+        case 0x810D:
+            return modelID == "061014" && count == 3 && size == 4
+        case 0x8114:
+            return size == 2 && count == 1 &&
+                ["064812","064C12","066812","066C12","066452","065014","064414"].contains(modelID)
+        default: return false
+        }
+    }
+
     public init() {}
     public static func encode(_ frame: OPOFrame) throws -> Data {
         guard frame.payload.count <= 248 else { throw ProtocolError.invalidPayload }
@@ -46,12 +65,25 @@ public struct OPOFrameCodec: Sendable {
             guard buffer.count >= 9 else { return frames }
             let total = Int(buffer[1]) + 2
             let count = Int(buffer[7]) | Int(buffer[8]) << 8
-            guard total >= 9, total == 9 + count, (buffer[2] == 0 || (acceptsRealmeHeader && buffer[2] == 4)), buffer[3] == 0 else {
+            let command = UInt16(buffer[4]) | UInt16(buffer[5]) << 8
+            let push = buffer[2] == 8 && modelID == "063C12" && command == 0x0204
+            let short = total != 9 + count
+            guard total >= 9, buffer[3] == 0,
+                  buffer[2] == 0 || (acceptsRealmeHeader && buffer[2] == 4) || push,
+                  !short || knownUndercount(command: command, count: count, size: total - 9) else {
                 buffer.removeFirst(); continue
             }
             guard buffer.count >= total else { return frames }
-            frames.append(OPOFrame(command: UInt16(buffer[4]) | UInt16(buffer[5]) << 8,
-                                   sequence: buffer[6], payload: Array(buffer[9..<total])))
+            let payload = Array(buffer[9..<total])
+            if short {
+                guard payload.first == 0,
+                      command != 0x810D || (payload[1] == 1 && payload[3] <= 1),
+                      command != 0x8114 || payload[1] <= 8 else {
+                    buffer.removeFirst(total)
+                    continue
+                }
+            }
+            frames.append(OPOFrame(command: command, sequence: buffer[6], payload: payload))
             buffer.removeFirst(total)
         }
         buffer.removeAll(keepingCapacity: true)

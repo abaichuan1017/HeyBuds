@@ -1,0 +1,8 @@
+{
+  "whiteList": [
+    {"id": "067814", "name": "OnePlus Buds Pro 4", "brand": "OnePlus", "function": {}},
+    {"id": "06E410", "name": "OnePlus Buds Clip", "brand": "OnePlus", "function": {}},
+    {"id": "06F450", "name": "OPPO Enco Buds3s", "brand": "OPPO", "function": {}},
+    {"id": "067852", "name": "realme TechLife Buds T500 Pro", "brand": "realme", "function": {}}
+  ]
+}

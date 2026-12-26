@@ -78,6 +78,9 @@ import HeyBudsProtocol
 
 @Test @MainActor func t500ConfirmationRequiresReportAfterWrite() async throws {
     let radio=MockTransport(),s=DeviceSession(transport:radio,name:"T500",catalog:try ModelCatalog(),overrideID:"066452",family:.oppo)
+    radio.handler={ frame in
+        frame.command == Command.product ? [0,0x52,0x64,6] : [0]
+    }
     defer { s.close() };try await s.open()
     let report=try OPOFrameCodec.encode(OPOFrame(command:0x0204,payload:[3,1,1,8]))
     radio.onEvent?(.data(report))

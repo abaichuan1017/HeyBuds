@@ -4,13 +4,13 @@ import Foundation
 /// These are wire formats, not aliases of catalog models. No address, nickname,
 /// observed measurement, raw payload or user-supplied command is persisted.
 package enum LocalService: String, Codable, CaseIterable, Sendable {
-    case opo, gaia, edifier, maestro, opoBLE, jbl, volume, battery, fastPair
+    case opo, opoAlternate, gaia, edifier, maestro, opoBLE, jbl, volume, battery, fastPair
 
     package var isBLE: Bool { [.opoBLE, .jbl, .volume, .battery].contains(self) }
 
     package var family: EarbudFamily? {
         switch self {
-        case .opo, .opoBLE: .oppo
+        case .opo, .opoAlternate, .opoBLE: .oppo
         case .jbl: .jbl
         case .gaia: .vivo
         case .edifier: .edifier
@@ -21,6 +21,7 @@ package enum LocalService: String, Codable, CaseIterable, Sendable {
 
     package var uuid: String {
         switch self {
+        case .opoAlternate: EarbudFamily.opoAlternate
         case .jbl: JBLProfile.service
         case .volume: "1844"
         case .battery: "180F"
@@ -31,6 +32,7 @@ package enum LocalService: String, Codable, CaseIterable, Sendable {
     package var label: String {
         switch self {
         case .opo: "OPOv1"
+        case .opoAlternate: "OPOv1 · 1107"
         case .opoBLE: "OPOv1 BLE"
         case .jbl: "JBL Protocol 3"
         case .volume: "Volume Control"
@@ -44,7 +46,7 @@ package enum LocalService: String, Codable, CaseIterable, Sendable {
 
     package var controls: [LocalControl] {
         switch self {
-        case .opo, .opoBLE: [.listening, .wear, .game, .gameHD, .voice, .dual, .autoAnswer, .longBattery, .spatial, .equalizer]
+        case .opo, .opoAlternate, .opoBLE: [.listening, .wear, .game, .gameHD, .voice, .dual, .autoAnswer, .longBattery, .spatial, .equalizer]
         case .gaia: [.listening, .wear, .game, .spatial, .equalizer]
         case .edifier, .jbl: [.listening]
         case .maestro: [.listening, .equalizer]
