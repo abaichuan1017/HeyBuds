@@ -109,7 +109,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 <key>CFBundleIconFile</key><string>HeyBuds.icns</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
-<key>SUFeedURL</key><string>https://raw.githubusercontent.com/abaichuan1017/HeyBuds/main/docs/appcast.xml</string>
+<key>SUFeedURL</key><string>https://raw.githubusercontent.com/HeySound/HeyBuds/main/docs/appcast.xml</string>
 <key>SUPublicEDKey</key><string>BsaMQHq82v0/YwPtqwjwuWBvyPjkUjHuk3nQ12sgC3U=</string>
 <key>SURequireSignedFeed</key><true/>
 <key>SUVerifyUpdateBeforeExtraction</key><true/>

@@ -16,9 +16,9 @@ Check battery levels, switch noise modes, adjust sound and manage connected devi
 
 ## Download
 
-**[Download HeyBuds Classic 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · One download for Apple silicon and Intel. The filename remains `HeyBuds.app` to preserve settings and in-app updates.
+**[Download HeyBuds Classic 1.0](https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · One download for Apple silicon and Intel. The filename remains `HeyBuds.app` to preserve settings and in-app updates.
 
-[Stable downloads for all products](https://github.com/abaichuan1017/HeyBuds/blob/main/README_EN.md) · [Previous HeyBuds 0.6.8 · Build 31 (Apple silicon)](https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
+[Stable downloads for all products](https://github.com/HeySound/HeyBuds/blob/main/README_EN.md) · [Previous HeyBuds 0.6.8 · Build 31 (Apple silicon)](https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 
 <table>
   <tr><th>Disconnected</th><th>Connection pop-up</th></tr>
@@ -55,7 +55,7 @@ HeyBuds updates its device list when your earbuds connect. To pair a device, ope
 
 ## Development and feedback
 
-Building requires Swift 6.4 and the macOS 27 SDK. [Build and contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/abaichuan1017/HeyBuds/issues)
+Building requires Swift 6.4 and the macOS 27 SDK. [Build and contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/HeySound/HeyBuds/issues)
 
 ## License and credits
 

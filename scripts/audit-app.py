@@ -59,7 +59,7 @@ version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBuds/Ap
 assert info['CFBundleShortVersionString'] == version
 assert info['LSMinimumSystemVersion'] == '13.0'
 assert info['LSUIElement'] is True
-assert info['SUFeedURL'] == 'https://raw.githubusercontent.com/abaichuan1017/HeyBuds/main/docs/appcast.xml'
+assert info['SUFeedURL'] == 'https://raw.githubusercontent.com/HeySound/HeyBuds/main/docs/appcast.xml'
 assert info['SURequireSignedFeed'] is True and info['SUVerifyUpdateBeforeExtraction'] is True
 assert info['SUEnableAutomaticChecks'] is False and info['SUAllowsAutomaticUpdates'] is False
 assert info['SUSendProfileInfo'] is False

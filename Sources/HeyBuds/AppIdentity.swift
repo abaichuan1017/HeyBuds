@@ -5,7 +5,7 @@ import Foundation
 enum AppIdentity {
     static let name="HeyBuds Classic"
     static let version="1.0"
-    static let projectURL=URL(string:"https://github.com/abaichuan1017/HeyBuds")!
+    static let projectURL=URL(string:"https://github.com/HeySound/HeyBuds")!
     static let releasesURL=projectURL
     static let bundleID="local.heybuds.app"
     static let legacyBundleID="local.encobar.app"

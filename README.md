@@ -16,9 +16,9 @@
 
 ## 下载
 
-**[下载 HeyBuds Classic 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · Apple Silicon 与 Intel 共用一个安装包。安装时保留原文件名 `HeyBuds.app`，已有偏好和应用内更新可继续使用。
+**[下载 HeyBuds Classic 1.0](https://github.com/HeySound/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · Apple Silicon 与 Intel 共用一个安装包。安装时保留原文件名 `HeyBuds.app`，已有偏好和应用内更新可继续使用。
 
-[各产品正式版下载](https://github.com/abaichuan1017/HeyBuds/blob/main/README.md) · [旧版 HeyBuds 0.6.8 · Build 31（Apple Silicon）](https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
+[各产品正式版下载](https://github.com/HeySound/HeyBuds/blob/main/README.md) · [旧版 HeyBuds 0.6.8 · Build 31（Apple Silicon）](https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 
 <table>
   <tr><th>未连接</th><th>连接弹窗</th></tr>
@@ -55,7 +55,7 @@
 
 ## 开发与反馈
 
-构建需要 Swift 6.4 和 macOS 27 SDK。[构建与贡献](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/abaichuan1017/HeyBuds/issues)
+构建需要 Swift 6.4 和 macOS 27 SDK。[构建与贡献](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/HeySound/HeyBuds/issues)
 
 ## 许可与致谢
 
