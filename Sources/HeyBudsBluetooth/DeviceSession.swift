@@ -77,6 +77,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         case .nothing:additionalSession=NothingSession(transport:transport,name:name,catalog:catalog)
         case .soundcore:additionalSession=SoundcoreSession(transport:transport,name:name,catalog:catalog)
         case .sennheiser:additionalSession=SennheiserSession(transport:transport,name:name,catalog:catalog)
+        case .rose: additionalSession = RoseSession(transport: transport, name: name, catalog: catalog)
+        case .earfun: additionalSession = EarFunSession(transport: transport, name: name, catalog: catalog)
         case .jbl:additionalSession=JBLSession(transport:transport,name:name,catalog:catalog)
         case .xiaomi:
             if let profile=XiaomiProfile.named(name) {
@@ -101,6 +103,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         if let additionalSession { try await additionalSession.open();return }
         guard family != nil else { throw ProtocolError.unsupported }
         if let brandSession { try await brandSession.open();return }
+        guard family == .oppo else { throw ProtocolError.unsupported }
         let token=generation
         transport.onEvent = { [weak self] event in
             guard let self, self.generation == token else { return }

@@ -2,7 +2,7 @@
 import Foundation
 
 public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
-    case oppo, vivo, huawei, xiaomi, edifier, sony, samsung, google, bose, nothing, soundcore, sennheiser, jbl
+    case oppo, vivo, huawei, xiaomi, edifier, sony, samsung, google, bose, nothing, soundcore, sennheiser, jbl, rose, earfun
     public var allowsModelOverride:Bool { [.oppo,.vivo,.huawei,.xiaomi,.edifier].contains(self) }
     public func transportKinds(for name:String) -> [String] {
         if self == .xiaomi,let profile=XiaomiProfile.named(name) { return profile.transportKinds }
@@ -40,6 +40,7 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
     public var classicServiceUUIDs:[String] {
         if self == .sony { return [SonyProtocol.serviceV2,SonyProtocol.serviceV1] }
         if self == .samsung { return [SamsungProfile.service,SamsungProfile.legacyService] }
+        if self == .earfun { return [] } // Standard SPP is never a model identifier.
         if self == .soundcore || self == .jbl { return [] } // SPP is not brand identity; JBL uses BLE or a model-bound RACE route.
         return serviceUUID.map { [$0] } ?? []
     }
@@ -72,6 +73,8 @@ public enum EarbudFamily: String, Codable, CaseIterable, Sendable {
         case .soundcore:return SoundcoreProfile.service
         case .sennheiser:return SennheiserProfile.service
         case .jbl:return nil
+        case .rose:return "0CF12D31-FAC3-4553-BD80-D6832E7B3931"
+        case .earfun:return "00001101-0000-1000-8000-00805F9B34FB"
         }
     }
 }
@@ -88,6 +91,12 @@ extension DeviceModel {
             return EQPreset(id:id,chinese:zh,english:en,minimumFirmware:nil)
         }
         return DeviceModel(raw:entry,id:id,name:name,brand:brand,aliases:entry["children"].elements.compactMap { $0["name"].text },noiseOptions:noise,presets:presets)
+    }
+    /// Only expose the subset confirmed on this connection.
+    package func observed(noise: Bool, levels: Set<NoiseMode>?, equalizer: Bool) -> DeviceModel {
+        DeviceModel(raw: raw, id: id, name: name, brand: brand, aliases: aliases,
+                    noiseOptions: noise ? noiseOptions.filter { levels?.contains($0.mode) ?? true } : [],
+                    presets: equalizer ? presets : [])
     }
     public static func readOnly(name:String,family:EarbudFamily) -> DeviceModel {
         DeviceModel(raw:.object(["protocolFamily":.string(family.rawValue)]),id:family.rawValue+":unknown",name:name,brand:family.rawValue,aliases:[],noiseOptions:[],presets:[])

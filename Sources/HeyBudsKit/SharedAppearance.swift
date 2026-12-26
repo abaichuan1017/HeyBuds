@@ -23,6 +23,7 @@ package enum EarbudIcon {
 package func noiseLabel(_ mode:NoiseMode) -> String {
     switch mode {
     case .off:return L("关闭","Off"); case .transparency:return L("通透","Transparency"); case .anc:return L("降噪","ANC")
+    case .wind: return L("抗风噪","Wind reduction")
     case .smart:return L("智能","Smart"); case .deep:return L("深度","High"); case .medium:return L("中度","Medium")
     case .light:return L("轻度","Low"); case .adaptive:return L("自适应","Adaptive")
     }

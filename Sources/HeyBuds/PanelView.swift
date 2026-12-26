@@ -167,6 +167,13 @@ struct PanelView: View {
                     }.card()
                 }
             }
+            if app.model?.family == .earfun, let dual = app.state.switches[0x11] {
+                VStack(alignment: .leading, spacing: 5) {
+                    LabeledContent(L("双设备连接", "Dual connection"), value: dual ? L("开启","On") : L("关闭","Off"))
+                    Text(L("更改此项会重启耳机，请使用官方 App。","Changing this restarts the earbuds. Use the official app."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }.card()
+            }
             if app.session?.canQuery(Command.hosts) == true || app.features.contains(where:{$0.key == "dual"}) {
                 navRow(L("多设备连接","Connected devices"),symbol:"laptopcomputer.and.iphone",target:.hosts)
             }

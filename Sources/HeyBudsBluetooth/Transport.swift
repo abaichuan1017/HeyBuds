@@ -162,7 +162,7 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
             systemOnly = samsungID == .unknown || SamsungProfile.named(protocolName,on:service) == nil
         } else if family == .nothing, service == NothingProfile.service, hasFastPairService {
             systemOnly = false
-        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore].contains(family) {
+        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore,.rose,.earfun].contains(family) {
             systemOnly = catalog.model(productID:nil,name:protocolName,matching:family) == nil
         } else if available.isEmpty, isAudio, catalog.model(productID:nil,name:protocolName,matching:family) == nil {
             systemOnly = true
@@ -173,10 +173,11 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
                                family:systemOnly ? nil : family,controlServiceUUID:systemOnly ? nil : service,
                                protocolName:systemOnly ? name : protocolName,advertisedModelID:systemOnly ? nil : hardwareModelID,
                                systemAudioOnly:systemOnly,hasFastPairService:hasFastPairService)
-        result.advertisedControlFamilies = services.subtracting([.huawei, .soundcore])
-        result.permitsVendorBLE = hardwareFamily == nil && !hardwareSamsung && productIDs.count <= 1
+        result.advertisedControlFamilies = services.subtracting([.huawei, .soundcore, .rose])
+        if family == .rose && !systemOnly { result.advertisedControlFamilies.insert(.rose) }
+        result.permitsVendorBLE = !services.contains(.rose) && hardwareFamily == nil && !hardwareSamsung && productIDs.count <= 1
         let direct = result.advertisedControlFamilies
-        if productIDs.count <= 1, hardwareFamily == nil, !hardwareSamsung, direct.count == 1,
+        if !services.contains(.rose), productIDs.count <= 1, hardwareFamily == nil, !hardwareSamsung, direct.count == 1,
            let only = direct.first, let route = LocalService.allCases.first(where: { !$0.isBLE && $0.family == only }),
            advertised[only] == [route.uuid] {
             result.localServices.append(route)

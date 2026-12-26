@@ -49,8 +49,8 @@ public enum JSONValue: Codable, Equatable, Sendable {
 }
 
 public enum NoiseMode: String, CaseIterable, Codable, Sendable {
-    case off, transparency, anc, smart, deep, medium, light, adaptive
-    public var group: NoiseMode { [.smart,.deep,.medium,.light].contains(self) ? .anc : self }
+    case off, transparency, anc, smart, deep, medium, light, adaptive, wind
+    public var group: NoiseMode { [.smart,.deep,.medium,.light,.wind].contains(self) ? .anc : self }
     public static func from(type: Int) -> NoiseMode? {
         [1:.off,2:.transparency,3:.light,4:.deep,5:.anc,6:.smart,7:.smart,8:.medium,10:.adaptive][type]
     }
@@ -184,7 +184,7 @@ public struct ModelCatalog: Sendable {
             return DeviceModel(raw:entry,id:id,name:name,brand:entry["brand"].text ?? "OPPO",
                 aliases:entry["children"].elements.compactMap { $0["name"].text },noiseOptions:noise,presets:presets)
         }
-        for name in ["MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels"] {
+        for name in ["MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels","AccessoryModels"] {
             let migrated = try resource(name)
             for entry in migrated["models"].elements {
                 guard let model=DeviceModel.migrated(entry) else { throw ProtocolError.invalidPayload }
@@ -268,6 +268,13 @@ public struct ModelCatalog: Sendable {
     public func routingFamily(name:String,services:Set<EarbudFamily>) -> EarbudFamily? {
         // A proprietary service is stronger evidence than a personal nickname.
         // Standard SPP alone cannot identify Huawei.
+        if services.contains(.rose) {
+            // The MK2 service is also a member of the Soundcore UUID range.
+            // It is not proof of either brand, even when there is no other service.
+            let other = services.subtracting([.huawei, .soundcore, .rose])
+            guard other.isEmpty, let named = family(name: name), named == .rose || named == .soundcore else { return nil }
+            return named
+        }
         let specific=services.subtracting([.huawei,.soundcore])
         if specific.count == 1 { return specific.first }
         let named=family(name:name)
