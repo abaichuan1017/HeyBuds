@@ -74,8 +74,10 @@ import HeyBudsProtocol
         try await control.send(bytes)
     }
     func acceptNativeIdentity(_ code: String) throws {
-        guard pendingNativeIdentity?.modelCode == code else { throw ProtocolError.unsupported }
-        verifiedModelCode = code; pendingNativeIdentity = nil
+        guard let pendingNativeIdentity,
+              pendingNativeIdentity.modelCode == code || (pendingNativeIdentity == .cmfBudsPro2 && code == "B195")
+        else { throw ProtocolError.unsupported }
+        verifiedModelCode = code; self.pendingNativeIdentity = nil
     }
     public func close() {
         generation = UUID(); verifiedModelCode = nil; pendingNativeIdentity = nil

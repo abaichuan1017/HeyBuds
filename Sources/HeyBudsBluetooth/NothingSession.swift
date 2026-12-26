@@ -25,6 +25,7 @@ import HeyBudsProtocol
     private var advancedEQ: Bool?
     private var noiseAvailable = false
     private var eqAvailable = false
+    private var readOnlyVariant: Bool { state.productID == "B195" }
 
     init(transport: EarbudTransport, name: String, catalog: ModelCatalog, timeout: Double = 3) {
         let selected = NothingProfile.named(name)
@@ -63,11 +64,19 @@ import HeyBudsProtocol
                 if transport?.pendingNativeIdentity == nil { model = catalogModel }
             }
             guard let profile else { throw ProtocolError.unsupported }
+            var product = profile.modelCode
             if profile.hasNativeIdentityRead {
                 let identity = try await read(profile.identityRead)
-                guard profile.identityCode(identity.payload) == profile.modelCode else { throw ProtocolError.unsupported }
+                guard let code = profile.identityCode(identity.payload) else { throw ProtocolError.unsupported }
+                if code != profile.modelCode {
+                    // No variant-specific Fast Pair IDs have been verified. A
+                    // positive conflicting product indication must stay fatal.
+                    guard profile == .cmfBudsPro2, code == "B195", identityTransport?.verifiedModelCode == nil
+                    else { throw ProtocolError.unsupported }
+                    product = code
+                }
                 if let transport = identityTransport as? NothingVerifiedTransport, transport.pendingNativeIdentity != nil {
-                    try transport.acceptNativeIdentity(profile.modelCode)
+                    try transport.acceptNativeIdentity(product)
                     model = catalog.model(id:profile.modelID)
                 }
             } else {
@@ -76,7 +85,10 @@ import HeyBudsProtocol
                 // is already known; discard the configuration/serial payload.
                 _ = try await probe(profile.identityRead)
             }
-            state.productID = profile.modelCode
+            state.productID = product
+            if readOnlyVariant {
+                model = .readOnly(name:"CMF Buds Pro 2 (B195)",family:.nothing)
+            }
             state.observedQueries.insert(Command.product)
             // Firmware is needed for the B179 EQ gate; absence never enables it.
             if let frame = try await probe(profile.firmwareRead),
@@ -90,7 +102,7 @@ import HeyBudsProtocol
                 state.observedQueries.insert(Command.noise)
             }
             try check(token)
-            if profile.allowsEQ(firmware: state.firmware) {
+            if !readOnlyVariant && profile.allowsEQ(firmware: state.firmware) {
                 do { _ = try await readEQ(probing: true); eqAvailable = true }
                 catch { try check(token); clearEQ() }
             }
@@ -160,7 +172,8 @@ import HeyBudsProtocol
     private func readBattery() async throws {
         guard let profile else { throw ProtocolError.unsupported }
         let frame = try await read(profile.batteryRead)
-        guard let batteries = profile.parseBattery(frame.payload) else {
+        let report = readOnlyVariant ? profile.variantBattery(frame.payload) : profile.parseBattery(frame.payload)
+        guard let batteries = report else {
             state.batteries.removeAll(); state.observedQueries.remove(Command.battery)
             onChange?(); throw ProtocolError.invalidPayload
         }
@@ -249,13 +262,13 @@ import HeyBudsProtocol
         guard let profile, model != nil else { return false }
         switch command {
         case Command.product, Command.firmware, Command.battery, Command.noise: return true
-        case Command.equalizer: return profile.allowsEQ(firmware: state.firmware)
+        case Command.equalizer: return !readOnlyVariant && profile.allowsEQ(firmware: state.firmware)
         default: return false
         }
     }
 
     func canWrite(_ command: UInt16, reading: UInt16? = nil) -> Bool {
-        guard ready else { return false }
+        guard ready, !readOnlyVariant else { return false }
         let read: UInt16
         if command == Command.setNoise, noiseAvailable { read = Command.noise }
         else if command == Command.setEQ, eqAvailable { read = Command.equalizer }
@@ -302,6 +315,7 @@ import HeyBudsProtocol
         ready = false; connected = false; generation = UUID(); sequence = 0
         poll?.cancel(); poll = nil; channel.close(); state = DeviceState()
         if identityTransport != nil { profile = nil; model = nil }
+        else { model = profile.flatMap { catalog.model(id:$0.modelID) } }
         advancedEQ = nil; noiseAvailable = false; eqAvailable = false; onChange?()
     }
 }

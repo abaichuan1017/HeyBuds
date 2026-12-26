@@ -285,11 +285,29 @@ case .cmfHeadphonePro: return ["CMF Headphone Pro"]
     }
     public func firmwareAllowsControl(_ firmware: String?) -> Bool { allowsEQ(firmware: firmware) }
 
+    // PairFree 62990bd4, B195 1.0.1.59: component 4 is present on this
+    // variant. Do not extend that mapping to the separate B172 profile.
+    package func variantBattery(_ payload: [UInt8]) -> [BatterySlot: BatteryReading]? {
+        guard self == .cmfBudsPro2, let count = payload.first, (1...3).contains(count),
+              payload.count == Int(count) * 2 + 1 else { return nil }
+        var result = [BatterySlot: BatteryReading]()
+        for i in stride(from:1,to:payload.count,by:2) {
+            guard (2...4).contains(payload[i]), let slot = BatterySlot(rawValue:payload[i]-1), result[slot] == nil else { return nil }
+            let byte = payload[i+1]
+            guard byte & 127 <= 100 else { return nil }
+            result[slot] = BatteryReading(percent:Int(byte & 127),charging:byte & 128 != 0)
+        }
+        return result
+    }
+
     /// Discards serial/address fields immediately; no raw identity is retained
     /// or returned. Conflicting/unknown SKU entries fail closed, never use a name.
     public func identityCode(_ payload: [UInt8]) -> String? {
         guard !payload.isEmpty, payload.count <= 1024 else { return nil }
         if model == .cmfBudsPro2 {
+            // PairFree #341 reports 95 B1 on C01C. Match the two bytes exactly,
+            // after the existing profile-specific frame CRC and sequence checks.
+            if payload == [0x95,0xB1] { return "B195" }
             let bytes = payload.prefix { $0 != 0 }
             guard bytes.count == 4, payload.dropFirst(4).allSatisfy({ $0 == 0 }),
                   let code = String(bytes: bytes, encoding: .ascii), Self.allCases.contains(where: { $0.modelCode == code }) else { return nil }

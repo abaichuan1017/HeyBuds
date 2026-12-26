@@ -296,3 +296,41 @@ import Testing
     #expect(session.ready && session.state.firmware == nil && session.canWrite(Command.setNoise))
     #expect(try await session.setNoise(.transparency) == .confirmed)
 }
+
+@Test @MainActor func cmfB195RequiresExactIdentityAndRemainsReadOnly() async throws {
+    let catalog = try ModelCatalog()
+    let radio = NothingRadio("CMF Buds Pro 2")
+    let session = NothingSession(transport:radio,name:radio.name,catalog:catalog,timeout:0.08)
+    defer { session.close() }
+    radio.replacement = { command in
+        switch command.command {
+        case 0xC01C: return [0x95,0xB1]
+        case 0xC007: return [3,2,62,3,70,4,0x88]
+        case 0xC01E: return [1,5,0,2,4,0]
+        default: return nil
+        }
+    }
+    try await session.open()
+    #expect(session.ready && session.state.productID == "B195")
+    #expect(session.state.batteries[.enclosure]?.percent == 8)
+    #expect(session.state.noise == .off && !session.canQuery(Command.equalizer))
+    #expect(!session.canWrite(Command.setNoise) && !session.canWrite(Command.setEQ))
+    await #expect(throws:ProtocolError.unsupported) { try await session.setNoise(.anc) }
+    #expect(radio.requests.map(\.command) == [0xC01C,0xC042,0xC007,0xC01E])
+    session.close()
+    radio.replacement = nil
+    try await session.open()
+    #expect(session.state.productID == "B172" && session.state.batteries[.enclosure] == nil)
+    #expect(session.canWrite(Command.setNoise))
+}
+
+@Test @MainActor func cmfVariantCannotOverridePositiveFastPairEvidence() async throws {
+    let identity = NothingRadio(), control = NothingRadio("CMF Buds Pro 2")
+    identity.onOpen = { [weak identity] in identity?.onEvent?(.data(Data([3,1,0,3,0xF2,0x95,0x66]))) }
+    control.replacement = { $0.command == 0xC01C ? [0x95,0xB1] : nil }
+    let transport = NothingVerifiedTransport(identity:identity,control:control,timeout:0.1)
+    let session = NothingSession(transport:transport,name:control.name,catalog:try ModelCatalog(),timeout:0.1)
+    defer { session.close() }
+    await #expect(throws:ProtocolError.unsupported) { try await session.open() }
+    #expect(control.requests.map(\.command) == [0xC01C])
+}

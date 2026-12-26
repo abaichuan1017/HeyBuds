@@ -261,3 +261,21 @@ private func nothingRX(_ command: UInt16, _ payload: [UInt8], sequence: UInt8 = 
     }
     #expect(NothingProfile.earA.identityCode(.init(repeating: 65, count: 1025)) == nil)
 }
+
+@Test func nothingBinaryIdentityIsLimitedToTheReportedVariant() throws {
+    let profile = NothingProfile.cmfBudsPro2
+    #expect(profile.identityCode([0x95,0xB1]) == "B195")
+    #expect(NothingProfile.cmfBuds2.identityCode([0x95,0xB1]) == nil)
+    let rejected: [[UInt8]] = [[0xB1,0x95],[0x95,0xB1,0],[0x87,0xB1],[0x85,0xB1],
+                               [0x93,0xB1],[1,0xB2],Array("B195".utf8)]
+    for payload in rejected { #expect(profile.identityCode(payload) == nil) }
+    #expect(profile.variantBattery([2,2,55,2,35]) == nil)
+    #expect(profile.variantBattery([1,4,101]) == nil)
+    #expect(profile.variantBattery([1,5,40]) == nil)
+    #expect(profile.variantBattery([2,2,50]) == nil)
+    #expect(profile.variantBattery([0]) == nil)
+    var codec = NothingFrameCodec(profile:profile)
+    // This is a valid full-frame CRC, invalid for the selected payload-only policy.
+    let full = try NothingFrameCodec.encode(NothingFrame(command:0x401C,sequence:4,payload:[0x95,0xB1]))
+    #expect(codec.feed(full).isEmpty)
+}
