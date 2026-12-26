@@ -231,6 +231,17 @@ jobs:
           for appearance in light dark; do
             for state in connected disconnected; do "$dest/check" "$appearance" "$state" "${args[@]}"; done
           done
+      - name: Reproduce and repair an invalid popover position
+        env:
+          REVISION: ${{ needs.systems.outputs.revision }}
+          MAJOR: ${{ matrix.major }}
+        run: |
+          if ! git cat-file -e "$REVISION:scripts/test-panel-anchor.swift"; then exit 0; fi
+          git show "$REVISION:scripts/test-panel-anchor.swift" > "$RUNNER_TEMP/check-anchor.swift"
+          swiftc -parse-as-library -target "arm64-apple-macosx$MAJOR.0" \
+            "$RUNNER_TEMP/snapshot/Sources/HeyBuds/MenuBarAnchor.swift" "$RUNNER_TEMP/check-anchor.swift" \
+            -o "$RUNNER_TEMP/check-anchor"
+          "$RUNNER_TEMP/check-anchor"
       - name: Open the packaged apps and reopen the menu from background mode
         env:
           REVISION: ${{ needs.systems.outputs.revision }}

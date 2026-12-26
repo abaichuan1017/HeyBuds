@@ -6,6 +6,8 @@ Protocol and session tests cover simulated device responses. Application checks 
 
 On Apple Silicon runners with macOS 15.8.2, 26.7.2 and 27.0.1, the same simulated Bluetooth connection reproduced a missed alert in 0.6.5 when the default audio output changed before the paired-device flag. The fix recognized the connection immediately and announced it once. With an offscreen menu bar anchor, the 0.6.5 notification window opened above the display on all three systems. The fixed window appeared fully inside the visible display. [Cross-version runtime comparison](https://github.com/abaichuan1017/HeyBuds/actions/runs/46810020213)
 
+The panel test places a native popover at the desktop origin, both during setup and after the first layout. It checks that the same window moves back under the menu item and stays closed after cancellation. Packaged app checks alternate cold launches and reopening from background mode before opening Helper alongside HeyBuds.
+
 Simulated discovery covers sleep and wake, and the case where Core Audio selects a Bluetooth output before IOBluetooth reports the connection. AppKit tests check pop-up placement with an offscreen menu bar item, queued dismissals and interruptions during a fade. Simulated controls cover duplicate clicks, rejected changes, stale battery readings and custom EQ slot identity. Appearance tests cover light and dark controls with opaque and material surfaces. Hardware coverage for individual models is documented below.
 
 Enco Air5 Pro has historical read/write observations. X4 coverage uses public EncoDeck frames and simulated sessions; HeyBuds/macOS hardware acceptance is still pending. Catalog entries do not guarantee hardware compatibility.

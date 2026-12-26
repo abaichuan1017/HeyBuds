@@ -151,3 +151,77 @@ private func soundDevice(_ id:String, _ name:String="Earbuds") -> DeviceCandidat
     let opened = await cancelled.value
     #expect(!opened && interrupted == 1)
 }
+
+@Test func menuChecksTheActualPopoverAgainstTheCurrentButtonAndDisplay() {
+    let button = NSObject(), window = NSObject()
+    func anchor(_ x: CGFloat, _ y: CGFloat, _ display: NSRect) -> MenuBarAnchor.Position {
+        .init(buttonID: ObjectIdentifier(button), windowID: ObjectIdentifier(window),
+              frame: NSRect(x: x, y: y, width: 35, height: 30), display: display)
+    }
+    let primary = NSRect(x: 0, y: 0, width: 1024, height: 768)
+    let main = anchor(765, 738, primary)
+    let normal = NSRect(x: 589, y: 509, width: 386, height: 233)
+    #expect(main.isAligned(with: normal))
+    // WindowServer had y=539 and y=543 on the 768-point desktop.
+    for y in [-4, -8] {
+        #expect(!main.isAligned(with: NSRect(x: 0, y: y, width: 386, height: 233)))
+    }
+    #expect(!main.isAligned(with: normal.offsetBy(dx: -500, dy: 0)))
+    #expect(!main.isAligned(with: .zero))
+    let left = anchor(-259, 938, primary.offsetBy(dx: -1024, dy: 200))
+    #expect(left.isAligned(with: normal.offsetBy(dx: -1024, dy: 200)))
+    #expect(!left.isAligned(with: normal))
+    let below = anchor(765, -30, primary.offsetBy(dx: 0, dy: -768))
+    #expect(below.isAligned(with: normal.offsetBy(dx: 0, dy: -768)))
+    #expect(!main.isAligned(with: normal.offsetBy(dx: 0, dy: -768)))
+    let hidden = anchor(976, 768, primary)
+    #expect(hidden.isAligned(with: NSRect(x: 636, y: 450, width: 386, height: 300)))
+}
+
+@MainActor @Test func menuClickOpensImmediatelyButReopenMustSurviveAChangeOfHost() async {
+    let first = NSObject(), replacement = NSObject(), button = NSObject(), secondButton = NSObject()
+    func sample(_ view: NSObject, _ window: NSObject, _ x: CGFloat) -> MenuBarAnchor.Position {
+        .init(buttonID: ObjectIdentifier(view), windowID: ObjectIdentifier(window),
+              frame: NSRect(x: x, y: 738, width: 35, height: 30),
+              display: NSRect(x: 0, y: 0, width: 1024, height: 768))
+    }
+    let initial = sample(button, first, 765)
+    let moved = sample(secondButton, replacement, 768)
+    var clicks = 0, delays = 0, presentations = 0
+    let clicked = await MenuBarAnchor.presentWhenStable(fromClick: true, delay: { _ in delays += 1 }, position: {
+        clicks += 1
+        return initial
+    }) { presentations += 1; return true }
+    #expect(clicked && clicks == 1 && delays == 0 && presentations == 1)
+
+    var positions: [MenuBarAnchor.Position?] = [
+        initial, sample(button, replacement, 765), // new host
+        sample(button, replacement, 765), sample(secondButton, replacement, 765), // new button
+        sample(secondButton, replacement, 765), moved, // same host but moved
+        moved, nil, // temporarily unavailable
+        moved, moved
+    ]
+    let reopened = await MenuBarAnchor.presentWhenStable(fromClick: false, delay: { _ in }, position: {
+        positions.isEmpty ? nil : positions.removeFirst()
+    }) { presentations += 1; return true }
+    #expect(reopened && positions.isEmpty && presentations == 2)
+}
+
+@MainActor @Test func finalMenuRetryCanStillConfirmTheButtonAndBeCancelled() async {
+    let button = NSObject(), window = NSObject()
+    let anchor = MenuBarAnchor.Position(buttonID: ObjectIdentifier(button), windowID: ObjectIdentifier(window),
+        frame: NSRect(x: 765, y: 738, width: 35, height: 30),
+        display: NSRect(x: 0, y: 0, width: 1024, height: 768))
+    for cancel in [false, true] {
+        var elapsed = Duration.zero, presentations = 0
+        let shown = await MenuBarAnchor.presentWhenStable(fromClick: false, delay: { duration in
+            if cancel && elapsed >= .milliseconds(1500) { throw CancellationError() }
+            elapsed += duration
+        }, position: {
+            elapsed >= .milliseconds(1500) ? anchor : nil
+        }) { presentations += 1; return true }
+        #expect(shown == !cancel)
+        #expect(presentations == (cancel ? 0 : 1))
+        #expect(elapsed >= .milliseconds(1500) && elapsed < .milliseconds(1600))
+    }
+}

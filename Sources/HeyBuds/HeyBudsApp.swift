@@ -13,8 +13,9 @@ import HeyBudsBluetooth
 @MainActor final class AppDelegate:NSObject,NSApplicationDelegate,NSPopoverDelegate,UNUserNotificationCenterDelegate {
     private var applicationLease: SessionLease?
     private var model:AppModel!
-    private var statusItem:NSStatusItem!
+    private var statusItem:NSStatusItem?
     private let popover=NSPopover()
+    private let panelPlacement=MenuPanelPlacement()
     private var eventMonitor:Any?
     private var localMonitor:Any?
     private var observers:[NSObjectProtocol]=[]
@@ -34,16 +35,15 @@ import HeyBudsBluetooth
         return image
     }
     private func configureStatusButton(_ button:NSStatusBarButton, connected:Bool, battery:String="") {
-        button.target=self; button.action=#selector(togglePanel)
-        button.image=connected ? connectedIcon : disconnectedIcon
-        if button.image == nil {
-            button.title=battery.isEmpty ? AppIdentity.name : battery
-            button.imagePosition = .noImage
-        } else {
-            button.title=battery
-            button.imagePosition=battery.isEmpty ? .imageOnly : .imageLeading
-        }
-        button.appearsDisabled = !connected
+        let image=connected ? connectedIcon : disconnectedIcon
+        let title=image == nil && battery.isEmpty ? AppIdentity.name : battery
+        let position:NSControl.ImagePosition = image == nil ? .noImage : battery.isEmpty ? .imageOnly : .imageLeading
+        if button.target !== self { button.target=self; button.action=#selector(togglePanel) }
+        if button.image !== image { button.image=image }
+        if button.title != title { button.title=title }
+        if button.imagePosition != position { button.imagePosition=position }
+        let disabled = !connected
+        if button.appearsDisabled != disabled { button.appearsDisabled=disabled }
     }
     func applicationDidFinishLaunching(_ notification:Notification) {
         NSApp.setActivationPolicy(.accessory)
@@ -63,8 +63,6 @@ import HeyBudsBluetooth
             NSApp.terminate(nil); return
         }
         AppIdentity.migrateLegacyPreferences()
-        statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
-        if let button=statusItem.button { configureStatusButton(button,connected:false) }
         showWhenReady=showWhenReady || CommandLine.arguments.contains("--show")
         launchTask=Task { [weak self] in
             do {
@@ -176,14 +174,14 @@ import HeyBudsBluetooth
     }
     private func diagnosticSnapshot() -> [String:Any] {
         var value=model.diagnosticSnapshot()
-        value["statusItemVisible"]=statusItem.isVisible
+        value["statusItemVisible"]=statusItem?.isVisible == true
         value["connectionTipVisible"]=connectionToast.isShown
         value["connectionTipPresentationCount"]=connectionToast.presentationCount
         return value
     }
     #endif
     private func updateStatus() {
-        guard let statusItem, let model else { return }
+        guard let model else { return }
         let connected=model.knownConnectedDevices
         let connectedIDs=Set(connected.map(\.id))
         let tipsEnabled=model.connectionTips && model.phase != "sleeping"
@@ -197,12 +195,18 @@ import HeyBudsBluetooth
         let hasConnection = !connected.isEmpty || model.ready
         let visible=ConnectionPresence.showsStatusItem(background:model.backgroundMode,hasConnection:hasConnection,
             explicitAccess:panelRequest != nil || popover.isShown || connectionToast.isShown)
-        if statusItem.isVisible != visible { statusItem.isVisible=visible }
-        guard let button=statusItem.button else { return }
-        let battery = model.menuBattery && model.ready ? model.batteryDisplay.menuText : ""
-        configureStatusButton(button,connected:hasConnection,battery:battery)
-        button.toolTip="HeyBuds · \(model.status)"
-        button.setAccessibilityLabel("HeyBuds · \(model.status)")
+        // Starting in background mode must not create, hide and immediately
+        // re-host an otherwise unused menu item.
+        if visible && statusItem == nil {
+            statusItem=NSStatusBar.system.statusItem(withLength:NSStatusItem.variableLength)
+        }
+        if let statusItem, statusItem.isVisible != visible { statusItem.isVisible=visible }
+        if visible, let button=statusItem?.button {
+            let battery = model.menuBattery && model.ready ? model.batteryDisplay.menuText : ""
+            configureStatusButton(button,connected:hasConnection,battery:battery)
+            let label="HeyBuds · \(model.status)"
+            if button.toolTip != label { button.toolTip=label; button.setAccessibilityLabel(label) }
+        }
         // Explicit local QA mode: expose the real AppKit visibility, without any
         // device identifiers, so hidden/reopen behavior can be verified safely.
         #if DEBUG
@@ -214,11 +218,11 @@ import HeyBudsBluetooth
         #endif
     }
     @objc private func togglePanel() {
-        if panelRequest != nil { cancelPanelRequest(); return }
         if popover.isShown { popover.performClose(nil); return }
-        showPanel()
+        if panelRequest != nil { cancelPanelRequest(); return }
+        showPanel(fromClick:true)
     }
-    private func showPanel() {
+    private func showPanel(fromClick:Bool=false) {
         guard model != nil else { showWhenReady=true; return }
         showWhenReady=false
         guard panelRequest == nil, !popover.isShown else { return }
@@ -229,8 +233,11 @@ import HeyBudsBluetooth
             self?.popover.performClose(nil)
         }
         panelRequest=Task { [weak self] in
-            guard let self else { return }
-            let shown=await MenuBarAnchor.presentWhenReady { self.presentPanel() }
+            guard let self, !Task.isCancelled else { return }
+            self.preparePanel()
+            let shown=await MenuBarAnchor.presentWhenStable(fromClick:fromClick,position:{
+                self.statusPosition
+            },present:{ self.presentPanel() })
             guard !Task.isCancelled else { return }
             self.panelRequest=nil
             if !shown { self.endPanelAccess() }
@@ -245,8 +252,7 @@ import HeyBudsBluetooth
     }
     private func presentPanel() -> Bool {
         if !popover.isShown {
-            guard statusItem.isVisible, let button=statusItem.button, MenuBarAnchor.frame(of:button) != nil else { return false }
-            preparePanel()
+            guard let statusItem, statusItem.isVisible, let button=statusItem.button else { return false }
             popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
             popover.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
             guard popover.isShown else { return false }
@@ -271,6 +277,12 @@ import HeyBudsBluetooth
         popover.performClose(nil)
         popover.animates=animates
     }
+    func popoverDidShow(_ notification:Notification) {
+        if let statusItem { panelPlacement.watch(popover,at:statusItem) }
+    }
+    func popoverWillClose(_ notification:Notification) {
+        panelPlacement.stop()
+    }
     func popoverDidClose(_ notification:Notification) {
         model.interactive=false
         endPanelAccess()
@@ -283,9 +295,9 @@ import HeyBudsBluetooth
     func applicationShouldHandleReopen(_ sender:NSApplication,hasVisibleWindows:Bool) -> Bool {
         showPanel(); return false
     }
-    private var statusAnchor:NSRect? {
-        guard statusItem.isVisible, let button=statusItem.button else { return nil }
-        return MenuBarAnchor.frame(of:button)
+    private var statusPosition:MenuBarAnchor.Position? {
+        guard let statusItem, statusItem.isVisible, let button=statusItem.button else { return nil }
+        return MenuBarAnchor.position(of:button)
     }
     private func announce(_ device:DeviceCandidate,disconnected:Bool) {
         guard model.connectionTips, panelRequest == nil, !popover.isShown else { return }
@@ -297,7 +309,7 @@ import HeyBudsBluetooth
         let event=announcements.removeFirst()
         // The live view fills in battery readings when the control channel receives them.
         connectionToast.show(app:model,device:event.device,preview:false,disconnected:event.disconnected,
-                             anchor:statusAnchor,onOpen:{ [weak self] in
+                             anchor:statusPosition?.frame,onOpen:{ [weak self] in
             guard let self else { return }
             if self.model.candidates.contains(where:{$0.id == event.device.id}) { self.model.select(event.device.id) }
             self.showPanel()
@@ -306,12 +318,13 @@ import HeyBudsBluetooth
     private func previewConnectionTip() {
         announcements.removeAll()
         let device=model.knownConnectedDevices.first(where:{$0.id == model.selectedID}) ?? model.knownConnectedDevices.first ?? model.candidate
-        connectionToast.show(app:model,device:device.map(model.tipDevice),preview:true,anchor:statusAnchor,onOpen:{ [weak self] in self?.showPanel() })
+        connectionToast.show(app:model,device:device.map(model.tipDevice),preview:true,anchor:statusPosition?.frame,onOpen:{ [weak self] in self?.showPanel() })
         popover.performClose(nil); updateStatus()
     }
     func applicationWillTerminate(_ notification:Notification) {
         launchTask?.cancel()
         panelRequest?.cancel()
+        panelPlacement.stop()
         connectionToast.dismiss(animated:false,notify:false)
         model?.stop()
         for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }

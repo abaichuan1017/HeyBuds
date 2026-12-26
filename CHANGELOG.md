@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.2 — 2026-12-26
+
+- 修复后台重新打开 HeyBuds 时，面板偶尔仍会停在屏幕左下角的问题。
+
+- Fixed a remaining issue that could leave the panel in the bottom-left corner when reopening HeyBuds from the background.
+
 ## 1.4.1 — 2026-12-26
 
 - 修复刚启动 HeyBuds 或从后台重新打开时，面板偶尔出现在屏幕左下角的问题。

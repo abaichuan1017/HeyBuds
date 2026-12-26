@@ -85,6 +85,17 @@ func isAnchoredPanel(_ frame: CGRect, on screen: CGRect) -> Bool {
         && screen.intersection(frame).width >= frame.width - 2
 }
 
+// Ignore a single transient layout pass. This wider band is only for early
+// failure diagnostics. Passing still requires three identical anchored frames.
+func misplacedPanel(_ frames: [CGRect], _ screens: [CGRect]) -> CGRect? {
+    frames.first { frame in
+        isPanel(frame) && !screens.contains { screen in
+            (screen.minY - 64...screen.minY + 120).contains(frame.minY)
+                && screen.intersection(frame).width >= frame.width - 48
+        }
+    }
+}
+
 enum WindowState: Equatable {
     case hidden
     case visible(CGRect)
@@ -111,11 +122,12 @@ func checkHelperWindow(_ frames: [CGRect], _ screens: [CGRect]) -> WindowState? 
     }.map(WindowState.visible)
 }
 
-func waitFor(_ description: String, in process: Process,
+func waitFor(_ description: String, in process: Process, monitorPanel: Bool = false,
              matching predicate: ([CGRect], [CGRect]) throws -> WindowState?) throws {
     let deadline = Date().addingTimeInterval(25)
     let pid = process.processIdentifier
     var firstVisible: [CGRect]?, lastFrames: [CGRect] = []
+    var previousMisplacement: CGRect?
     var previous: WindowState?
     var streak = 0, longest = 0, samples = 0
     repeat {
@@ -128,6 +140,14 @@ func waitFor(_ description: String, in process: Process,
         }
         samples += 1
         if firstVisible == nil && !frames.isEmpty { firstVisible = frames }
+        if #available(macOS 26, *), monitorPanel {
+            let misplaced = misplacedPanel(frames, screens)
+            if let previousMisplacement, let misplaced {
+                throw LaunchFailure("Misplaced panel during \(description) (PID \(pid), samples \(samples - 1) and \(samples)). "
+                    + "Displays: \(screens). Panel frames: \(previousMisplacement), \(misplaced)")
+            }
+            previousMisplacement = misplaced
+        }
         lastFrames = frames
         if let target = try predicate(frames, screens) {
             streak = previous == target ? streak + 1 : 1
@@ -171,14 +191,10 @@ func checkPanel(background: Bool) throws {
         guard reopen.terminationStatus == 0 else { throw LaunchFailure("Launch Services could not reopen HeyBuds") }
     }
     try waitFor(background ? "Menu panel after reopen" : "Menu panel after launch",
-                in: process, matching: checkMenuAndPanel)
+                in: process, monitorPanel: true, matching: checkMenuAndPanel)
     if #available(macOS 26, *) {
-        let deadline = Date().addingTimeInterval(3)
-        var added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
-        while added.isEmpty && Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-            added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
-        }
+        // Hosted status items are diagnostic only and may already exist on reopen.
+        let added = hostedMenuItems().filter { !initialHostedItems.contains($0.key) }
         print("New on-screen status item frames: \(Array(added.values))")
     }
 }
@@ -194,7 +210,7 @@ func checkHelper() throws {
     }
     defer { if together && controller.isRunning { controller.terminate(); controller.waitUntilExit() } }
     if together {
-        try waitFor("Controller before opening Helper", in: controller, matching: checkMenuAndPanel)
+        try waitFor("Controller before opening Helper", in: controller, monitorPanel: true, matching: checkMenuAndPanel)
     }
     let process = Process()
     process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBudsHelper")
@@ -217,13 +233,19 @@ func checkHelper() throws {
 do {
     if app.lastPathComponent == "HeyBuds Helper.app" {
         try checkHelper()
+    } else if #available(macOS 26, *) {
+        let rounds = 6
+        for round in 1...rounds {
+            for background in [false, true] {
+                let trial = "Round \(round)/\(rounds) \(background ? "background + reopen" : "cold launch")"
+                print(trial)
+                do { try checkPanel(background: background) }
+                catch { throw LaunchFailure("\(trial): \(error.localizedDescription)") }
+            }
+        }
     } else {
         try checkPanel(background: false)
         try checkPanel(background: true)
-        if #available(macOS 26, *) {
-            // The original failure appeared on the third consecutive launch.
-            for _ in 0..<2 { try checkPanel(background: false) }
-        }
     }
 } catch {
     FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
