@@ -4,7 +4,7 @@ import HeyBudsProtocol
     public static func make(device:DeviceCandidate,family:EarbudFamily,kind:String) throws -> any EarbudTransport {
         guard !device.systemAudioOnly, family.transportKinds(for:device.protocolName).contains(kind) else { throw ProtocolError.unsupported }
         if family == .xiaomi,let profile=XiaomiProfile.named(device.protocolName) {
-            if kind == "System",profile.systemBatteryOnly,let address=device.classicAddress {
+            if kind == "System",profile.hasSystemBattery,let address=device.classicAddress {
                 return SystemBatteryTransport(address:address)
             }
             if kind == "BLE" { return BLETransport(name:device.name,profile:.xiaomi) }

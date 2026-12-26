@@ -438,7 +438,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             // Retrying controls must leave a working audio connection alone.
             // This profile starts a bounded async SDP query which also brings
             // up the baseband link. Do not block it on a synchronous openConnection.
-            let startsWithSDP = family == .xiaomi && XiaomiProfile.named(candidate.protocolName) == .redmi8pro
+            let startsWithSDP = family == .xiaomi && XiaomiProfile.named(candidate.protocolName)?.needsFreshFD2D == true
             if startsWithSDP {
                 self.recordDiagnostic("Redmi control start, \(trigger.rawValue), audio connected \(candidate.audioConnected)")
             }

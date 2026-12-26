@@ -77,7 +77,7 @@ import HeyBudsProtocol
             if let record=device.getServiceRecord(for:Discovery.uuid(service)) { return record }
         }
         // Some SDP caches index the same assigned service by its short UUID.
-        if xiaomiProfile == .redmi8pro { return device.getServiceRecord(for: IOBluetoothSDPUUID(uuid16: 0xFD2D)) }
+        if xiaomiProfile?.needsFreshFD2D == true { return device.getServiceRecord(for: IOBluetoothSDPUUID(uuid16: 0xFD2D)) }
         return nil
     }
     public func open() async throws {
@@ -112,7 +112,7 @@ import HeyBudsProtocol
     // Missing handles are inconclusive. Only reject a change between two
     // observable links. SDP can itself establish the baseband connection.
     private func sameLink() -> Bool {
-        guard xiaomiProfile == .redmi8pro, let current = liveHandle else { return true }
+        guard xiaomiProfile?.needsFreshFD2D == true, let current = liveHandle else { return true }
         if let discoveryHandle { return discoveryHandle == current }
         discoveryHandle = current
         return true
@@ -127,7 +127,7 @@ import HeyBudsProtocol
 
     private func discoverChannel() async {
         guard !Task.isCancelled, opening != nil else { return }
-        let requireRefresh = xiaomiProfile == .redmi8pro
+        let requireRefresh = xiaomiProfile?.needsFreshFD2D == true
         let previousUpdate = requireRefresh ? device.getLastServicesUpdate() : nil
         let previousID = requireRefresh ? channelID(on: device) : nil
         if requireRefresh {
@@ -141,7 +141,7 @@ import HeyBudsProtocol
             return
         }
         // Some systems refresh the cache without delivering the SDP callback.
-        // For Buds 8 Pro, require a new timestamp or a newly advertised FD2D channel.
+        // For FD2D-only Pro models, require a new timestamp or a newly advertised FD2D channel.
         for _ in 0..<40 {
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
             guard opening != nil, !channelOpening, !isClosing else { return }

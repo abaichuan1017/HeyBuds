@@ -93,6 +93,8 @@ import HeyBudsProtocol
                 authentication.machine=nil
             }
             try await readInfo();try check(token)
+            // A failed identity or state probe lets the factory try System.
+            if profile == .redmi4pro { _ = try await readRedmi4Noise();try check(token) }
             ready=true;onChange?()
         } catch { if generation == token { close() };throw error }
     }
@@ -289,6 +291,8 @@ import HeyBudsProtocol
         guard active,frame.isRequest,(identified || profile == .redmi6lite || profile == .clip),authentication.machine == nil else { return }
         if frame.opcode == 0xF4,let records=XiaomiProtocol.records(frame.payload,idBytes:2) {
             for (id,value) in records {
+                // The 4 Pro can push a stored strength while ANC is off.
+                if profile == .redmi4pro { continue }
                 if profile == .redmi8pro, id == 29 || id == 30 {
                     if id == redmiSpatialPath?.readID { apply(29,value) }
                 } else { apply(id,value) }
@@ -299,7 +303,7 @@ import HeyBudsProtocol
             // A one-byte noise notification cannot distinguish light/medium/deep,
             // so it is ignored for a model whose modes carry an ANC level. Those
             // profiles confirm noise from the config readback instead.
-            if profile != .clip,let noise=records[4],noise.count == 1,
+            if profile != .clip,profile != .redmi4pro,let noise=records[4],noise.count == 1,
                let mode=[UInt8(0):NoiseMode.off,1:.anc,2:.transparency][noise[0]],
                model?.noiseOptions.contains(where:{ $0.mode == mode && $0.writeBytes.count < 2 }) == true {
                 state.noise=mode;noiseRevision &+= 1;onChange?()
@@ -325,6 +329,7 @@ import HeyBudsProtocol
         do {
             try await operations.acquire();defer { operations.release() };try check(token)
             try await readInfo()
+            if profile == .redmi4pro { _ = try await readRedmi4Noise();return }
             for id in allowedConfigs.sorted() where !unavailable.contains(id) && (!automatic || configs[id] != nil) {
                 try check(token);_ = try? await readConfig(id,optional:true)
             }
@@ -402,9 +407,57 @@ import HeyBudsProtocol
         }
         throw ProtocolError.readbackMismatch
     }
+    // Redmi Buds 4 Pro 2.0.2.2 (xiaomi-buds-app-mac PR 4): run-info
+    // field 09 is the actual mode. Config 0B is a stored strength, not a
+    // reliable indication of whether ANC is active. Never use config 25.
+    private func readRedmi4Noise() async throws -> NoiseMode {
+        guard profile == .redmi4pro, identified,let model else { throw ProtocolError.unsupported }
+        let frame=try await request(9,[255,255,255,255])
+        guard let run=XiaomiProtocol.records(frame.payload,idBytes:1)?[9],
+              run.count == 1,run[0] <= 2 else { throw ProtocolError.invalidPayload }
+        let pair=try await configValue(11,optional:false)
+        guard pair.count == 2, pair[0] <= 2, pair[1] <= (pair[0] == 2 ? 2 : 3),
+              run[0] != 1 || pair[0] == 1,
+              let mode=XiaomiProtocol.noise([run[0],pair[1]],options:model.noiseOptions)
+        else { throw ProtocolError.invalidPayload }
+        configs[11]=pair
+        state.noise=mode
+        state.observedQueries.insert(Command.noise)
+        onChange?()
+        return mode
+    }
+
+    private func setRedmi4Noise(_ mode:NoiseMode) async throws -> WriteOutcome {
+        guard let target=model?.noiseOptions.first(where:{ $0.mode == mode })?.writeBytes,
+              let code=target.first else { throw ProtocolError.unsupported }
+        let token=generation
+        do {
+            let previous=try await readRedmi4Noise()
+            if previous == mode { return .confirmed }
+            if previous.group != .anc && previous != .adaptive || code != 1 {
+                try await send(8,[2,4,code])
+            }
+            if code == 1 {
+                try await send(0xF2,XiaomiProtocol.config(11,target))
+            }
+            for attempt in 0..<3 {
+                if attempt > 0 { try await Task.sleep(for:.milliseconds(150)) }
+                try check(token)
+                if try await readRedmi4Noise() == mode { return .confirmed }
+            }
+            throw ProtocolError.readbackMismatch
+        } catch {
+            if generation == token, (error as? ProtocolError) != .readbackMismatch {
+                configs[11]=nil;state.noise=nil;state.observedQueries.remove(Command.noise);onChange?()
+            }
+            throw error
+        }
+    }
+
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
         guard canWrite(Command.setNoise) else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
+        if profile == .redmi4pro { return try await setRedmi4Noise(mode) }
         if profile != .redmi6lite { _ = try await readConfig(11) }
         if profile?.noiseWriteByConfig == true {
             // The verified Buds 4 Pro layout writes config 0x000B with the two

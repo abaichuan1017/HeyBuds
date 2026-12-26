@@ -106,7 +106,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         case .jbl:additionalSession=JBLSession(transport:transport,name:name,catalog:catalog)
         case .xiaomi:
             if let profile=XiaomiProfile.named(name) {
-                additionalSession=profile.systemBatteryOnly
+                additionalSession=profile.systemBatteryOnly || (profile.hasSystemBattery && transport is any SystemBatterySource)
                     ? XiaomiBatterySession(transport:transport,name:name,catalog:catalog)
                     : XiaomiSession(transport:transport,name:name,catalog:catalog)
                 (additionalSession as? XiaomiSession)?.onDiagnostic={ [weak self] line in self?.onDiagnostic?(line) }

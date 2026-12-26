@@ -34,9 +34,11 @@ public enum XiaomiProfile:String,CaseIterable,Sendable {
     public static func named(_ name:String) -> Self? {
         profilesByName[EarbudFamily.normalize(name)]
     }
-    public var systemBatteryOnly:Bool { [.redmi6,.redmi6active,.redmi4pro,.redmi3,.basicS].contains(self) }
+    public var systemBatteryOnly:Bool { [.redmi6,.redmi6active,.redmi3,.basicS].contains(self) }
+    package var hasSystemBattery:Bool { systemBatteryOnly || self == .redmi4pro }
+    package var needsFreshFD2D:Bool { self == .redmi8pro || self == .redmi4pro }
     public var controls:Bool { !systemBatteryOnly && self != .clip }
-    public var transportKinds:[String] { systemBatteryOnly ? ["System"] : [.buds5pro,.clip].contains(self) ? ["BLE"] : ["RFCOMM"] }
+    public var transportKinds:[String] { self == .redmi4pro ? ["RFCOMM","System"] : systemBatteryOnly ? ["System"] : [.buds5pro,.clip].contains(self) ? ["BLE"] : ["RFCOMM"] }
     public var requestType:UInt8 { self == .redmi8pro ? 0xC0 : 0xC4 }
     public var requiresAuthentication:Bool { !systemBatteryOnly && ![.clip,.redmi8pro,.redmi6lite,.buds4pro].contains(self) }
     // Contributor-tested on Buds 4 Pro firmware 2.5.7.4. The battery-only
@@ -52,12 +54,13 @@ public enum XiaomiProfile:String,CaseIterable,Sendable {
     public static let bleWrite="0000AF07-0000-1000-8000-00805F9B34FB"
     public static let bleNotify="0000AF08-0000-1000-8000-00805F9B34FB"
     public var services:[String] {
-        if self == .redmi8pro || self == .redmi6play { return [Self.service] }
+        if needsFreshFD2D || self == .redmi6play { return [Self.service] }
         let legacy="00001101-0000-1000-8000-008584D01810"
         return self == .redmi8 ? [Self.miwearService,Self.service,legacy] : [Self.service,legacy]
     }
     public var productIDs:Set<UInt16> {
         switch self {
+        case .redmi4pro:return [0xEA0E,0xEA0F]
         case .buds4pro:return [0x5035,0x503B]
         case .buds5pro:return [0x50AD,0x50B4] // Wi-Fi variant is outside this change.
         case .redmi8pro:return [0x50E3,0x50E5]
@@ -73,11 +76,15 @@ public enum XiaomiProfile:String,CaseIterable,Sendable {
         }
     }
     public func accepts(vendor:UInt16,product:UInt16) -> Bool {
-        vendor == 0x2717 && (self == .clip || productIDs.contains(product))
+        vendor == (self == .redmi4pro ? 0x5A4D : 0x2717) && (self == .clip || productIDs.contains(product))
     }
     public func presentationModel(_ model:DeviceModel,aggregateBattery:Bool) -> DeviceModel {
-        guard systemBatteryOnly,case .object(var raw)=model.raw,
+        guard hasSystemBattery,case .object(var raw)=model.raw,
               case .object(var function)=raw["function"] else { return model }
+        if self == .redmi4pro {
+            raw["noise"] = .array([])
+            function["xiaomiConfigIDs"] = .array([])
+        }
         function["singleBattery"] = .bool(aggregateBattery);raw["function"] = .object(function)
         return DeviceModel.migrated(.object(raw)) ?? model
     }

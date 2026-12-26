@@ -21,6 +21,7 @@ private let xiaomiCatalog=Result { try ModelCatalog() }
     var dropNextRead:Set<UInt16>=[]
     var ignoreAppReads=false
     var onSpatialWrite:((XiaomiFrame) throws -> Void)?
+    var redmi4Mode:UInt8=1
     var dropWear=false
     var wear=true
     var batteryBytes:[UInt8]=[0xE4,90,255]
@@ -30,7 +31,7 @@ private let xiaomiCatalog=Result { try ModelCatalog() }
         if profile == .redmi8pro { config[30]=nil }
         // The verified Buds 4 Pro declares two-byte noise modes; the other
         // profiles keep the one-byte mode plus strength layout.
-        config[11]=profile.noiseWriteByConfig ? [1,0] : [1,19]
+        config[11]=(profile.noiseWriteByConfig || profile == .redmi4pro) ? [1,0] : [1,19]
         var eq:[UInt8]=[1,10,6,6,1,0,10]
         for f in XiaomiProtocol.frequencies { eq += [UInt8(f >> 8),UInt8(truncatingIfNeeded:f),0] }
         config[55]=eq
@@ -56,9 +57,14 @@ private let xiaomiCatalog=Result { try ModelCatalog() }
                 try emit(XiaomiFrame(type:0xC0,opcode:0x50,sequence:201,payload:[1]+Array(repeating:7,count:16)))
             case 2:
                 let pid=corruptIdentity ? UInt16(0xFFFF) : profile.productIDs.sorted().first ?? 0x50F8
-                let payload:[UInt8]=[5,3,0x27,0x17,UInt8(pid >> 8),UInt8(truncatingIfNeeded:pid),5,1,0x12,0x37,0x12,0x37,4,7]+batteryBytes
+                let vid:[UInt8]=profile == .redmi4pro ? [0x5A,0x4D] : [0x27,0x17]
+                let payload:[UInt8]=[5,3]+vid+[UInt8(pid >> 8),UInt8(truncatingIfNeeded:pid),5,1,0x12,0x37,0x12,0x37,4,7]+batteryBytes
                 try emit(frame.reply(deviceInfo ?? payload,type:wrongTarget ? 4 : frame.type & 7))
             case 9:
+                if profile == .redmi4pro {
+                    try emit(frame.reply([2,9,redmi4Mode]))
+                    continue
+                }
                 if dropWear { continue }
                 try emit(frame.reply([2,10,wear ? 0 : 1],type:frame.type & 7))
             case 0xF3:
@@ -74,7 +80,8 @@ private let xiaomiCatalog=Result { try ModelCatalog() }
             case 8:
                 if applyWrites,frame.payload.count == 3 {
                     if frame.payload[1] == 4 {
-                        config[11]=[frame.payload[2],19]
+                        if profile == .redmi4pro { redmi4Mode=frame.payload[2] }
+                        else { config[11]=[frame.payload[2],19] }
                         if profile == .redmi6lite { try emit(XiaomiFrame(type:0xC7,opcode:0xF4,sequence:101,payload:XiaomiProtocol.config(11,config[11]!))) }
                     } else if frame.payload[1] == 6 { wear=frame.payload[2] == 0 }
                 }
@@ -706,4 +713,68 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
     #expect(!session.canWrite(Command.setNoise) && !session.canWrite(Command.setSwitch))
     radio.value=SystemBatterySnapshot(batteries:[:],aggregate:true);await session.refresh()
     #expect(session.state.batteries.isEmpty && radio.frames == 0)
+}
+
+@Test @MainActor func redmi4ProUsesLiveModeAndStoredStrengthIndependently() async throws {
+    let radio=XiaomiRadio(.redmi4pro)
+    radio.deviceInfo=[5,3,0x5A,0x4D,0xEA,0x0F,3,1,0x20,0x22,4,7,0xD3,70,65]
+    radio.redmi4Mode=0
+    radio.config[11]=[1,3]
+    let session=DeviceSession(transport:radio,name:"REDMI Buds 4 Pro",catalog:try xiaomiCatalog.get())
+    defer { session.close() }
+    try await session.open()
+    #expect(session.state.productID == "5A4D:EA0F" && session.state.firmware == "2.0.2.2")
+    #expect(session.state.batteries[.left]?.percent == 83 && session.state.batteries[.enclosure]?.percent == 65)
+    #expect(session.state.noise == .off)
+    try radio.emit(XiaomiFrame(type:0xC7,opcode:0xF4,sequence:81,payload:[4,0,11,1,3]))
+    #expect(session.state.noise == .off)
+    for mode in [NoiseMode.adaptive,.light,.medium,.deep,.transparency,.off] {
+        #expect(try await session.setNoise(mode) == .confirmed)
+        #expect(session.state.noise == mode)
+    }
+    #expect(radio.commands.filter { $0.opcode == 8 }.map(\.payload) == [[2,4,1],[2,4,2],[2,4,0]])
+    #expect(radio.commands.filter { $0.opcode == 0xF2 }.map(\.payload) == [[4,0,11,1,3],[4,0,11,1,1],[4,0,11,1,0],[4,0,11,1,2]])
+    #expect(radio.commands.filter { $0.opcode == 0xF3 }.allSatisfy { $0.payload == [0,11] })
+    radio.applyWrites=false
+    do { _ = try await session.setNoise(.adaptive);Issue.record("Inactive ANC acknowledged as active") }
+    catch { #expect(error as? ProtocolError == .readbackMismatch) }
+    #expect(session.state.noise == .off)
+}
+
+@Test @MainActor func redmi4ProRejectsUnverifiedIdentityAndFallsBackWithoutModes() async throws {
+    for invalid:[UInt8] in [[4,7,22,23,24],[5,3,0x27,0x17,0x50,0x35,4,7,22,23,24],[5,3,0x5A,0x4D,0xEA,0x0B,4,7,22,23,24]] {
+        let radio=XiaomiRadio(.redmi4pro)
+        radio.deviceInfo=invalid
+        let session=DeviceSession(transport:radio,name:"Redmi Buds 4 Pro",catalog:try xiaomiCatalog.get())
+        defer { session.close() }
+        do { try await session.open();Issue.record("Unexpected device identity accepted") } catch {}
+        #expect(!session.ready && !session.canWrite(Command.setNoise))
+        #expect(!radio.commands.contains { [8,9,0xF2,0xF3].contains($0.opcode) })
+    }
+    let system=XiaomiBatteryRadio()
+    let fallback=DeviceSession(transport:system,name:"Redmi Buds 4 Pro",catalog:try xiaomiCatalog.get())
+    defer { fallback.close() }
+    try await fallback.open()
+    #expect(fallback.ready && fallback.state.batteries[.left]?.percent == 65)
+    #expect(fallback.model?.noiseOptions.isEmpty == true && !fallback.canWrite(Command.setNoise))
+    #expect(system.frames == 0)
+}
+
+@Test @MainActor func redmi4ProRejectsUnknownStrengthAndNoANCProfilesIgnoreReplies() async throws {
+    for profile in [XiaomiProfile.redmi4pro,.redmi6play,.redmi8active] {
+        let radio=XiaomiRadio(profile)
+        radio.config[11]=[1,7]
+        let session=DeviceSession(transport:radio,name:profile.name,catalog:try xiaomiCatalog.get())
+        defer { session.close() }
+        if profile == .redmi4pro {
+            do { try await session.open();Issue.record("Unknown strength accepted") } catch {}
+            #expect(!session.ready)
+        } else {
+            try await session.open()
+            try radio.emit(XiaomiFrame(type:0xC7,opcode:0xF4,sequence:77,payload:[4,0,11,1,3]))
+            try radio.emit(XiaomiFrame(type:0xC7,opcode:0x0E,sequence:78,payload:[2,4,1]))
+            #expect(session.ready && session.state.noise == nil)
+        }
+        #expect(!session.canWrite(Command.setNoise))
+    }
 }

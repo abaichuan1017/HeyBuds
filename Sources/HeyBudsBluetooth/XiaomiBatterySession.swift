@@ -17,7 +17,8 @@ import HeyBudsProtocol
     private var poll:Task<Void,Never>?
     init(transport:EarbudTransport,name:String,catalog:ModelCatalog) {
         let selected=XiaomiProfile.named(name);profile=selected
-        baseModel=selected.flatMap { catalog.model(id:$0.modelID) };model=baseModel
+        baseModel=selected.flatMap { catalog.model(id:$0.modelID) }
+        model=baseModel.flatMap { selected?.presentationModel($0,aggregateBattery:true) }
         source=transport as? any SystemBatterySource
     }
     private func read() async throws {
@@ -30,7 +31,7 @@ import HeyBudsProtocol
         state=sample;onChange?()
     }
     func open() async throws {
-        guard profile?.systemBatteryOnly == true,let source,!active else { throw ProtocolError.unsupported }
+        guard profile?.hasSystemBattery == true,let source,!active else { throw ProtocolError.unsupported }
         active=true
         do { try await source.open();try await read();ready=true;onChange?() }
         catch { close();throw error }

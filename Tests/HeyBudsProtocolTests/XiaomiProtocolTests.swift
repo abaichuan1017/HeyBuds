@@ -28,7 +28,7 @@ private func xbytes(_ hex:String) -> [UInt8] {
     #expect(XiaomiProfile.buds5pro.accepts(vendor:0x2717,product:0x50AD))
     #expect(!XiaomiProfile.buds5pro.accepts(vendor:0x2717,product:0x50AB))
     #expect(!XiaomiProfile.redmi8pro.accepts(vendor:0x2717,product:0x509E))
-    for profile in [XiaomiProfile.redmi8active,.redmi6play,.clip,.redmi6,.redmi6active,.redmi4pro,.redmi3,.basicS] {
+    for profile in [XiaomiProfile.redmi8active,.redmi6play,.clip,.redmi6,.redmi6active,.redmi3,.basicS] {
         let model=try #require(catalog.models.first { $0.id == profile.modelID })
         #expect(model.noiseOptions.isEmpty)
     }
@@ -182,5 +182,28 @@ private func xbytes(_ hex:String) -> [UInt8] {
     for invalid in [true,2.5,"7%5%"] as [Any] {
         unknown["device_batteryLevelMain"]=invalid
         #expect(try SystemBatterySnapshot.parse(data([["A":unknown]]),address:address)?.batteries.isEmpty == true)
+    }
+}
+
+@Test func redmi4ProNeedsDedicatedIdentityAndStrengthMapping() throws {
+    let profile=XiaomiProfile.redmi4pro,catalog=try ModelCatalog()
+    #expect(profile.services == [XiaomiProfile.service])
+    #expect(profile.transportKinds == ["RFCOMM","System"])
+    #expect(profile.requiresAuthentication)
+    for pid:UInt16 in [0xEA0E,0xEA0F] {
+        #expect(profile.accepts(vendor:0x5A4D,product:pid))
+        #expect(!profile.accepts(vendor:0x2717,product:pid))
+        #expect(!XiaomiProfile.buds4pro.accepts(vendor:0x5A4D,product:pid))
+    }
+    #expect(!profile.accepts(vendor:0x2717,product:0x5035))
+    let model=try #require(catalog.model(id:profile.modelID))
+    #expect(model.function["xiaomiConfigIDs"].elements.compactMap(\.int) == [11])
+    for (index,mode) in [NoiseMode.medium,.light,.deep,.adaptive].enumerated() {
+        #expect(XiaomiProtocol.noise([1,UInt8(index)],options:model.noiseOptions) == mode)
+    }
+    #expect(XiaomiProtocol.noise([1,4],options:model.noiseOptions) == nil)
+    for other in [XiaomiProfile.redmi5pro,.redmi6pro,.redmi8pro] {
+        let distinct=try #require(catalog.model(id:other.modelID))
+        #expect(XiaomiProtocol.noise([1,3],options:distinct.noiseOptions) == .anc)
     }
 }
