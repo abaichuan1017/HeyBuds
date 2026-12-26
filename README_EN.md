@@ -10,11 +10,11 @@
   <tr><th width="700">Supported systems</th><th width="380">Version</th></tr>
   <tr>
     <td align="center">macOS 27 Golden Gate, 26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg">HeyBuds 1.4.2</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg">HeyBuds Helper (optional)</a></td>
+    <td align="center"><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg">HeyBuds 1.4.2</a></strong><br><a href="https://github.com/HeySound/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg">HeyBuds Helper (optional)</a></td>
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia, 14 Sonoma, 13 Ventura</td>
-    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
+    <td align="center"><a href="https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
   </tr>
 </table>
 
@@ -82,7 +82,7 @@ In the device menu, open Manage devices to show or hide paired devices, or Bluet
 
 ## Development and feedback
 
-Building requires Swift 6.4 and the macOS 27 SDK. [Build and contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/abaichuan1017/HeyBuds/issues)
+Building requires Swift 6.4 and the macOS 27 SDK. [Build and contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/HeySound/HeyBuds/issues)
 
 ## License and credits
 

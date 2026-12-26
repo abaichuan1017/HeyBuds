@@ -10,11 +10,11 @@
   <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
   <tr>
     <td align="center">macOS 27 Golden Gate、26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg">HeyBuds 1.4.2</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
+    <td align="center"><strong><a href="https://github.com/HeySound/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg">HeyBuds 1.4.2</a></strong><br><a href="https://github.com/HeySound/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia、14 Sonoma、13 Ventura</td>
-    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
+    <td align="center"><a href="https://github.com/HeySound/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
   </tr>
 </table>
 
@@ -81,7 +81,7 @@
 
 ## 开发与反馈
 
-构建需要 Swift 6.4 和 macOS 27 SDK。[构建与贡献](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/abaichuan1017/HeyBuds/issues)
+构建需要 Swift 6.4 和 macOS 27 SDK。[构建与贡献](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/HeySound/HeyBuds/issues)
 
 ## 许可与致谢
 

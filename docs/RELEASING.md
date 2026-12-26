@@ -2,7 +2,7 @@
 
 Use Apple Silicon, Swift 6.4 and the macOS 27 SDK.
 
-HeyBuds Classic 1.0 targets macOS 13–15 on Apple silicon and Intel. HeyBuds 2.0, HeySound Helper 1.0 and HeySpeaker 0.1 target macOS 26 or later on Apple silicon. Build each product from its matching revision.
+HeyBuds Classic 1.0 targets macOS 13–15 on Apple silicon and Intel. HeyBuds 2.0, HeySound Helper 1.0 and HeySpeaker 0.3 target macOS 26 or later on Apple silicon. Build each product from its matching revision.
 
 The build script explicitly records the active SDK version when linking. Lowering the runtime target must not lower the linked SDK metadata and change the default interface behavior on macOS 26+.
 
@@ -29,10 +29,11 @@ Initialize the signing account once with Sparkle's `bin/generate_keys --account 
 
 For the in-app release notes, write the Chinese bullets first, leave a blank line, then write the English bullets. The script keeps each language together and starts the English text on a new line in Sparkle.
 
-For a shared release, put the four images in one staging directory. The two README drafts and the GitHub release body should link to the exact four filenames, in the same order as the publication list below. Run the checks before signing.
+Stage all four images locally. The three HeyBuds assets and the separate HeySpeaker asset have different release owners. The two README drafts and the GitHub release body should link to the exact four filenames, in the same order as the publication list below. Run the checks before signing.
 
 ```sh
 python3 scripts/release_images.py "$STAGE" --notes "$STAGE/notes/RELEASE.md" \
+  --speaker-notes "$STAGE/notes/SPEAKER.md" \
   --readme "$STAGE/notes/README.md" --readme "$STAGE/notes/README_EN.md"
 python3 scripts/prepare-update.py --archive "$STAGE/HeyBuds-arm64.dmg" \
   --notes-file "$STAGE/notes/modern.txt" \
@@ -50,25 +51,32 @@ For subsequent modern releases omit both Classic arguments. For Classic alone us
 
 For a GitHub prerelease, use a distinct version such as `0.6.1-beta.1` and increase `CFBundleVersion`. Keep `docs/appcast.xml` on the stable release: do not run `prepare-update.py` for a prerelease. Publish the matching tag and DMG with `gh release create --prerelease --latest=false`. Prerelease installations continue to use the stable update feed and receive a future stable release when its build number is higher.
 
-The shared `v2.0` release hosts these products in order.
+Use this order in both HeyBuds READMEs and the release body. Upload the first three files to HeySound/HeyBuds v2.0. Link to the fourth file from its independent release in HeySound/HeySpeaker.
 
 | Product | Source tag | Disk image | Build |
 | --- | --- | --- | --- |
 | HeyBuds 2.0 | `v2.0` | `HeyBuds-arm64.dmg` | 2000 |
 | HeyBuds Classic 1.0 | `classic-v1.0` | `HeyBudsClassic-universal.dmg` | 32 |
 | HeySound Helper 1.0 | `heysound-helper-v1.0` | `HeySoundHelper-arm64.dmg` | 1500 |
-| HeySpeaker 0.1 | `heyspeaker-v0.1` | `HeySpeaker-arm64.dmg` | 2 |
+| HeySpeaker 0.3 | `v0.3` | `HeySpeaker-arm64.dmg` | 4 |
 
-Include the following two standalone comment lines in the v2.0 release body. They identify compiled profiles in Helper. Later changes require coordinated compatibility checks in Helper and the private feedback receiver. Never put device commands, service URLs or personal data in these markers.
+Each product has one machine-readable line in its own GitHub release body. Helper accepts only a matching stable version and a known profile compiled into the app. Coordinate profile changes with Helper and the feedback receiver. Never embed commands, external configuration URLs or device data in these markers.
+
+HeySound/HeyBuds v2.0
 
 ```text
 <!-- heysound:v1 {"product":"heybuds","version":"2.0","build":2000,"config":"buds-v1","asset":"HeyBuds-arm64.dmg"} -->
-<!-- heysound:v1 {"product":"heyspeaker","version":"0.1","build":2,"config":"speaker-v1","asset":"HeySpeaker-arm64.dmg"} -->
 ```
 
-Verify all four downloads and profiles before publishing the signed update feed and README links. Only the modern edition should become GitHub Latest. Do not add the separate Helper or speaker DMG to Sparkle. Keep the historical two-image 1.4.x releases available.
+HeySound/HeySpeaker v0.3
 
-Use workflow inputs `release_tag=v2.0` and `check_update_from=v1.4.2` on modern Macs. Select `release_tag=classic-v1.0` and `check_update_from=0.6.9` for the Classic source tag and its image on the shared release. Also verify a physical Intel Mac, older macOS versions and Bluetooth hardware independently.
+```text
+<!-- heysound:v1 {"product":"heyspeaker","version":"0.3","build":4,"config":"speaker-v1","asset":"HeySpeaker-arm64.dmg"} -->
+```
+
+Make each release Latest in its own repository. Keep the former repository location available for redirects. Confirm that both the prior and current raw feed URLs serve the same signed file. Use the original clients and their own feed addresses when testing the upgrade paths. Verify all four downloads and profiles before publishing the signed feed and README links. Only HeyBuds and Classic use this feed. Preserve all prior tags, releases and downloads.
+
+Use workflow inputs `release_tag=v2.0` and `check_update_from=v1.4.2` on modern Macs. Select `release_tag=classic-v1.0` and `check_update_from=0.6.9` for the Classic source tag and its image on the shared release. The Classic route runs the original universal Sparkle framework in a native test host on Apple silicon and Intel. The old app itself was arm64-only. Intel users install Classic manually the first time. Also check older macOS versions and physical Bluetooth devices independently.
 
 Use GitHub’s automatically generated “Source code (zip)” for the matching tag; do not upload a duplicate source ZIP. GitHub also provides a source tarball automatically. Source packages, manifests and checksums generated under `releases/` remain local verification outputs.
 

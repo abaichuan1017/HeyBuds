@@ -6,7 +6,7 @@
 
 在 Apple Silicon Mac 上使用 macOS 26 或更高版本。日常控制耳机只需 HeyBuds，控制音箱可安装 HeySpeaker。打开 [下载区](../README.md#下载) 或在 HeyBuds 设置中点「为我的设备适配…」获取独立助手。已保存的耳机配置可以继续使用。
 
-先选「蓝牙耳机」或「蓝牙音箱」。助手会在 GitHub 核对所选产品的最新正式版和内置适配配置。版本检查不会上传设备信息。离线、只有测试版或配置不匹配时，请按界面提示重试或更新助手。
+先选「蓝牙耳机」或「蓝牙音箱」。助手会分别在 [HeyBuds](https://github.com/HeySound/HeyBuds/releases) 或 [HeySpeaker](https://github.com/HeySound/HeySpeaker/releases) 核对最新正式版和内置适配配置。版本检查不会上传设备信息。离线、只有测试版或配置不匹配时，请按界面提示重试或更新助手。
 
 ## 测试连接
 
@@ -35,15 +35,15 @@
 
 ## 音箱适配
 
-先退出 HeySpeaker 及手机控制应用，暂停播放。在「蓝牙音箱」中选择一项连接测试。
+先退出 HeySpeaker 及手机控制应用，暂停播放。进入「蓝牙音箱」，等待扫描结束。若附近有同名设备，请先断开其他同名设备，再重新扫描并测试连接。
 
 - 将蓝牙音箱设为 Mac 的默认输出，可检查音量调节。助手会短暂降低音量再恢复。音量低于 10% 时跳过。
 - EDIFIER M60 可检查背光计时与输入源，M90 可检查输入源。Klipsch ProMedia Lumina 2.1 仅在识别到对应硬件和固件 1.0.1 时检查灯光与输入源。切换输入可能中断播放或播放其他来源。
-- 可逐项跳过或停止。测试中停止时，助手会先尝试恢复。恢复未确认时请在音箱或 Mac 上核对。HeySpeaker 可查看最近的本机适配记录，使用控制时仍需重新识别设备。
+- 可逐项跳过或停止。测试中停止时，助手会先尝试恢复。恢复未确认时请在音箱或 Mac 上核对。重新打开 HeySpeaker 0.3，在「适配与反馈」中查看本机记录、预览报告并选择私下发送或导出。HeySpeaker 不自动发送。控制音箱时仍需重新核对设备。
 
 ## 结果与隐私
 
-完成或停止后，先在本机保存结果。可点「在访达中查看」或导出 JSON。预览只显示产品与助手版本、公开型号、可确认的数字固件版本和功能验证结果。未识别的设备只显示类别，不附固件。设备地址、蓝牙昵称、序列号、日志和健康数据不会进入报告。
+完成或停止后，先在本机保存结果。可点「在访达中查看」或导出 JSON。预览只显示产品与助手版本、公开型号、可确认的耳机数字固件版本和功能验证结果。未识别的设备只显示类别，不附固件。设备地址、蓝牙昵称、序列号、日志和健康数据不会进入报告。
 
 「私下反馈」无需登录，报告通过 Cloudflare 交给维护者的 GitHub 私有仓库。默认不自动发送。主动勾选记住并成功提交后，后续报告发送前仍可取消，在助手首页可关闭自动发送。失败时报告保留在本机。另可选择邮件草稿并填写收件人，或确认打开预填的公开 GitHub Issue。后者会将预览内容交给 GitHub，提交 Issue 后所有人可见。
 
@@ -65,12 +65,12 @@ ruby ~/Downloads/heybuds-adapt.rb
 
 助手会在「下载」中新建一个 `HeyBuds-…` 文件夹。打开文件核对公开型号，移除个人信息。
 
-1. [Fork HeyBuds](https://github.com/abaichuan1017/HeyBuds/fork)。在自己的仓库打开 `Sources/HeyBudsProtocol/Resources/`，选择 **Add file → Upload files**，只上传生成的 `SystemBattery-….json` 并提交。
+1. [Fork HeyBuds](https://github.com/HeySound/HeyBuds/fork)。在自己的仓库打开 `Sources/HeyBudsProtocol/Resources/`，选择 **Add file → Upload files**，只上传生成的 `SystemBattery-….json` 并提交。
 2. 在自己的仓库选择 **Contribute → Open pull request**。将 `PR.md` 的内容粘贴到描述里，补充固件版本和实际测试结果，然后提交。无需上传这个 Markdown 文件。
 
 配置只包含公开型号和两次均读到的电量项。内置配置只匹配同名系统音频设备，不会覆盖品牌协议。开发者可先把 JSON 放入上述资源目录，按[构建指南](../CONTRIBUTING.md)测试。
 
-**只生成了 Issue.md？** 系统没有提供可重复读取的耳机电量。检查草稿后可以[提交设备反馈](https://github.com/abaichuan1017/HeyBuds/issues/new/choose)。降噪、EQ 等品牌功能需要单独的协议支持，欢迎带着公开资料和测试结果提交 PR。
+**只生成了 Issue.md？** 系统没有提供可重复读取的耳机电量。检查草稿后可以[提交设备反馈](https://github.com/HeySound/HeyBuds/issues/new/choose)。降噪、EQ 等品牌功能需要单独的协议支持，欢迎带着公开资料和测试结果提交 PR。
 
 ## English
 
@@ -78,7 +78,7 @@ ruby ~/Downloads/heybuds-adapt.rb
 
 Use an Apple silicon Mac running macOS 26 or later. Get the optional Helper from the [downloads section](../README_EN.md#download) or choose **Set up my device…** in HeyBuds settings. Existing headphone profiles remain available.
 
-Choose **Bluetooth headphones** or **Bluetooth speakers**. Helper checks the latest stable GitHub release for the selected product against its bundled setup profile. This check sends no device information. If offline, if only a prerelease exists or if the profile does not match, retry later or update Helper.
+Choose **Bluetooth headphones** or **Bluetooth speakers**. Helper checks the latest stable release from [HeyBuds](https://github.com/HeySound/HeyBuds/releases) or [HeySpeaker](https://github.com/HeySound/HeySpeaker/releases) against its bundled setup profile. This check sends no device information. If offline, if only a prerelease exists or if the profile does not match, retry later or update Helper.
 
 ### Test the connection
 
@@ -107,15 +107,15 @@ Controls require a [recognized service](COMPATIBILITY.md#本机适配) with read
 
 ### Speaker setup
 
-Quit HeySpeaker and phone controllers, pause playback and choose **Bluetooth speakers**.
+Quit HeySpeaker and phone controllers, pause playback and choose **Bluetooth speakers**. Wait for scanning to finish. If several devices share a name, disconnect the other devices and scan again.
 
 - Choose the default Bluetooth output to check system volume. The test lowers the volume briefly and restores it. It skips levels below 10%.
 - Check input selection on EDIFIER M60 and M90, and backlight timing on M60. Klipsch ProMedia Lumina 2.1 requires a matching hardware identity and firmware 1.0.1 to check lighting and input. Changing inputs may interrupt playback or play another source.
-- Skip a step or stop at any time. If a change is in progress, Helper attempts to restore the setting first. Check your speaker or Mac if restoration cannot be confirmed. The local history shown in HeySpeaker never grants control of an unverified device.
+- Skip a step or stop at any time. If a change is in progress, Helper attempts to restore the setting first. Check your speaker or Mac if restoration cannot be confirmed. Reopen HeySpeaker 0.3 and choose **Setup & feedback** to review, send privately or export saved results. HeySpeaker never submits automatically. It checks the speaker again before enabling controls.
 
 ### Results and privacy
 
-Finishing or stopping saves a local report. Reveal it in Finder or export JSON. The preview includes product and Helper versions, a public model, optional numeric firmware and test outcomes. Unknown devices use a generic category without firmware. Reports exclude Bluetooth addresses, nicknames, serial numbers, logs and health data.
+Finishing or stopping saves a local report. Reveal it in Finder or export JSON. The preview includes product and Helper versions, a public model, optional numeric headphone firmware and test outcomes. Unknown devices use a generic category without firmware. Reports exclude Bluetooth addresses, nicknames, serial numbers, logs and health data.
 
 Private feedback goes through Cloudflare to the maintainer’s private GitHub repository. No account is required. Automatic sending is off by default. After you opt in and confirm a successful submission, you can still cancel individual reports or turn off automatic sending on the home screen. A failed submission stays local. You can also draft an email and add a recipient, or open a prefilled public GitHub issue. Opening that draft sends the preview to GitHub. Submitting the issue makes it public.
 
@@ -134,8 +134,8 @@ ruby ~/Downloads/heybuds-adapt.rb --en
 
 ### Share your profile
 
-Review the new `HeyBuds-…` folder in Downloads for personal information. [Fork HeyBuds](https://github.com/abaichuan1017/HeyBuds/fork) and use **Add file → Upload files** in your fork’s `Sources/HeyBudsProtocol/Resources/` directory. Commit only `SystemBattery-….json`. Choose **Contribute → Open pull request**, paste the text from `PR.md` into the description and add your firmware version and actual test results.
+Review the new `HeyBuds-…` folder in Downloads for personal information. [Fork HeyBuds](https://github.com/HeySound/HeyBuds/fork) and use **Add file → Upload files** in your fork’s `Sources/HeyBudsProtocol/Resources/` directory. Commit only `SystemBattery-….json`. Choose **Contribute → Open pull request**, paste the text from `PR.md` into the description and add your firmware version and actual test results.
 
 The profile contains the public model and battery fields observed twice. Builds from `main` use it only for an exact name match in system audio mode. It cannot override a brand protocol. To test locally, put the JSON in the resource directory and [build from source](../CONTRIBUTING.md).
 
-If only `Issue.md` appears, macOS did not provide repeatable headphone battery readings. Review the draft and [open an issue](https://github.com/abaichuan1017/HeyBuds/issues/new/choose). Contributions for ANC, EQ or other controls need protocol documentation and separate tests.
+If only `Issue.md` appears, macOS did not provide repeatable headphone battery readings. Review the draft and [open an issue](https://github.com/HeySound/HeyBuds/issues/new/choose). Contributions for ANC, EQ or other controls need protocol documentation and separate tests.

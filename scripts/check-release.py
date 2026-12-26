@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from urllib.parse import quote
-from release_images import CLASSIC, IMAGES, verify_notes
+from release_images import CLASSIC, BUDS_IMAGES, verify_notes
 
 
 def asset_bytes(endpoint, asset, image):
@@ -41,9 +41,9 @@ def main(tag, snapshot, dist):
     names = ['HeyBuds-arm64.dmg']
     if tag == 'v2.0':
         verify_notes(release['body'])
-        if sorted(item['name'] for item in release['assets']) != sorted(IMAGES):
+        if sorted(item['name'] for item in release['assets']) != sorted(BUDS_IMAGES):
             raise ValueError('Release assets differ from the v2.0 product set')
-        names = [CLASSIC] if classic else IMAGES
+        names = [CLASSIC] if classic else BUDS_IMAGES
     elif (snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file():
         independent = 'static let helperVersion=' in (snapshot / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()
         names.append('HeySoundHelper-arm64.dmg' if independent else 'HeyBudsHelper-arm64.dmg')

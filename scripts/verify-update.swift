@@ -72,9 +72,13 @@ for item in items {
         // Classic can remain on its original shared release after the main app updates.
         if version == "1.0" && build == 32 { tags.append("v2.0") }
     }
+    // Only the pre-transfer builds may use the original owner in signed metadata.
+    let legacy = classic ? build < 32 : build < 2000
+    let owner = legacy ? "abaichuan1017" : "HeySound"
+    let releases = "https://github.com/" + owner + "/HeyBuds/releases/"
     let validURL = tags.contains { tag in
-        item.elements(forName: "link").first?.stringValue == "https://github.com/abaichuan1017/HeyBuds/releases/tag/" + tag &&
-            enclosure.attribute(forName: "url")?.stringValue == "https://github.com/abaichuan1017/HeyBuds/releases/download/" + tag + "/" + file
+        item.elements(forName: "link").first?.stringValue == releases + "tag/" + tag &&
+            enclosure.attribute(forName: "url")?.stringValue == releases + "download/" + tag + "/" + file
     }
     try require(validURL, "Unexpected release or download URL")
     let size = Int(enclosure.attribute(forName: "length")?.stringValue ?? "") ?? 0

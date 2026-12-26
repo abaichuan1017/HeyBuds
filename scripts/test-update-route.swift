@@ -32,7 +32,9 @@ final class UpdateRouteCheck: NSObject, NSApplicationDelegate, SPUUpdaterDelegat
         let image = classic ? "HeyBudsClassic-universal.dmg" : "HeyBuds-arm64.dmg"
         let parts = release.components(separatedBy: "-build")
         let version = parts[0]
-        let expected = "https://github.com/abaichuan1017/HeyBuds/releases/download/\(tag)/\(image)"
+        let build = Int(item.versionString) ?? 0
+        let owner = build < 32 || (1000..<2000).contains(build) ? "abaichuan1017" : "HeySound"
+        let expected = "https://github.com/\(owner)/HeyBuds/releases/download/\(tag)/\(image)"
         guard item.displayVersionString == version, item.fileURL?.absoluteString == expected,
               CommandLine.arguments.count < 3 || CommandLine.arguments[2] == item.versionString,
               parts.count == 1 || (parts.count == 2 && parts[1] == item.versionString) else {

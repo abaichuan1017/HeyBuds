@@ -243,7 +243,7 @@ This list follows the current app catalog. Duplicate display names are merged an
 
 ## Xiaomi / Redmi
 
-- Xiaomi Buds 4 Pro（[贡献者实测报告 / Contributor report](https://github.com/abaichuan1017/HeyBuds/pull/5) · 2.5.7.4）
+- Xiaomi Buds 4 Pro（[贡献者实测报告 / Contributor report](https://github.com/HeySound/HeyBuds/pull/5) · 2.5.7.4）
 - Xiaomi Buds 5 Pro（蓝牙版 / Bluetooth edition）
 - Redmi Buds 8 Pro
 - Redmi Buds 8 Lite

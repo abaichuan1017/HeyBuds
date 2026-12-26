@@ -100,7 +100,7 @@ Nothing Ear (a)、Headphone (1)、CMF Buds 2、CMF Buds Pro 2 使用独立型号
 
 控制型号按各自的 MMA 协议选择服务、认证方式和身份校验规则。Redmi Buds 8 Active / 6 Play 不提供 ANC。Redmi Buds 8 Pro 使用 Mac C0 端点的配置回读，6 Lite 以新通知确认降噪。只读型号缺少电量时显示未知，只有总电量时显示单项“耳机”。
 
-[贡献者 shlllshlll](https://github.com/abaichuan1017/HeyBuds/pull/5) 报告在 macOS 27.0 上测试了 Xiaomi Buds 4 Pro（固件 2.5.7.4）。佩戴与入盒状态只读。报告未记录产品 ID，全球版、其他固件及合入后的改动仍待实机验证。Redmi Buds 4 Pro 单独核对 VID、PID 和当前模式，匹配后开放噪声控制，无法确认则保留系统电量。详见[小米支持范围](XIAOMI_SUPPORT.md)。
+[贡献者 shlllshlll](https://github.com/HeySound/HeyBuds/pull/5) 报告在 macOS 27.0 上测试了 Xiaomi Buds 4 Pro（固件 2.5.7.4）。佩戴与入盒状态只读。报告未记录产品 ID，全球版、其他固件及合入后的改动仍待实机验证。Redmi Buds 4 Pro 单独核对 VID、PID 和当前模式，匹配后开放噪声控制，无法确认则保留系统电量。详见[小米支持范围](XIAOMI_SUPPORT.md)。
 
 ## 功能限制
 

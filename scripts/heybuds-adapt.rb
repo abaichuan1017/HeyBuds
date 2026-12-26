@@ -11,7 +11,7 @@ class HeyBudsAssistant
   Device = Struct.new(:name, :address, :levels)
   PARTS = { 'left' => 'Left', 'right' => 'Right', 'case' => 'Case', 'main' => 'Main' }.freeze
   LABELS = { 'left' => '左耳', 'right' => '右耳', 'case' => '充电盒', 'main' => '耳机' }.freeze
-  REPO = 'https://github.com/abaichuan1017/HeyBuds'
+  REPO = 'https://github.com/HeySound/HeyBuds'
 
   def initialize(english: false, demo: false, input: $stdin, output: $stdout)
     @english, @demo, @input, @output = english, demo, input, output

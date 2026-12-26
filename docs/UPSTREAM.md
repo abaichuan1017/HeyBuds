@@ -50,7 +50,7 @@ OpenSCQ30 preset curves and encoding are adapted under GPL-3.0-or-later. MIT not
 
 ## Xiaomi Buds 4 Pro references
 
-[XiaomiTWS](https://github.com/web1n/android_packages_apps_XiaomiTWS/tree/0927e57cae772ac1016691b0930fb279fff51229) (Apache-2.0) supplies model IDs, configuration IDs and field layouts. [TWS-Pods-PC](https://github.com/Zhaoyi-ya/TWS-Pods-PC/tree/3350f424c1ab69c4bc6cff92dd7b603fb0025db2) (GPL-3.0) provides a cross-check for MMA frames and configuration fields. Both supplied protocol facts only. [File fingerprints](upstream-sources.json) identify the exact references. The [contributor’s hardware report](https://github.com/abaichuan1017/HeyBuds/pull/5) covers firmware 2.5.7.4 and does not identify the regional variant.
+[XiaomiTWS](https://github.com/web1n/android_packages_apps_XiaomiTWS/tree/0927e57cae772ac1016691b0930fb279fff51229) (Apache-2.0) supplies model IDs, configuration IDs and field layouts. [TWS-Pods-PC](https://github.com/Zhaoyi-ya/TWS-Pods-PC/tree/3350f424c1ab69c4bc6cff92dd7b603fb0025db2) (GPL-3.0) provides a cross-check for MMA frames and configuration fields. Both supplied protocol facts only. [File fingerprints](upstream-sources.json) identify the exact references. The [contributor’s hardware report](https://github.com/HeySound/HeyBuds/pull/5) covers firmware 2.5.7.4 and does not identify the regional variant.
 
 ## 1.4 device references
 

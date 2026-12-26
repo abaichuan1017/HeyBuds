@@ -58,7 +58,9 @@ jobs:
           if os.environ['COMPARE'] == 'true':
               systems &= supported('HEAD')
           assert systems, 'No matching runtime in the matrix'
-          matrix = [{'major': n, 'runner': 'xcode-27' if n == 27 else f'macos-{n}'} for n in sorted(systems)]
+          matrix = [{'major': n, 'cpu': 'arm64', 'runner': 'xcode-27' if n == 27 else f'macos-{n}'} for n in sorted(systems)]
+          if tag == 'classic-v1.0' and 15 in systems:
+              matrix.append({'major': 15, 'cpu': 'x86_64', 'runner': 'macos-15-intel'})
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('matrix=' + json.dumps(matrix), 'revision=' + revision, sep='\n', file=output)
           PYCODE
@@ -149,7 +151,7 @@ jobs:
           retention-days: 1
 
   runtime:
-    name: Runtime on macOS ${{ matrix.major }}
+    name: Runtime on macOS ${{ matrix.major }} (${{ matrix.cpu }})
     needs: [systems, macos, connection-fixtures]
     if: >-
       ${{ !cancelled() && needs.systems.result == 'success' && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag))
@@ -189,8 +191,9 @@ jobs:
       - name: Check the native runtime
         env:
           EXPECTED_MAJOR: ${{ matrix.major }}
+          EXPECTED_CPU: ${{ matrix.cpu }}
         run: |
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = "$EXPECTED_CPU"
           test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MAJOR"
           sw_vers
       - if: ${{ inputs.release_tag && inputs.compare_connections }}
@@ -228,7 +231,7 @@ jobs:
           ui=Sources/HeyBuds
           if git cat-file -e "$REVISION:Sources/HeyBudsKit/DeviceHeader.swift" 2>/dev/null; then ui=Sources/HeyBudsKit; fi
           git archive "$REVISION" "$ui/DeviceHeader.swift" "$ui/ControlAppearance.swift" scripts/test-device-header.swift | tar -x -C "$dest"
-          swiftc -parse-as-library -package-name HeyBuds -target "arm64-apple-macosx$MAJOR.0" "$dest/$ui"/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
+          swiftc -parse-as-library -package-name HeyBuds -target "$(uname -m)-apple-macosx$MAJOR.0" "$dest/$ui"/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
           args=()
           if [[ "$MAJOR" -lt 26 ]]; then args+=(--classic); fi
           for appearance in light dark; do
@@ -241,7 +244,7 @@ jobs:
         run: |
           if ! git cat-file -e "$REVISION:scripts/test-panel-anchor.swift"; then exit 0; fi
           git show "$REVISION:scripts/test-panel-anchor.swift" > "$RUNNER_TEMP/check-anchor.swift"
-          swiftc -parse-as-library -target "arm64-apple-macosx$MAJOR.0" \
+          swiftc -parse-as-library -target "$(uname -m)-apple-macosx$MAJOR.0" \
             "$RUNNER_TEMP/snapshot/Sources/HeyBuds/MenuBarAnchor.swift" "$RUNNER_TEMP/check-anchor.swift" \
             -o "$RUNNER_TEMP/check-anchor"
           "$RUNNER_TEMP/check-anchor"
@@ -288,3 +291,8 @@ jobs:
           if [[ "$EXPECTED" == classic-v1.0 ]]; then image=HeyBudsClassic-universal.dmg; fi
           python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED" \
             "$RUNNER_TEMP/package/dist/$image" "$PREVIOUS"
+      - if: ${{ inputs.release_tag == 'v2.0' && inputs.check_update_from }}
+        name: Check that a Classic installation can upgrade after macOS moves to 26 or later
+        run: |
+          python3 scripts/test-update-route.py "$RUNNER_TEMP/package/dist/HeyBudsClassic-universal.dmg" \
+            v2.0 "$RUNNER_TEMP/package/dist/HeyBuds-arm64.dmg" classic-v1.0

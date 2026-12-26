@@ -1,16 +1,16 @@
 # Changelog
 
-## 2.0 — Unreleased
+## 2.0 — 2026-12-27
 
 - **HeyBuds** 新增默认关闭的健康功能，可查看近七天的听音时长和平均音量。部分耳机可试用颈椎健康功能。修复切换显示器后面板可能打不开的问题。
 - **HeyBuds Classic** 为 macOS 13–15 提供 Apple Silicon 与 Intel 通用安装包，修复重新打开时面板偶尔停在屏幕左下角的问题。
 - **HeySound Helper** 可分别验证耳机与音箱。随时跳过或停止，已验证的结果留在本机。预览后可免登录私下反馈。
-- **HeySpeaker** 可从菜单栏查看音箱连接、切换输出和调节音量。部分型号还可调节灯光或切换输入源。
+- **[HeySpeaker 0.3](https://github.com/HeySound/HeySpeaker)** 现已独立发布。打开「适配与反馈」可查看助手保存的音箱测试结果、预览并私下发送反馈，或仅在本机导出。
 
 - **HeyBuds** adds an optional Health page with seven days of listening time and average volume. Health is off by default. Selected headphones support experimental posture features. The panel also opens more reliably after switching displays.
 - **HeyBuds Classic** provides one download for Apple silicon and Intel Macs running macOS 13–15. It fixes a panel that could reopen in the bottom-left corner.
 - **HeySound Helper** checks headphones and speakers separately. Skip or stop at any time. Keep verified results on your Mac or review and send private feedback without an account.
-- **HeySpeaker** shows speaker connections and lets you choose an output or adjust the volume from the menu bar. Selected models also support lighting and input controls.
+- **[HeySpeaker 0.3](https://github.com/HeySound/HeySpeaker)** is now released separately. Open **Setup & feedback** to review speaker checks saved by Helper, preview a private report or export it locally.
 
 ## 1.4.2 — 2026-12-26
 
@@ -34,7 +34,7 @@
 - Added 29 device profiles and expanded battery, noise, multipoint and sound controls. Some profiles are read-only.
 - Improved connection handling and same-name device detection, reduced idle wakeups and revised spatial audio readings for REDMI Buds 8 Pro.
 
-感谢反馈和复测 / Thanks for reporting and retesting [@naiheSH](https://github.com/naiheSH) · [#7](https://github.com/abaichuan1017/HeyBuds/issues/7)
+感谢反馈和复测 / Thanks for reporting and retesting [@naiheSH](https://github.com/naiheSH) · [#7](https://github.com/HeySound/HeyBuds/issues/7)
 
 ## 1.3.3 — 2026-12-21
 
@@ -44,7 +44,7 @@
 - Fixed a false “action not confirmed” warning when switching spatial audio modes on REDMI Buds 8 Pro.
 - HeyBuds now recognizes when noise cancellation is off even if the earbuds keep the previous strength. Firmware shows “—” when neither earbud reports a valid version.
 
-感谢反馈和复测 / Thanks for reporting and retesting [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/abaichuan1017/HeyBuds/issues/6) · [#7](https://github.com/abaichuan1017/HeyBuds/issues/7) · [#8](https://github.com/abaichuan1017/HeyBuds/issues/8)
+感谢反馈和复测 / Thanks for reporting and retesting [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/HeySound/HeyBuds/issues/6) · [#7](https://github.com/HeySound/HeyBuds/issues/7) · [#8](https://github.com/HeySound/HeyBuds/issues/8)
 
 ## 1.3.2 — 2026-12-21
 
@@ -54,7 +54,7 @@
 - HeyBuds now checks for the REDMI Buds 8 Pro control service even when macOS provides no Bluetooth connection handle.
 - “Retry controls” retries the control channel without disconnecting audio.
 
-感谢复测 / Thanks for retesting [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/abaichuan1017/HeyBuds/issues/6)
+感谢复测 / Thanks for retesting [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/HeySound/HeyBuds/issues/6)
 
 ## 1.3.1 — 2026-12-20
 
@@ -62,7 +62,7 @@
 
 - Fixed repeated attempts to connect to REDMI Buds 8 Pro controls while audio was already connected. HeyBuds now waits for the Bluetooth link and checks the control service again. If the connection stalls, automatic retries pause. Choose “Reconnect earbuds” to try again. Audio will briefly pause.
 
-感谢反馈 / Thanks to [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/abaichuan1017/HeyBuds/issues/6)
+感谢反馈 / Thanks to [@naiheSH](https://github.com/naiheSH) · [#6](https://github.com/HeySound/HeyBuds/issues/6)
 
 ## 1.3 — 2026-12-14
 
@@ -74,7 +74,7 @@
 - Fewer false connection alerts for mice and phones. Use Manage devices in the device menu to show missing headphones, hide other devices or restore automatic filtering.
 - Added Xiaomi Buds 4 Pro support for earbud and case batteries, noise cancellation levels, EQ presets, spatial sound and dual connections.
 
-感谢 / Thanks to [@shlllshlll](https://github.com/shlllshlll) · [#4](https://github.com/abaichuan1017/HeyBuds/pull/4) · [#5](https://github.com/abaichuan1017/HeyBuds/pull/5)
+感谢 / Thanks to [@shlllshlll](https://github.com/shlllshlll) · [#4](https://github.com/HeySound/HeyBuds/pull/4) · [#5](https://github.com/HeySound/HeyBuds/pull/5)
 
 ## 1.1 — 2026-12-13
 

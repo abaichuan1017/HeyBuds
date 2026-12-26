@@ -8,13 +8,21 @@ import plistlib
 import subprocess
 from disk_image import mounted
 
-RELEASES = 'https://github.com/abaichuan1017/HeyBuds/releases'
-FEED = 'https://raw.githubusercontent.com/abaichuan1017/HeyBuds/main/docs/appcast.xml'
+RELEASES = 'https://github.com/HeySound/HeyBuds/releases'
+FEED = 'https://raw.githubusercontent.com/HeySound/HeyBuds/main/docs/appcast.xml'
 MODERN = 'HeyBuds-arm64.dmg'
 CLASSIC = 'HeyBudsClassic-universal.dmg'
 HELPER = 'HeySoundHelper-arm64.dmg'
 SPEAKER = 'HeySpeaker-arm64.dmg'
-IMAGES = (MODERN, CLASSIC, HELPER, SPEAKER)
+BUDS_IMAGES = (MODERN, CLASSIC, HELPER)
+IMAGES = (*BUDS_IMAGES, SPEAKER)
+BUDS_URL = RELEASES + '/download/v2.0/'
+SPEAKER_URL = 'https://github.com/HeySound/HeySpeaker/releases/download/v0.3/' + SPEAKER
+
+
+def release_owner(build: int) -> str:
+    # The last pre-transfer releases used builds 31 (Classic) and 1402 (modern).
+    return 'abaichuan1017' if build < 32 or 1000 <= build < 2000 else 'HeySound'
 
 
 @dataclass(frozen=True)
@@ -63,39 +71,42 @@ def inspect(path: Path) -> Product:
         return Product(display, info['CFBundleShortVersionString'], build, info['LSMinimumSystemVersion'],
                        info.get('SUPublicEDKey', ''))
 
-# v2.0 includes four independently versioned products. Keep this historical
-# contract when adding later releases or moving individual products forward.
-SUITE = {MODERN: ('2.0', 2000), CLASSIC: ('1.0', 32), HELPER: ('1.0', 1500), SPEAKER: ('0.1', 2)}
+
+# The combined download guide spans two repositories. Only the first three
+# images are release assets in HeySound/HeyBuds.
+SUITE = {MODERN: ('2.0', 2000), CLASSIC: ('1.0', 32), HELPER: ('1.0', 1500), SPEAKER: ('0.3', 4)}
 
 
-def verify_links(text: str):
-    links = re.findall(re.escape(RELEASES + '/download/v2.0/') + r'[a-zA-Z0-9.-]+', text)
-    if links != [RELEASES + '/download/v2.0/' + name for name in IMAGES]:
-        raise ValueError('Provide four v2.0 downloads in order: HeyBuds, Classic, Helper and HeySpeaker')
+def verify_links(text: str, *, speaker=False):
+    links = re.findall(r'https://github\.com/[^/\\\s]+/[^/\\\s]+/releases/download/[^\s)>"\x27]+', text)
+    if speaker:
+        if links.count(SPEAKER_URL) != 1 or set(links) - {SPEAKER_URL, BUDS_URL + HELPER}:
+            raise ValueError('Unexpected speaker or Helper download URL')
+    elif links != [BUDS_URL + name for name in BUDS_IMAGES] + [SPEAKER_URL]:
+        raise ValueError('Expected HeyBuds, Classic, Helper and the independent HeySpeaker download in order')
 
 
-def verify_notes(text: str):
-    verify_links(text)
-    expected = [
-        dict(product=product, version=SUITE[image][0], build=SUITE[image][1], config=config, asset=image)
-        for product, config, image in [('heybuds', 'buds-v1', MODERN), ('heyspeaker', 'speaker-v1', SPEAKER)]
-    ]
-    profiles = []
-    for line in text.splitlines():
-        if not line.startswith('<!-- heysound:'):
-            continue
-        prefix, suffix = '<!-- heysound:v1 ', ' -->'
-        if not line.startswith(prefix) or not line.endswith(suffix):
-            raise ValueError('Malformed setup profile')
-        profiles.append(json.loads(line[len(prefix):-len(suffix)]))
-    if profiles != expected:
-        raise ValueError('Missing, conflicting or incompatible setup profiles')
+def verify_notes(text: str, *, speaker=False):
+    verify_links(text, speaker=speaker)
+    product, config, image = ('heyspeaker', 'speaker-v1', SPEAKER) if speaker else ('heybuds', 'buds-v1', MODERN)
+    expected = dict(product=product, version=SUITE[image][0], build=SUITE[image][1], config=config, asset=image)
+    lines = [line for line in text.splitlines() if '<!-- heysound:' in line]
+    if len(lines) != 1:
+        raise ValueError('Missing or conflicting setup profile')
+    line, = lines
+    prefix, suffix = '<!-- heysound:v1 ', ' -->'
+    if not line.startswith(prefix) or not line.endswith(suffix):
+        raise ValueError('Malformed setup profile')
+    payload = line[len(prefix):-len(suffix)]
+    profile = json.loads(payload)
+    if payload.count(':') != len(expected) or profile != expected or type(profile['build']) is not int:
+        raise ValueError('Incompatible setup profile')
 
 
-def verify_suite(directory: Path):
-    if sorted(path.name for path in directory.glob('*.dmg')) != sorted(IMAGES):
+def verify_suite(directory: Path, names=IMAGES):
+    if sorted(path.name for path in directory.glob('*.dmg')) != sorted(names):
         raise ValueError('Unexpected distribution image set')
-    products = {name: inspect(directory / name) for name in IMAGES}
+    products = {name: inspect(directory / name) for name in names}
     for name, product in products.items():
         if (product.version, product.build) != SUITE[name]:
             raise ValueError(f'Unexpected version in {name}')
@@ -108,9 +119,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Verify the four v2.0 images, download links and setup profiles.')
     parser.add_argument('directory', type=Path)
     parser.add_argument('--notes', type=Path, required=True)
+    parser.add_argument('--speaker-notes', type=Path, required=True)
     parser.add_argument('--readme', type=Path, action='append', default=[])
     args = parser.parse_args()
     verify_notes(args.notes.read_text(encoding='utf-8'))
+    verify_notes(args.speaker_notes.read_text(encoding='utf-8'), speaker=True)
     for path in args.readme:
         verify_links(path.read_text(encoding='utf-8'))
     for product in verify_suite(args.directory).values():

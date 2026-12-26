@@ -11,6 +11,7 @@ import re
 import subprocess
 import os
 from disk_image import mounted
+from release_images import release_owner
 from source_package import ROOT
 
 def entries(directory):
@@ -111,7 +112,9 @@ def check_app(helper, app, expected_info, root, local):
         assert info['NSBluetoothAlwaysUsageDescription'] == expected_info['NSBluetoothAlwaysUsageDescription']
         assert info['CFBundleIdentifier'] == 'local.heybuds.app'
         assert info['LSUIElement'] is True
-        assert info['SUFeedURL'] == 'https://raw.githubusercontent.com/abaichuan1017/HeyBuds/main/docs/appcast.xml'
+        build = int(info['CFBundleVersion'])
+        owner = release_owner(build)
+        assert info['SUFeedURL'] == f'https://raw.githubusercontent.com/{owner}/HeyBuds/main/docs/appcast.xml'
         assert info['SURequireSignedFeed'] is True and info['SUVerifyUpdateBeforeExtraction'] is True
         assert info['SUEnableAutomaticChecks'] is False and info['SUAllowsAutomaticUpdates'] is False
         assert info['SUSendProfileInfo'] is False
@@ -217,7 +220,9 @@ def verify_live_feed(dist, tag, info, filename='HeyBuds-arm64.dmg'):
     verify = ['swift', str(ROOT / 'scripts/verify-update.swift'), str(feed)]
     subprocess.run(verify + ['-', info['SUPublicEDKey']], check=True)
     ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
-    url = f'https://github.com/abaichuan1017/HeyBuds/releases/download/{tag}/{filename}'
+    build = int(info['CFBundleVersion'])
+    owner = release_owner(build)
+    url = f'https://github.com/{owner}/HeyBuds/releases/download/{tag}/{filename}'
     items = ET.parse(feed).findall('./channel/item')
     for item in items:
         if item.find('enclosure').get('url') == url:
@@ -257,8 +262,8 @@ def main():
                 verify_live_feed(args.images, 'v2.0', info, CLASSIC)
                 return
             if args.tag == 'v2.0':
-                from release_images import CLASSIC, verify_suite
-                classic = verify_suite(args.images)[CLASSIC]
+                from release_images import BUDS_IMAGES, CLASSIC, verify_suite
+                classic = verify_suite(args.images, BUDS_IMAGES)[CLASSIC]
                 classic_info = dict(info, CFBundleShortVersionString=classic.version,
                                     CFBundleVersion=str(classic.build), LSMinimumSystemVersion=classic.minimum)
                 verify_live_feed(args.images, args.tag, classic_info, CLASSIC)
