@@ -38,6 +38,13 @@ struct BLECandidates {
     var unique: UUID? { ambiguous ? nil : verified }
     mutating func reset() { possible.removeAll(); excluded.removeAll(); verified = nil }
 
+    // A cached Classic alias on an already-connected GATT peer counts
+    // against uniqueness, but does not establish an advertising identity.
+    func conflicts(with other: String?) -> Bool {
+        if let baseus, let other { return BaseusProfile.named(other) == baseus }
+        return nameMatches(other)
+    }
+
     func nameMatches(_ other: String?) -> Bool {
         guard let other, !other.isEmpty else { return false }
         if let baseus {
@@ -73,7 +80,11 @@ struct BLECandidates {
                 return false
             }
         } else {
-            guard service != QCYProfile.service, services.contains(service), nameMatches(name) else { return false }
+            guard service != QCYProfile.service, services.contains(service) else { return false }
+            guard nameMatches(name) else {
+                if conflicts(with: name) { possible.insert(id) }
+                return false
+            }
         }
         possible.insert(id)
         verified = id

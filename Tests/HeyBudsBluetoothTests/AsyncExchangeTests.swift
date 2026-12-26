@@ -182,3 +182,24 @@ import HeyBudsProtocol
     }
     #expect(writes == 0)
 }
+
+@Test @MainActor func bleCapacityRevalidatesConflictWhenResuming() async throws {
+    let capacity = BLEWriteCapacity()
+    var available = false, waiting = false, submitted = false
+    var peers = BLECandidates(name: "QCY MeloBuds Pro", profile: .qcy)
+    let first = UUID()
+    peers.include(first, name: nil, services: [], manufacturer: Data([28,82,77,74,0,0,0,0,0,0]))
+    try #require(peers.unique == first)
+    let task = Task {
+        try await capacity.send(canSend: { waiting = true; return available }) {
+            guard peers.unique == first else { throw TransportFailure.ambiguousPeer }
+            submitted = true
+        }
+    }
+    try await waitForCapacityCheck { waiting }
+    peers.include(UUID(), name: "QCY MeloBuds Pro", services: ["A001"])
+    available = true
+    capacity.signal()
+    await #expect(throws: TransportFailure.ambiguousPeer) { try await task.value }
+    #expect(!submitted)
+}

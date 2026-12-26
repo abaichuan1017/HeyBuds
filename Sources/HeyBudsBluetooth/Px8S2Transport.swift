@@ -10,6 +10,7 @@ struct Px8S2Discovery {
         guard let advertisedName, Px8S2Protocol.matches(advertisedName) else { return }
         candidates.insert(id)
     }
+    var ambiguous: Bool { candidates.count > 1 }
     var soleCandidate: UUID? { candidates.count == 1 ? candidates.first : nil }
 
     static func isUniquePair(requests: [ObjectIdentifier], responses: [ObjectIdentifier]) -> Bool {
@@ -17,7 +18,7 @@ struct Px8S2Discovery {
     }
 }
 
-@MainActor final class Px8S2Transport: NSObject, EarbudTransport,
+@MainActor final class Px8S2Transport: NSObject, BLESubmitting,
     @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     var onEvent: ((TransportEvent) -> Void)?
     let label = "Px8 S2 BLE RPC"
@@ -61,6 +62,7 @@ struct Px8S2Discovery {
             do { try await Task.sleep(for:.seconds(3)) } catch { return }
             guard let self, central === self.manager else { return }
             central.stopScan()
+            guard !self.discovery.ambiguous else { self.fail(TransportFailure.ambiguousPeer); return }
             guard self.validRoute(), let peer = self.peer,
                   self.discovery.soleCandidate == peer.identifier else { self.fail(); return }
             self.scan = nil
@@ -131,7 +133,9 @@ struct Px8S2Discovery {
         if peripheral === peer { fail() }
     }
 
-    func send(_ bytes: Data) async throws {
+    func send(_ bytes: Data) async throws { try await submit(bytes) {} }
+
+    func submit(_ bytes: Data, willWrite: () -> Void) async throws {
         try Task.checkCancellation()
         guard Px8S2Protocol.permittedRequest(bytes), opening == nil, writing == nil,
               let device = peer, device.state == .connected,
@@ -142,6 +146,7 @@ struct Px8S2Discovery {
         if type == .withoutResponse {
             try await capacity.send(canSend:{ device.canSendWriteWithoutResponse }) {
                 guard peer === device, validRoute(), device.state == .connected else { throw ProtocolError.disconnected }
+                willWrite()
                 device.writeValue(bytes, for:request, type:type)
             }
         } else {
@@ -149,6 +154,10 @@ struct Px8S2Discovery {
             writing = completion
             defer { if writing === completion { writing = nil } }
             try await completion.wait(abort:{ [weak self] error in self?.fail(error) }) {
+                guard !Task.isCancelled, peer === device, validRoute(), device.state == .connected else {
+                    completion.finish(.failure(ProtocolError.disconnected)); return
+                }
+                willWrite()
                 device.writeValue(bytes, for:request, type:type)
             }
         }

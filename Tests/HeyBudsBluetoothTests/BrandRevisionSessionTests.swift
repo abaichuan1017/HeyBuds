@@ -220,3 +220,49 @@ import HeyBudsProtocol
     old?(.closed("stale"))
     #expect(session.ready && session.state.batteries[.left]?.percent == 53)
 }
+
+@Test @MainActor func vivoGattTimeoutRetiresOnlyTheMissingFieldUntilReconnect() async throws {
+    let radio = RevisionRadio(.vivo)
+    radio.serviceUUID = BLEControlProfile.vivoTWS5.service
+    let session = BrandSession(transport: radio, name: "vivo TWS 5", catalog: try ModelCatalog(), family: .vivo, overrideID: nil)
+    defer { session.close() }
+    var drop: UInt16?
+    radio.reply = { frame in
+        guard frame.command != drop else { return nil }
+        switch frame.command {
+        case 0x0300: return BrandFrame(0x8300,[0])
+        case 0x0207: return BrandFrame(0x8207,[0,50,39,255,0])
+        case 0x0230: return BrandFrame(0x8230,[0,1])
+        case 0x0249: return BrandFrame(0x8249,[0,0])
+        default: return nil
+        }
+    }
+    try await session.open()
+    await session.refresh()
+    #expect(session.state.noise == .off)
+    for command: UInt16 in [0x8203,0x8251,0x8252,0x8509] {
+        try radio.emit(BrandFrame(command,[0,1]))
+    }
+    #expect(session.state.switches.isEmpty)
+    let game = FeatureDefinition("game",6)
+    #expect(!session.canSetFeature(game))
+    await #expect(throws: ProtocolError.unsupported) { try await session.setFeature(game,enabled:true) }
+    drop = 0x0230
+    await session.refresh()
+    try radio.emit(BrandFrame(0x8230,[0,0]))
+    #expect(session.ready && session.state.noise == nil && !session.canQuery(Command.noise))
+    #expect(session.canQuery(Command.battery) && session.canQuery(Command.hosts))
+    await #expect(throws: ProtocolError.unsupported) { try await session.setNoise(.anc) }
+    drop = 0x0249
+    await session.refresh()
+    try radio.emit(BrandFrame(0x8249,[0,0]))
+    #expect(!session.state.observedQueries.contains(Command.hosts) && !session.canQuery(Command.hosts))
+    #expect(session.state.batteries[.left]?.percent == 50)
+    #expect(radio.sent.filter { $0.command == 0x0230 }.count == 2)
+    #expect(!radio.sent.contains { [0x0151,0x0509,0x0130].contains($0.command) })
+    session.close()
+    drop = nil
+    try await session.open()
+    await session.refresh()
+    #expect(session.state.noise == .off && session.state.observedQueries.contains(Command.hosts))
+}

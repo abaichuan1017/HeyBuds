@@ -4,7 +4,7 @@ import Testing
 @testable import HeyBudsBluetooth
 @testable import HeyBudsProtocol
 
-@MainActor private final class CompanionRadio: QCYReader {
+@MainActor private final class CompanionRadio: QCYReader, BLESubmitting {
     let label = "Simulated GATT"
     var serviceUUID: String? = "A001"
     let qcyProfile: QCYProfile?
@@ -32,6 +32,15 @@ import Testing
             if let last = sent.last, apply { return last }
             return status
         }
+    }
+    var blockedGameRead = false
+    let capacity = BLEWriteCapacity()
+    var waiting = false
+    func submit(_ bytes: Data, willWrite: () -> Void) async throws {
+        if blockedGameRead, bytes == QCYReport.Field.game.query {
+            try await capacity.send(canSend: { waiting = true; return !blockedGameRead }) { willWrite() }
+        } else { willWrite() }
+        try await send(bytes) // response precedes write completion
     }
     func send(_ bytes: Data) async throws {
         guard active else { throw ProtocolError.disconnected }
@@ -218,4 +227,41 @@ import Testing
     changed = original
     changed.advertisedControlFamilies = [.xiaomi]
     #expect(!changed.stillMatchesCompanion(original))
+}
+
+@Test @MainActor func qcyMeloRejectsDelayedEchoWhileReadIsBlocked() async throws {
+    let radio = CompanionRadio(.melo)
+    let session = QCYSession(transport: radio, name: "QCY MeloBuds Pro", catalog: try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    let game = try #require(session.availableFeatures.first)
+    radio.blockedGameRead = true
+    let task = Task { try await session.setFeature(game, enabled: true) }
+    let deadline = ContinuousClock.now + .seconds(1)
+    while !radio.waiting && ContinuousClock.now < deadline { await Task.yield() }
+    try #require(radio.waiting)
+    radio.onEvent?(.data(Data([255,3,9,1,1])))
+    radio.blockedGameRead = false
+    radio.capacity.signal()
+    await #expect(throws: ProtocolError.readbackMismatch) { try await task.value }
+    #expect(session.state.switches[6] == false)
+    #expect(radio.sent.filter { $0 == Data([255,3,9,1,1]) }.count == 1)
+}
+
+@Test func baseusFullConnectedAliasesDenyConflictingShortAdvertisements() {
+    for model in [BaseusProfile.ultra, .bc1, .mc1] {
+        for alias in [model.name] + (model == .ultra ? ["Bass BP1 Ultra"] : []) {
+            var scan = BLECandidates(name: model.name, profile: .baseus)
+            let a = UUID(), b = UUID()
+            #expect(scan.conflicts(with: alias))
+            #expect(scan.include(a, name: alias, services: [BaseusProfile.service]) == false)
+            #expect(scan.unique == nil)
+            #expect(scan.include(b, name: model.advertisingNames[0], services: [BaseusProfile.service]) == true)
+            #expect(scan.ambiguous && scan.unique == nil)
+            scan.reset()
+            scan.include(a, name: alias, services: [BaseusProfile.service])
+            scan.include(a, name: model.advertisingNames[0], services: [BaseusProfile.service])
+            #expect(scan.unique == a)
+        }
+    }
 }

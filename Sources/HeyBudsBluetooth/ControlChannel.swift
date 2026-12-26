@@ -86,8 +86,8 @@ import HeyBudsProtocol
         // The last acknowledgement can suspend while the link is replaced.
         try Task.checkCancellation()
         guard active, generation == token else { throw ProtocolError.disconnected }
-        beforeSend?()
-        if let bytes { try await transport.send(bytes) }
+        if let bytes { try await transport.sendRequest(bytes) { beforeSend?() } }
+        else { beforeSend?() }
         try await drainACKs(token)
     }
     private func drainACKs(_ token:UUID) async throws {

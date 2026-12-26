@@ -33,6 +33,23 @@ public enum TransportFailure: Error, LocalizedError, Equatable {
 public extension EarbudTransport {
     var serviceUUID: String? { nil }
 }
+/// Arm a reply matcher only when the final fragment is about to reach the
+/// SDK. A notification can arrive before write completion, but a notification
+/// while waiting for BLE capacity cannot answer this request.
+@MainActor protocol BLESubmitting: EarbudTransport {
+    func submit(_ bytes: Data, willWrite: () -> Void) async throws
+}
+extension EarbudTransport {
+    func sendRequest(_ bytes: Data, willWrite: () -> Void) async throws {
+        if let link = self as? any BLESubmitting {
+            try await link.submit(bytes, willWrite: willWrite)
+        } else {
+            willWrite()
+            try await send(bytes)
+        }
+    }
+}
+
 public struct BluetoothAudioRoute: Equatable, Hashable, Sendable {
     public let uid:String
     public let objectID:UInt32
@@ -114,6 +131,7 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     /// Some earbuds use a different, but fixed, advertising name on BLE.
     /// Group those aliases before filtering out hidden Classic devices.
     package var bleNameKey: String {
+        if Px8S2Protocol.matches(name) { return Px8S2Protocol.modelID }
         if let model = BaseusProfile.named(name) { return model.modelID }
         if let model = QCYProfile.named(name) { return model.modelID }
         if let model = JBLProfile.named(name), model.usesBLE { return model.modelID }

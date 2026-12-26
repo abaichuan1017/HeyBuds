@@ -19,6 +19,26 @@ import HeyBudsProtocol
     private var codec:BrandFrameCodec
     private var bes = W830Codec()
     private var vivoGATT: Bool { family == .vivo && transport.serviceUUID == BLEControlProfile.vivoTWS5.service }
+    // GATT replies have no request ID. Once a query times out, no later
+    // response on that connection can safely establish that field again.
+    private var retiredVivoQueries = Set<UInt16>()
+    private static let vivoQueries: [UInt16: UInt16] = [
+        0x0207: Command.battery, 0x0230: Command.noise, 0x0249: Command.hosts
+    ]
+
+    private func retireVivoQuery(_ opcode: UInt16) {
+        guard let field = Self.vivoQueries[opcode] else { return }
+        retiredVivoQueries.insert(field)
+        state.observedQueries.remove(field)
+        switch field {
+        case Command.battery: state.batteries.removeAll()
+        case Command.noise: state.noise = nil
+        case Command.hosts: state.hosts.removeAll()
+        default: break
+        }
+        onChange?()
+    }
+
     private var connected = false
     private var freeProHandshake = false
     private let gate=RequestGate()
@@ -170,7 +190,7 @@ import HeyBudsProtocol
     }
     var supportsSpatialAudio:Bool { !model.spatialModes.isEmpty && state.spatial != nil }
     func canQuery(_ command:UInt16) -> Bool {
-        if vivoGATT { return [Command.battery, Command.noise, Command.hosts].contains(command) }
+        if vivoGATT { return Self.vivoQueries.values.contains(command) && !retiredVivoQueries.contains(command) }
         switch command {
         case Command.battery:return family != .huawei || model.raw["sourceCapabilities"]["SupportsRfcommBattery"].enabled
         case Command.noise:return !model.noiseOptions.isEmpty && (family != .huawei || model.raw["sourceCapabilities"]["SupportsAncStateReadback"].enabled)
@@ -198,7 +218,7 @@ import HeyBudsProtocol
         }
     }
     func canSetFeature(_ feature:FeatureDefinition) -> Bool {
-        guard ready,state.switches[feature.switchID] != nil else { return false }
+        guard !vivoGATT,ready,state.switches[feature.switchID] != nil else { return false }
         if feature.key == "game" { return gameFeature == feature }
         // vivo has no confirmed readable dual-enable state. Do not claim a switch value from a host list.
         if family == .vivo,feature.key == "dual" { return false }
@@ -288,19 +308,28 @@ import HeyBudsProtocol
         try await gate.acquire();defer { gate.release() }
         try Task.checkCancellation()
         guard generation == token else { throw ProtocolError.disconnected }
+        if vivoGATT, let field = Self.vivoQueries[command], !canQuery(field) { throw ProtocolError.unsupported }
         let exchange=AsyncExchange<BrandFrame>()
         let bytes=try encode(BrandFrame(command,payload,sequence:sequence))
         let expected=family == .vivo ? command | 0x8000 : command
         let next=Pending(accepts:accepts ?? { $0.command == expected },exchange:exchange)
         defer { if pending?.exchange === exchange { pending=nil } }
-        let reply = try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
-            guard let self, generation == token else { return }
-            close();onClose?("Bluetooth write did not complete")
-        },send:{ [weak self] in
-            guard let self, generation == token else { throw ProtocolError.disconnected }
-            pending = next
-            try await transport.send(bytes)
-        })
+        let reply: BrandFrame
+        do {
+            reply = try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
+                guard let self, generation == token else { return }
+                close();onClose?("Bluetooth write did not complete")
+            },send:{ [weak self] in
+                guard let self, generation == token else { throw ProtocolError.disconnected }
+                try await transport.sendRequest(bytes) { self.pending = next }
+            })
+        } catch {
+            if vivoGATT, generation == token, pending?.exchange === exchange,
+               (error as? ProtocolError) == .timeout(command) || error is CancellationError {
+                retireVivoQuery(command)
+            }
+            throw error
+        }
         guard generation == token else { throw ProtocolError.disconnected }
         return reply
     }
@@ -308,6 +337,10 @@ import HeyBudsProtocol
         let token=generation
         try await gate.acquire();defer { gate.release() };try Task.checkCancellation()
         guard generation == token else { throw ProtocolError.disconnected }
+        if vivoGATT {
+            let field: UInt16 = command == 0x0130 ? Command.noise : Command.hosts
+            guard command == 0x0130 || command == 0x014A, canQuery(field) else { throw ProtocolError.unsupported }
+        }
         try await transport.send(try encode(BrandFrame(command,payload,sequence:sequence,kind:kind)))
         try Task.checkCancellation()
         guard generation == token else { throw ProtocolError.disconnected }
@@ -315,6 +348,7 @@ import HeyBudsProtocol
     private func receive(_ data:Data) {
         let frames = vivoGATT ? BrandFrameCodec.vivoNotification(data) : model.isW830 ? bes.feed(data) : codec.feed(data)
         for frame in frames {
+            if vivoGATT, let field = Self.vivoQueries[frame.command & 0x7FFF], !canQuery(field) { continue }
             if model.isFreePro && !freeProHandshake && frame.command != 0xD8 { continue }
             if model.id == "huawei:FreeBuds5I", frame.command == 0x0A0E,
                let fields = BrandFrameCodec.tlv(frame.payload), fields[1] != nil, fields[2] == nil, fields[127] == nil {
@@ -577,6 +611,7 @@ import HeyBudsProtocol
     }
     func close() {
         exactListeningReport=false
+        retiredVivoQueries.removeAll()
         connected=false;freeProHandshake=false;bes=W830Codec();spatialScene=nil;lastW830Ambient=nil
         generation=UUID();ready=false;poll?.cancel();poll=nil
         pending?.exchange.cancel();pending=nil

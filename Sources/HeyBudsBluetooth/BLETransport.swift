@@ -17,7 +17,7 @@ public struct BLEControlProfile:Sendable {
     public static let bose=BLEControlProfile(service:"0000FEBE-0000-1000-8000-00805F9B34FB",write:"C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8",notify:"C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8",bmapSegmentation:true)
 }
 
-@MainActor public final class BLETransport: NSObject, StandardReader, QCYReader, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
+@MainActor public final class BLETransport: NSObject, StandardReader, QCYReader, BLESubmitting, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     public var onEvent: ((TransportEvent) -> Void)?
     public let label="BLE GATT"
     private let targetName: String
@@ -136,7 +136,7 @@ public struct BLEControlProfile:Sendable {
             guard AttachedBLE.lookup(targetName, central: central)?.key == pinnedPeer else { throw ProtocolError.disconnected }
         } else {
             let otherPeer = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: profile.service)]).contains {
-                $0.identifier != peer.identifier && candidates.nameMatches($0.name)
+                $0.identifier != peer.identifier && candidates.conflicts(with: $0.name)
             }
             guard peer.identifier == candidates.unique, !otherPeer else { throw TransportFailure.ambiguousPeer }
         }
@@ -307,7 +307,9 @@ public struct BLEControlProfile:Sendable {
             throw error
         }
     }
-    public func send(_ bytes: Data) async throws {
+    public func send(_ bytes: Data) async throws { try await submit(bytes) {} }
+
+    func submit(_ bytes: Data, willWrite: () -> Void) async throws {
         if profile.standardRead {
             guard profile.service == LocalService.volume.uuid, bytes.count == 2,
                   bytes.first == 5 || bytes.first == 6 else { throw ProtocolError.unsupported }
@@ -317,7 +319,6 @@ public struct BLEControlProfile:Sendable {
         try await sendGate.acquire()
         defer { sendGate.release() }
         guard capacity === writeCapacity, !closing, peripheral.state == .connected else { throw ProtocolError.disconnected }
-        do { try requireUniquePeer(peripheral) } catch { fail(error); throw error }
         let acknowledged = profile.standardRead || profile.service == BaseusProfile.service ||
             (qcyProfile == .crossky && write.properties.contains(.write))
         let type: CBCharacteristicWriteType = !acknowledged && write.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
@@ -327,13 +328,20 @@ public struct BLEControlProfile:Sendable {
         if profile.singleFrame && bytes.count > mtu { throw ProtocolError.invalidPayload }
         if profile.bmapSegmentation { fragments=try BoseGATTCodec.encode(bytes,maximumWriteLength:mtu) }
         else { fragments=stride(from:0,to:bytes.count,by:mtu).map { bytes.subdata(in:$0..<min($0+mtu,bytes.count)) } }
-        for fragment in fragments {
+        for (index, fragment) in fragments.enumerated() {
+            func writeNow() throws {
+                try Task.checkCancellation()
+                guard !closing, capacity === writeCapacity, peripheral === self.peripheral,
+                      peripheral.state == .connected else { throw ProtocolError.disconnected }
+                do { try requireUniquePeer(peripheral) } catch { fail(error); throw error }
+                if index == fragments.count - 1 { willWrite() }
+                peripheral.writeValue(fragment, for: write, type: type)
+            }
             try Task.checkCancellation()
             guard !closing,capacity === writeCapacity,peripheral.state == .connected else { throw ProtocolError.disconnected }
             if type == .withoutResponse {
                 try await capacity.send(canSend:{ peripheral.canSendWriteWithoutResponse }) {
-                    guard peripheral.state == .connected else { throw ProtocolError.disconnected }
-                    peripheral.writeValue(fragment,for:write,type:type)
+                    try writeNow()
                 }
             } else {
                 let completion=TransportWrite()
@@ -342,11 +350,9 @@ public struct BLEControlProfile:Sendable {
                     guard let self, self.writeCapacity === capacity else { return }
                     self.fail(error)
                 },start:{
-                    guard !closing, capacity === writeCapacity, peripheral.state == .connected else {
-                        completion.finish(.failure(ProtocolError.disconnected)); return
-                    }
                     writing=completion
-                    peripheral.writeValue(fragment,for:write,type:type)
+                    do { try writeNow() }
+                    catch { completion.finish(.failure(error)) }
                 })
                 guard !closing,capacity === writeCapacity else { throw ProtocolError.disconnected }
             }

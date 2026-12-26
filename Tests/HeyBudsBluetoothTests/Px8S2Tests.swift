@@ -7,12 +7,16 @@ import Testing
     let catalog = try ModelCatalog()
     for name in ["Px8 S2", "Bowers & Wilkins Px8 S2"] {
         #expect(catalog.model(productID:nil, name:name)?.id == Px8S2Protocol.modelID)
+        let candidate = DeviceCandidate(id:name, name:name, audioConnected:false, classicAddress:nil)
+        #expect(candidate.bleNameKey == Px8S2Protocol.modelID)
         #expect(catalog.family(name:name) == .bowersWilkins)
         #expect(EarbudFamily.bowersWilkins.transportKinds(for:name) == ["BLE"])
     }
     var scan = Px8S2Discovery()
     for name in ["Px8", "Px8 S2 Pro", "Px7 S2e", "LE_BWHP", "Bowers & Wilkins"] {
         #expect(!Px8S2Protocol.matches(name))
+        let candidate = DeviceCandidate(id:name, name:name, audioConnected:false, classicAddress:nil)
+        #expect(candidate.bleNameKey != Px8S2Protocol.modelID)
         #expect(catalog.family(name:name) == nil)
         scan.observe(id:UUID(), advertisedName:name)
     }
@@ -21,8 +25,9 @@ import Testing
     #expect(scan.soleCandidate == nil)
     scan.observe(id:id, advertisedName:"Px8 S2")
     scan.observe(id:id, advertisedName:"PX8 S2")
-    #expect(scan.soleCandidate == id)
-    scan.observe(id:UUID(), advertisedName:"Px8 S2")
+    #expect(scan.soleCandidate == id && !scan.ambiguous)
+    scan.observe(id:UUID(), advertisedName:"Bowers & Wilkins Px8 S2")
+    #expect(scan.ambiguous)
     #expect(scan.soleCandidate == nil)
     let service = NSObject(), other = NSObject()
     let a = ObjectIdentifier(service), b = ObjectIdentifier(other)
