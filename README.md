@@ -10,7 +10,7 @@
   <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
   <tr>
     <td align="center">macOS 27 Golden Gate、26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBuds-arm64.dmg">HeyBuds 1.4.1</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.1/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
+    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBuds-arm64.dmg">HeyBuds 1.4.2</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4.2/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
   </tr>
   <tr>
     <td align="center">macOS 15 Sequoia、14 Sonoma、13 Ventura</td>
