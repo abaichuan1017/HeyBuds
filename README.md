@@ -1,90 +1,43 @@
-<p align="center"><img src="docs/HeyBuds.png" alt="HeyBuds" width="112"></p>
-<h1 align="center">HeyBuds</h1>
-<p align="center"><strong>你的耳机，随手可控。</strong></p>
-<p align="center">在 Mac 菜单栏查看电量、切换降噪和通透、调整音效与管理多设备连接。</p>
-<p align="center"><a href="README_EN.md">English</a> · <a href="docs/SUPPORTED_DEVICES.md">支持型号</a> · <a href="CHANGELOG.md">更新记录</a></p>
+<p align="center"><img src="Speaker/images/HeySpeaker.png" alt="HeySpeaker" width="112"></p>
+<h1 align="center">HeySpeaker</h1>
+<p align="center">从 Mac 菜单栏切换声音输出、调整音量，控制音箱输入源和灯光。</p>
+<p align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/heyspeaker-v0.1-beta.1/HeySpeaker-arm64.dmg">下载 HeySpeaker 0.1 Beta 1</a></strong> · Apple Silicon · macOS 26 及以上</p>
+<p align="center"><a href="README_EN.md">English</a> · <a href="https://github.com/abaichuan1017/HeyBuds/releases/tag/heyspeaker-v0.1-beta.1">预发布说明</a> · <a href="https://github.com/abaichuan1017/HeyBuds/tree/main">HeyBuds 耳机版</a></p>
 
-## 下载
+<p align="center">
+<img src="Speaker/images/zh-Hans-home.png" width="340" alt="Mac 声音输出和音箱控制">
+<img src="Speaker/images/zh-Hans-alerts.png" width="340" alt="状态栏与音箱连接、断开、音量和静音弹窗">
+</p>
 
-<table width="100%">
-  <tr><th width="700">适用系统</th><th width="380">版本</th></tr>
-  <tr>
-    <td align="center">macOS 27 Golden Gate、26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg">HeyBuds 1.4</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg">HeyBuds Helper（可选）</a></td>
-  </tr>
-  <tr>
-    <td align="center">macOS 15 Sequoia、14 Sonoma、13 Ventura</td>
-    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
-  </tr>
-</table>
+## 开始使用
 
-<table width="100%">
-  <tr>
-    <th width="460">主面板</th>
-    <th width="345">高级功能</th>
-    <th width="275">未连接</th>
-  </tr>
-  <tr>
-    <td rowspan="5" align="center"><img src="docs/images/home.jpg" alt="HeyBuds 电量与降噪面板" width="100%"></td>
-    <td rowspan="5" align="center"><img src="docs/images/advanced.jpg" alt="HeyBuds 音效与高级功能" width="100%"></td>
-    <td align="center"><img src="docs/images/disconnected.jpg" alt="HeyBuds 未连接状态" width="100%"></td>
-  </tr>
-  <tr><th>连接弹窗</th></tr>
-  <tr><td align="center"><img src="docs/images/connection-popup.jpg" alt="HeyBuds 连接弹窗预览（示例电量）" width="100%"></td></tr>
-  <tr><th>已连接</th></tr>
-  <tr><td align="center"><img src="docs/images/connected.jpg" alt="HeyBuds 已连接耳机的音量调节面板（示例设备）" width="100%"></td></tr>
-</table>
+打开 DMG，把 **HeySpeaker** 拖到「应用程序」，打开后点击菜单栏的音箱图标。它可与 HeyBuds 同时运行，单独保存偏好。此测试版使用本地签名，未经 Apple 公证，首次启动可能被系统拦截。[Apple 说明](https://support.apple.com/zh-cn/102445)
 
-## 支持范围
+- **Mac 声音输出**列出系统当前可用的输出。先在系统里连接音箱，再点设备名切换默认输出。音量和静音取决于驱动支持，固定音量设备请用实体旋钮。
+- 系统识别为扬声器的输出会有连接、断开和音量提醒。其他输出可用图钉标为音箱。右上角「…」里可分别关闭两类提醒。
+- **音箱控制**用于切换音箱本身的输入。选择对应型号，点「查找音箱」，允许蓝牙访问后选中设备。即使用 USB 或 AUX 播放，控制仍需要音箱的蓝牙低功耗服务。切换可能中断播放，等待读回结果再关闭面板。
 
-<table width="100%">
-  <tr>
-    <th width="115">设备</th>
-    <th width="665">型号</th>
-    <th width="300">功能</th>
-  </tr>
-  <tr>
-    <td align="center" nowrap>已适配</td>
-    <td align="center">
-      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#huawei">华&NoBreak;为</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#honor">荣&NoBreak;耀</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">小&NoBreak;米&nbsp;/&nbsp;Redmi</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#edifier">漫&NoBreak;步&NoBreak;者</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#soundcore">声&NoBreak;阔</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sennheiser">森&NoBreak;海&NoBreak;塞&NoBreak;尔</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#samsung">三&NoBreak;星</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#qcy">QCY</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#baseus">倍思</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#rose">弱水时砂</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#earfun">EarFun</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bowers--wilkins">Bowers&nbsp;&amp;&nbsp;Wilkins</a>
-    </td>
-    <td align="center" nowrap>连接弹窗<br>音量调节<br>电量 · 降噪 · EQ</td>
-  </tr>
-  <tr>
-    <td align="center" nowrap>未适配</td>
-    <td align="center">其他蓝牙耳机和音箱</td>
-    <td align="center" nowrap>连接弹窗<br>音量调节</td>
-  </tr>
-</table>
+## 实验性硬件控制
 
-[完整型号清单](docs/SUPPORTED_DEVICES.md) · [功能与限制](docs/COMPATIBILITY.md) · [1.4 型号变更](docs/DEVICES_1_4.md)
+| 型号 | 音箱输入 | 灯光 |
+|---|---|---|
+| [漫步者 M60](Speaker/EDIFIER.md) | 蓝牙、USB、AUX | 智能背光时长和感应灵敏度，无 RGB 调色 |
+| [漫步者 M90](Speaker/EDIFIER.md) | 蓝牙、USB、HDMI、光纤、AUX | 暂未提供 |
+| [Klipsch ProMedia Lumina 2.1](Speaker/LUMINA.md) | 蓝牙、模拟、PC（USB-C）、USB | 常亮、呼吸、彩虹、极光、音乐律动和关闭，常亮与呼吸可选六色 |
 
-## 为我的设备适配
+<p align="center">
+<img src="Speaker/images/zh-Hans-edifier.png" width="340" alt="M60 背光设置">
+<img src="Speaker/images/zh-Hans-lumina-dark.png" width="340" alt="Lumina 灯效和颜色">
+</p>
 
-平时只需安装 **HeyBuds**。未收录的耳机可在 HeyBuds 1.4 的设置中点「为我的设备适配…」，下载独立的 **HeyBuds Helper**。
+以上图片使用模拟设备。协议按社区公开记录独立实现，已做模拟验证，尚未用上述音箱实机验证。漫步者切换输入后约 3 秒重新查询。Lumina 仅开放型号 1073451、固件 1.0.1，连接前请退出手机控制应用。回读可能滞后，请以音箱实际表现为准。
 
-先测试连接，再按耳机支持的功能验证降噪、通透、关闭和双设备连接。可跳过任何一项，或随时停止。通过的项目会自动保存在这台 Mac 上，回到 HeyBuds 即可使用。
-
-[适配指南与示例](docs/ADAPT_DEVICE.md) · [可检测的功能](docs/COMPATIBILITY.md#本机适配) · [为型号库贡献电量配置](docs/ADAPT_DEVICE.md#提交-pr)
-
-## 安装与使用
-
-1. 打开对应系统版本的 DMG，将 HeyBuds 拖入「应用程序」。
-2. 在系统蓝牙设置中配对并连接耳机。打开 HeyBuds，允许蓝牙访问后从菜单栏选择设备。
-
-首次打开 HeyBuds 时，可能需要在「系统设置 → 隐私与安全性」中点击「仍要打开」。[Apple 说明](https://support.apple.com/zh-cn/102445)
-
-在设备菜单中打开「管理设备…」可显示或隐藏已配对的设备。要配对新耳机，请打开「蓝牙设置…」。
+仅在点击查找时短时扫描，离开控制页即释放蓝牙控制连接。音乐律动由音箱执行。应用不采集屏幕、不分析音频、不上传数据，也不使用 HeyBuds 的更新源。
 
 ## 开发与反馈
 
-构建需要 Swift 6.4 和 macOS 27 SDK。[构建与贡献](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [反馈问题](https://github.com/abaichuan1017/HeyBuds/issues)
+[独立构建与测试](Speaker/README.md) · [反馈问题](https://github.com/abaichuan1017/HeyBuds/issues)
 
-## 许可与致谢
+采用 [GPL-3.0-or-later](LICENSE) 许可。感谢 [kralonur](Speaker/EDIFIER.md) 和 [idlivada](Speaker/LUMINA.md) 公开协议记录。[HeyBuds 项目致谢](THIRD_PARTY_NOTICES.md)
 
-采用 [GPL-3.0-or-later](LICENSE) 许可。[致谢](THIRD_PARTY_NOTICES.md)
-
-HeyBuds 是独立社区项目，与所列品牌无隶属关系。
+HeySpeaker 和 HeyBuds 均为独立社区项目，与所列品牌无隶属关系。

@@ -1,0 +1,258 @@
+import CoreBluetooth
+import SwiftUI
+
+@MainActor
+final class EdifierModel: NSObject, ObservableObject, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
+    struct Candidate: Identifiable {
+        let device: CBPeripheral
+        let label: String
+        var id: UUID { device.identifier }
+    }
+
+    @Published private(set) var candidates: [Candidate] = []
+    @Published private(set) var session: EdifierSession?
+    @Published private(set) var active = false
+    @Published private(set) var status = ""
+
+    private let demo: Bool
+    private var manager: CBCentralManager?
+    private var device: CBPeripheral?
+    private var receive: CBCharacteristic?
+    private var transmit: CBCharacteristic?
+    private var timer: Task<Void, Never>?
+    private static let services = EdifierProfile.allCases.map { CBUUID(string: $0.service) }
+    private static let rx = CBUUID(string: EdifierProfile.receive)
+    private static let tx = CBUUID(string: EdifierProfile.transmit)
+
+    init(demo: Bool = false) {
+        self.demo = demo
+        super.init()
+        if demo {
+            var sample = EdifierSession(profile: .m60)
+            _ = sample.read(.input)
+            _ = sample.receive(Data([0xbb, 0xec, 0x61, 0, 2, 15, 2, 27]))
+            _ = sample.read(.backlight)
+            _ = sample.receive(Data([0xbb, 0xec, 0x84, 0, 3, 3, 1, 1, 51]))
+            active = true
+            session = sample
+        }
+    }
+
+    func scan() {
+        guard !demo, !active else { return }
+        status = tr("正在打开蓝牙…", "Starting Bluetooth…")
+        active = true
+        manager = CBCentralManager(delegate: self, queue: .main,
+                                   options: [CBCentralManagerOptionShowPowerAlertKey: false])
+        timeout()
+    }
+
+    private func schedule(_ seconds: Double, _ action: @escaping @MainActor (EdifierModel) -> Void) {
+        timer?.cancel()
+        timer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            if let self, !Task.isCancelled { action(self) }
+        }
+    }
+
+    private func timeout(_ seconds: Double = 5) {
+        schedule(seconds) { model in
+            if model.session?.target != nil {
+                model.fail(tr("未能核实更改，请重新连接。", "Change unconfirmed. Reconnect to check."))
+            } else if model.session?.waitingFor == .backlight {
+                model.session?.omitUnavailableLight()
+                model.status = tr("未读到智能背光设置。", "Backlight settings unavailable.")
+            } else {
+                model.fail(tr("未能验证音箱，请重试。", "Could not verify speaker. Try again."))
+            }
+        }
+    }
+
+    func close() {
+        timer?.cancel()
+        timer = nil
+        manager?.delegate = nil
+        if manager?.isScanning == true { manager?.stopScan() }
+        device?.delegate = nil
+        if let device, manager?.state == .poweredOn { manager?.cancelPeripheralConnection(device) }
+        manager = nil
+        device = nil
+        receive = nil
+        transmit = nil
+        session = nil
+        candidates = []
+        active = false
+        status = ""
+    }
+
+    private func fail(_ message: String) {
+        close()
+        status = message
+    }
+
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        guard central === manager else { return }
+        switch central.state {
+        case .poweredOn:
+            guard device == nil, !central.isScanning else { return }
+            status = tr("正在查找附近的音箱…", "Looking for speakers nearby…")
+            // Some units advertise a generic name, others only a search UUID.
+            central.scanForPeripherals(withServices: nil)
+            schedule(10) { model in
+                model.manager?.stopScan()
+                if model.candidates.isEmpty {
+                    model.fail(tr("未找到音箱。可在播放蓝牙音频时重试。", "No speakers found. Retry during Bluetooth playback."))
+                } else {
+                    model.status = tr("请选择要控制的音箱。", "Choose a speaker to control.")
+                }
+            }
+        case .unknown: break
+        case .unauthorized:
+            fail(tr("请在系统设置中允许蓝牙访问。", "Allow Bluetooth in System Settings."))
+        default:
+            fail(tr("蓝牙不可用，请检查系统设置。", "Bluetooth unavailable. Check System Settings."))
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral,
+                        advertisementData info: [String: Any], rssi RSSI: NSNumber) {
+        guard central === manager, central.isScanning, device == nil,
+              info[CBAdvertisementDataIsConnectable] as? Bool != false,
+              !candidates.contains(where: { $0.id == peripheral.identifier }) else { return }
+        let name = info[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name ?? ""
+        let services = info[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+        let search = Self.services + [CBUUID(string: "F600"), CBUUID(string: "4503")]
+        guard name.uppercased().hasPrefix("EDIFIER ") ||
+                services.contains(where: search.contains) else { return }
+        let label = name.isEmpty ? "EDIFIER" : name
+        candidates.append(Candidate(device: peripheral, label: "\(label) · \(RSSI.intValue) dBm"))
+    }
+
+    func connect(_ item: Candidate) {
+        guard let manager, device == nil, candidates.contains(where: { $0.id == item.id }) else { return }
+        manager.stopScan()
+        candidates = []
+        status = tr("正在验证音箱型号…", "Verifying speaker model…")
+        device = item.device
+        item.device.delegate = self
+        manager.connect(item.device)
+        timeout(35)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard central === manager, peripheral === device else { return }
+        peripheral.discoverServices(Self.services)
+        timeout(10)
+    }
+
+    func centralManager(_ central: CBCentralManager, didFailToConnect peripheral: CBPeripheral, error: Error?) {
+        guard central === manager, peripheral === device else { return }
+        fail(tr("无法连接，请关闭其他控制软件再试。", "Cannot connect. Close other controls and retry."))
+    }
+
+    func centralManager(_ central: CBCentralManager, didDisconnectPeripheral peripheral: CBPeripheral, error: Error?) {
+        guard central === manager, peripheral === device else { return }
+        fail(session?.target == nil
+             ? tr("音箱控制已断开。", "Speaker control disconnected.")
+             : tr("连接已断开，更改未确认。", "Disconnected. Change unconfirmed."))
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard peripheral === device else { return }
+        let services = peripheral.services ?? []
+        guard error == nil,
+              let profile = EdifierProfile.identify(services: services.map({ $0.uuid.uuidString })),
+              let service = services.first(where: { $0.uuid == CBUUID(string: profile.service) }) else {
+            return fail(tr("没有找到 M60 或 M90 控制服务。", "M60 or M90 control service unavailable."))
+        }
+        session = EdifierSession(profile: profile)
+        peripheral.discoverCharacteristics([Self.rx, Self.tx], for: service)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard peripheral === device else { return }
+        let chars = service.characteristics ?? []
+        guard error == nil, service.uuid.uuidString == session?.profile.service,
+              chars.filter({ $0.uuid == Self.rx }).count == 1,
+              chars.filter({ $0.uuid == Self.tx }).count == 1,
+              let rx = chars.first(where: { $0.uuid == Self.rx }),
+              let tx = chars.first(where: { $0.uuid == Self.tx }),
+              !rx.properties.intersection([.notify, .indicate]).isEmpty,
+              !tx.properties.intersection([.write, .writeWithoutResponse]).isEmpty else {
+            return fail(tr("音箱控制通道不匹配。", "Unexpected speaker control channel."))
+        }
+        receive = rx
+        transmit = tx
+        peripheral.setNotifyValue(true, for: rx)
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        guard peripheral === device else { return }
+        if invalidatedServices.contains(where: { Self.services.contains($0.uuid) }) {
+            fail(tr("控制服务已更改，请重新连接。", "Service changed. Reconnect to verify."))
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
+        guard peripheral === device, characteristic === receive else { return }
+        guard error == nil, characteristic.isNotifying else {
+            return fail(tr("无法读取音箱状态。", "Cannot read speaker state."))
+        }
+        refresh()
+    }
+
+    private func send(_ data: Data) -> Bool {
+        guard let device, device.state == .connected, let transmit, receive?.isNotifying == true else { return false }
+        let type: CBCharacteristicWriteType = transmit.properties.contains(.write) ? .withResponse : .withoutResponse
+        guard type == .withResponse || device.canSendWriteWithoutResponse else { return false }
+        device.writeValue(data, for: transmit, type: type)
+        return true
+    }
+
+    func refresh() {
+        guard !demo, session?.busy == false else { return }
+        status = tr("正在读取音箱…", "Reading speaker…")
+        query(.input)
+    }
+
+    private func query(_ key: EdifierSetting.Query) {
+        guard let data = session?.read(key), send(data) else { return communicationError() }
+        timeout()
+    }
+
+    func change(_ value: EdifierSetting) {
+        guard !demo, let request = session?.change(value) else { return }
+        guard send(request) else { return communicationError() }
+        status = tr("正在等待音箱回读…", "Waiting for speaker readback…")
+        schedule(value.query == .input ? 3.1 : 0.6) { model in
+            model.query(value.query)
+        }
+    }
+
+    private func communicationError() {
+        fail(tr("通信失败，状态未确认。请重新连接。", "Communication failed. Reconnect to check."))
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard peripheral === device, characteristic === transmit else { return }
+        if error != nil { communicationError() }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        guard peripheral === device, characteristic === receive else { return }
+        guard error == nil, let data = characteristic.value else { return communicationError() }
+        let queryReceived = session?.waitingFor
+        guard let result = session?.receive(data) else { return }
+        timer?.cancel()
+        switch result {
+        case .read:
+            if queryReceived == .input, session?.profile == .m60 {
+                query(.backlight)
+            } else {
+                status = ""
+            }
+        case .confirmed: status = tr("已通过音箱回读确认。", "Confirmed by speaker readback.")
+        case .mismatch: status = tr("回读不符，已显示音箱返回的设置。", "Mismatch. Showing the speaker’s reported setting.")
+        }
+    }
+}

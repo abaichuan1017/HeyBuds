@@ -1,91 +1,43 @@
-<p align="center"><img src="docs/HeyBuds.png" alt="HeyBuds" width="112"></p>
-<h1 align="center">HeyBuds</h1>
-<p align="center"><strong>Your earbuds, a click away.</strong></p>
-<p align="center">Check batteries, switch noise modes, tune your sound and manage connections from the Mac menu bar.</p>
-<p align="center"><a href="README.md">简体中文</a> · <a href="docs/SUPPORTED_DEVICES.md">Supported models</a> · <a href="CHANGELOG.md">Changelog</a></p>
+<p align="center"><img src="Speaker/images/HeySpeaker.png" alt="HeySpeaker" width="112"></p>
+<h1 align="center">HeySpeaker</h1>
+<p align="center">Choose a Mac output, adjust volume and control speaker inputs and lighting from the menu bar.</p>
+<p align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/heyspeaker-v0.1-beta.1/HeySpeaker-arm64.dmg">Download HeySpeaker 0.1 Beta 1</a></strong> · Apple silicon · macOS 26 or later</p>
+<p align="center"><a href="README.md">简体中文</a> · <a href="https://github.com/abaichuan1017/HeyBuds/releases/tag/heyspeaker-v0.1-beta.1">Release notes</a> · <a href="https://github.com/abaichuan1017/HeyBuds/tree/main">HeyBuds for earbuds</a></p>
 
-## Download for Apple silicon
+<p align="center">
+<img src="Speaker/images/en-home.png" width="340" alt="Mac audio outputs and speaker controls">
+<img src="Speaker/images/en-alerts.png" width="340" alt="Speaker icons, connection and volume alerts">
+</p>
 
-<table width="100%">
-  <tr><th width="700">Supported systems</th><th width="380">Version</th></tr>
-  <tr>
-    <td align="center">macOS 27 Golden Gate, 26 Tahoe</td>
-    <td align="center"><strong><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg">HeyBuds 1.4</a></strong><br><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg">HeyBuds Helper (optional)</a></td>
-  </tr>
-  <tr>
-    <td align="center">macOS 15 Sequoia, 14 Sonoma, 13 Ventura</td>
-    <td align="center"><a href="https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg">HeyBuds 0.6.8</a></td>
-  </tr>
-</table>
+## Getting started
 
-<table width="100%">
-  <tr>
-    <th width="460">Main panel</th>
-    <th width="345">Advanced features</th>
-    <th width="275">Disconnected</th>
-  </tr>
-  <tr>
-    <td rowspan="5" align="center"><img src="docs/images/home.jpg" alt="HeyBuds battery and noise controls" width="100%"></td>
-    <td rowspan="5" align="center"><img src="docs/images/advanced.jpg" alt="HeyBuds sound settings and advanced features" width="100%"></td>
-    <td align="center"><img src="docs/images/disconnected.jpg" alt="HeyBuds disconnected state" width="100%"></td>
-  </tr>
-  <tr><th>Connection pop-up</th></tr>
-  <tr><td align="center"><img src="docs/images/connection-popup.jpg" alt="HeyBuds connection pop-up preview (sample battery levels)" width="100%"></td></tr>
-  <tr><th>Connected</th></tr>
-  <tr><td align="center"><img src="docs/images/connected.jpg" alt="HeyBuds volume control for connected headphones (sample device)" width="100%"></td></tr>
-</table>
+Open the DMG, drag **HeySpeaker** into Applications and launch it. Click the speaker icon in the menu bar. It can run alongside HeyBuds with separate preferences. This beta is ad hoc signed and has no Apple notarization, so macOS may block the first launch. [Apple guidance](https://support.apple.com/en-us/102445)
 
-## Compatibility
+- **Mac audio output** lists available system outputs. Connect the speaker in macOS, then click its name to make it the default output. Volume and mute depend on the audio driver. Use the physical controls on fixed-level outputs.
+- Connection and volume alerts apply to speakers identified by macOS and other outputs you pin. Use the top-right menu to turn either type of alert off.
+- **Speaker controls** changes the speaker’s own input. Choose a model, click **Find speaker**, allow Bluetooth access and select the device. Control requires Bluetooth Low Energy even during USB or AUX playback. Switching may interrupt playback. Keep the panel open until the readback arrives.
 
-<table width="100%">
-  <tr>
-    <th width="150">Device</th>
-    <th width="600">Models</th>
-    <th width="330">Features</th>
-  </tr>
-  <tr>
-    <td align="center">Supported</td>
-    <td align="center">
-      <a href="docs/SUPPORTED_DEVICES.md#oppo">OPPO</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#oneplus">OnePlus</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#realme--dizo">realme&nbsp;/&nbsp;DIZO</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#vivo">vivo</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#iqoo">iQOO</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#huawei">HUAWEI</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#honor">HONOR</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#xiaomi--redmi">Xiaomi&nbsp;/&nbsp;Redmi</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#edifier">EDIFIER</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#soundcore">Soundcore</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#sennheiser">Sennheiser</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#jbl">JBL</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#samsung">Samsung</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#google">Google</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bose">Bose</a>&emsp;<a href="docs/SUPPORTED_DEVICES.md#nothing--cmf">Nothing&nbsp;/&nbsp;CMF</a>&nbsp;&nbsp;<a href="docs/SUPPORTED_DEVICES.md#sony">Sony</a><br>
-      <a href="docs/SUPPORTED_DEVICES.md#qcy">QCY</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#baseus">Baseus</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#rose">ROSE</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#earfun">EarFun</a>&ensp;<a href="docs/SUPPORTED_DEVICES.md#bowers--wilkins">Bowers&nbsp;&amp;&nbsp;Wilkins</a>
-    </td>
-    <td align="center">Connection pop&#8209;ups<br>Volume control<br>Battery, ANC, EQ</td>
-  </tr>
-  <tr>
-    <td align="center">Other</td>
-    <td align="center">Other Bluetooth headphones and speakers</td>
-    <td align="center">Connection pop&#8209;ups<br>Volume control</td>
-  </tr>
-</table>
+## Experimental hardware controls
 
-[Full model list](docs/SUPPORTED_DEVICES.md) · [Features and limitations](docs/COMPATIBILITY.md) · [Device updates in 1.4](docs/DEVICES_1_4.md)
+| Model | Inputs | Lighting |
+|---|---|---|
+| [EDIFIER M60](Speaker/EDIFIER.md) | Bluetooth, USB, AUX | Smart backlight timer and sensitivity, no RGB |
+| [EDIFIER M90](Speaker/EDIFIER.md) | Bluetooth, USB, HDMI, optical, AUX | Unavailable |
+| [Klipsch ProMedia Lumina 2.1](Speaker/LUMINA.md) | Bluetooth, analog, PC (USB-C), USB | Static, breathe, rainbow, aurora, music and off. Six colors for static and breathe. |
 
-## Set up my device
+<p align="center">
+<img src="Speaker/images/en-edifier.png" width="340" alt="M60 backlight controls">
+<img src="Speaker/images/en-lumina-dark.png" width="340" alt="Lumina lighting and color">
+</p>
 
-**HeyBuds** is all you need for everyday use. For unlisted headphones, choose **Set up my device…** in HeyBuds 1.4 settings to download **HeyBuds Helper**.
+Images use simulated devices. These independent implementations use published community observations. They have been tested with simulated replies only. EDIFIER input changes are queried again after about three seconds. Lumina requires model 1073451 and firmware 1.0.1. Close its phone app first. Readback may lag, so check the speaker itself.
 
-Test the connection, then verify ANC, Transparency, Off and multipoint where supported. Skip any step or stop at any time. Each verified feature is saved on this Mac for use in HeyBuds.
-
-[Setup guide and example](docs/ADAPT_DEVICE.md#english) · [Supported services](docs/COMPATIBILITY.md#本机适配) · [Contribute a battery profile](docs/ADAPT_DEVICE.md#share-your-profile)
-
-## Install and use
-
-1. Open the DMG for your version of macOS and drag HeyBuds to Applications.
-2. Pair and connect your earbuds in Bluetooth settings. Open HeyBuds, allow Bluetooth access and select the device from the menu bar.
-
-On first launch, you may need to choose **Open Anyway** in **System Settings → Privacy & Security**. [Apple’s instructions](https://support.apple.com/en-us/102445)
-
-In the device menu, open Manage devices to show or hide paired devices, or Bluetooth Settings to pair new headphones.
+Scans are brief and start on request. Leaving the controls ends the Bluetooth control session. Music effects run on the speaker. HeySpeaker does not capture the screen, analyze audio, upload data or use the HeyBuds update feed.
 
 ## Development and feedback
 
-Building requires Swift 6.4 and the macOS 27 SDK. [Build and contribute](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/abaichuan1017/HeyBuds/issues)
+[Build and test](Speaker/README.md) · [Report an issue](https://github.com/abaichuan1017/HeyBuds/issues)
 
-## License and credits
+Licensed under [GPL-3.0-or-later](LICENSE). Thanks to [kralonur](Speaker/EDIFIER.md) and [idlivada](Speaker/LUMINA.md) for their protocol observations. [HeyBuds acknowledgements](THIRD_PARTY_NOTICES.md)
 
-Licensed under [GPL-3.0-or-later](LICENSE). [Acknowledgements](THIRD_PARTY_NOTICES.md)
-
-HeyBuds is an independent community project, unaffiliated with the listed brands.
+HeySpeaker and HeyBuds are independent community projects, unaffiliated with the listed brands.

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.heyspeaker.app</string>
+<key>CFBundleExecutable</key><string>HeySpeaker</string>
+<key>CFBundleName</key><string>HeySpeaker</string>
+<key>CFBundleDisplayName</key><string>HeySpeaker</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
+<key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
+<key>CFBundleIconFile</key><string>HeySpeaker.icns</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSUIElement</key><true/>
+<key>NSBluetoothAlwaysUsageDescription</key><string>HeySpeaker 在你查找音箱时使用蓝牙，以读取和控制音箱输入源及灯光。
+HeySpeaker uses Bluetooth on request to discover speakers and control inputs and lighting.</string>
+<key>NSHumanReadableCopyright</key><string>HeySpeaker contributors. GPL-3.0-or-later.</string>
+</dict></plist>
