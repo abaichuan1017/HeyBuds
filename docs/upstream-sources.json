@@ -698,6 +698,47 @@
         "docs/redmi-buds-8-pro.md": "fd560d75b466a43810b59a474bf4d7bbc26948ee215d6f1eb3cab1fe4d1600af",
         "features/spatial/protocol.py": "a8986499b1fb9635b2f9546769b5405fa3f3373e80df2a9e1cc3f32345a4d94b"
       }
+    },
+    {
+      "name": "Sam11112222/xiaomi-buds-watch-control (REDMI Buds 8 Pro)",
+      "url": "https://github.com/Sam11112222/xiaomi-buds-watch-control",
+      "license": "NOASSERTION",
+      "commit": "c4f9e0fd3de97104ac2b341a3bc208cd4cdfe544",
+      "checkedDate": "2026-12-21",
+      "usage": "Product 2717/50E3, firmware 1.2.3.7. App target, register 29 write and register 30 state, with a fixed-mode frame verified against the published vector. No source code included.",
+      "sourceFiles": {
+        "README.md": "850d3a9cbe1d999f6759ed43575af75b1e0b21a90d5b8751ce08abc15311af1d",
+        "app/src/main/java/dev/budswatch/protocol/Configs.java": "dba763fbe71875fe65bbc417f95ff371eb8faea0973b1f9c5b4c1b7d1dcbbe60",
+        "app/src/main/java/dev/budswatch/protocol/Packet.java": "08ed9e656f6b19cda338753965f689aeb31197470c10f96d22891f25da064038",
+        "app/src/main/java/dev/budswatch/transport/Session.java": "02eb7852e5b67c7c35f6d9adbbbda8cf93dc2f92461e876a328f4675b03e12e3",
+        "app/src/main/java/dev/budswatch/ui/SoundPage.java": "8c63d4bf53b5f064805455c62c576e5e711641cb82b7dbc2b9c4c68b10213f89",
+        "app/src/test/java/ProtocolSelfTest.java": "8adf641b52a7888573e55da6860f09f9181ea798995f1d6b28da24e0aa2eefc1"
+      }
+    },
+    {
+      "name": "DDR-web/mibuds-desktop (REDMI Buds 8 Pro)",
+      "url": "https://github.com/DDR-web/mibuds-desktop",
+      "license": "GPL-3.0",
+      "commit": "04addeb1976225321c776aded2a1852208f857f7",
+      "checkedDate": "2026-12-21",
+      "usage": "8 Pro spatial read and write register numbers and mode bytes. Protocol facts only.",
+      "sourceFiles": {
+        "LICENSE": "3c7778357929ff3299b56be48c0ab33ba00189cbdca838b0b11102e9e95c28e7",
+        "controllers/bluetooth/redmi_buds_8_pro.py": "5d7da21020ca5ba2a68e9992c7c08a1632dc26351735cc1995e44d76d95a08b6"
+      }
+    },
+    {
+      "name": "HansZC/MibudsControllerforLinux (REDMI Buds 8 Pro)",
+      "url": "https://github.com/HansZC/MibudsControllerforLinux",
+      "license": "MIT",
+      "commit": "f22660f9ba5ecfeb3ed4a23672dd6f7663edf22c",
+      "checkedDate": "2026-12-21",
+      "usage": "8 Pro default preference on an all-zero spatial report and register mapping. Protocol facts only.",
+      "sourceFiles": {
+        "LICENSE": "4c39a7abeb5a6fba819bf8004d2340969dae8026b68e298bade09abadecae6fc",
+        "mibuds_probe/gui.py": "cae1013469f447c7c513f8d3e6b49f65c94a4d3b536bb4aef1e62b6752141c77",
+        "mibuds_probe/protocol.py": "ba3cfa6b37958cffee75ca543f54edf3a08daa2ae521791ee3bb49d6cbb5f71b"
+      }
     }
   ],
   "referenceFileSHA256": {

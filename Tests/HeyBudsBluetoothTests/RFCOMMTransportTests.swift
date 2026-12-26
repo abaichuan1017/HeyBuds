@@ -60,6 +60,9 @@ private final class TestPeer: IOBluetoothDevice {
 }
 
 @MainActor private func waitForRadio(_ predicate: () -> Bool) async throws {
+    // Give the newly queued open task a turn on the same actor before
+    // measuring time spent waiting for the mock radio.
+    await Task.yield()
     let clock = ContinuousClock()
     let end = clock.now + .seconds(2)
     while !predicate(), clock.now < end { try await Task.sleep(for: .milliseconds(5)) }

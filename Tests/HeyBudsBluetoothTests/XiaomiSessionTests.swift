@@ -3,6 +3,10 @@ import Testing
 @testable import HeyBudsBluetooth
 import HeyBudsProtocol
 
+// Each radio and session is isolated. Share the immutable model catalog so
+// parallel fixtures do not repeatedly decode every model on the main actor.
+private let xiaomiCatalog=Result { try ModelCatalog() }
+
 @MainActor private final class XiaomiRadio:EarbudTransport {
     var onEvent:((TransportEvent) -> Void)?
     let label="Mock Xiaomi MMA"
@@ -15,11 +19,15 @@ import HeyBudsProtocol
     var deviceInfo:[UInt8]?
     var nextReadbacks:[UInt16:[[UInt8]]]=[:]
     var dropNextRead:Set<UInt16>=[]
+    var ignoreAppReads=false
+    var onSpatialWrite:((XiaomiFrame) throws -> Void)?
     var dropWear=false
     var wear=true
     var batteryBytes:[UInt8]=[0xE4,90,255]
     init(_ profile:XiaomiProfile) {
         self.profile=profile
+        // Default to the single-register 8 Pro. Mirror fixtures add 30 explicitly.
+        if profile == .redmi8pro { config[30]=nil }
         // The verified Buds 4 Pro declares two-byte noise modes; the other
         // profiles keep the one-byte mode plus strength layout.
         config[11]=profile.noiseWriteByConfig ? [1,0] : [1,19]
@@ -54,6 +62,7 @@ import HeyBudsProtocol
                 if dropWear { continue }
                 try emit(frame.reply([2,10,wear ? 0 : 1],type:frame.type & 7))
             case 0xF3:
+                if ignoreAppReads && frame.type == 0xC4 { continue }
                 guard frame.payload.count == 2 else { throw ProtocolError.invalidPayload }
                 let id=UInt16(frame.payload[0]) << 8 | UInt16(frame.payload[1])
                 if dropNextRead.remove(id) != nil { continue }
@@ -72,6 +81,7 @@ import HeyBudsProtocol
                 try emit(frame.reply(type:frame.type & 7))
             case 0xF2:
                 guard let records=XiaomiProtocol.records(frame.payload,idBytes:2) else { throw ProtocolError.invalidPayload }
+                if records[29] != nil,let onSpatialWrite { try onSpatialWrite(frame);continue }
                 if applyWrites {
                     for (id,value) in records {
                         if id == 2,!profile.writesWholeGestureTable,let old=config[2],var rows=XiaomiProtocol.gestures(old),value.count == 3,var pair=rows[value[0]] {
@@ -81,6 +91,9 @@ import HeyBudsProtocol
                             config[id]=rows.sorted { $0.key < $1.key }.flatMap { [$0.key]+$0.value }
                         } else if id == 55 {
                             var reply=value;reply[2]=6;reply[3]=6;config[id]=reply
+                        } else if id == 29,profile == .redmi8pro,config[30] != nil,frame.type == 0xC4 {
+                            // 29 stays unchanged even after a successful write.
+                            config[30]=value
                         } else { config[id]=value }
                         // 0x001D is the write mirror of the readable 0x001E.
                         if id == 29,profile == .buds4pro { config[30]=value }
@@ -94,23 +107,25 @@ import HeyBudsProtocol
 }
 
 @Test @MainActor func xiaomiExplicitProfileRoutesToNewSessionAndUsesCapturedState() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=DeviceSession(transport:radio,name:"REDMI Buds 8 Pro",catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=DeviceSession(transport:radio,name:"REDMI Buds 8 Pro",catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.initialize()
     #expect(session.model?.id == "xiaomi:redmi8pro" && session.ready)
     #expect(session.state.firmware == "1.2.3.7" && session.state.batteries[.left]?.charging == true)
     #expect(session.state.batteries[.enclosure] == nil)
     #expect(session.state.noise == .anc && session.canWrite(Command.setNoise))
-    #expect(radio.commands.filter(\.isRequest).allSatisfy { $0.type == 0xC0 })
+    #expect(radio.commands.filter(\.isRequest).allSatisfy {
+        $0.type == 0xC0 || ($0.type == 0xC4 && $0.opcode == 0xF3 && [[0,30],[0,29]].contains($0.payload))
+    })
     #expect(!radio.commands.contains { $0.opcode == 0x50 })
     #expect(try await session.setNoise(.transparency) == .confirmed)
-    #expect(radio.commands.contains { $0.opcode == 0xF2 && $0.payload == [4,0,11,2,0] })
+    #expect(radio.commands.contains { $0.type == 0xC0 && $0.opcode == 0xF2 && $0.payload == [4,0,11,2,0] })
     #expect(session.state.noise == .transparency)
     #expect(try await session.setNoise(.anc) == .confirmed)
     #expect(radio.config[11] == [1,19])
 }
 
 @Test @MainActor func redmi8ProResumesOnFreshLinkWithModeNotifications() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() }
     try await session.open()
     let stale=radio.onEvent
@@ -132,7 +147,7 @@ import HeyBudsProtocol
 }
 
 @Test @MainActor func redmi8ProFirmwareUsesValidDeviceInfoSidesAndClearsPlaceholders() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() }
     try await session.open()
     #expect(session.state.firmware == "1.2.3.7")
@@ -154,7 +169,7 @@ import HeyBudsProtocol
 
 @Test(arguments:XiaomiProfile.allCases.filter { !$0.systemBatteryOnly }) @MainActor
 func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiProfile) async throws {
-    let radio=XiaomiRadio(profile),session=DeviceSession(transport:radio,name:profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(profile),session=DeviceSession(transport:radio,name:profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.initialize()
     #expect(session.model?.id == profile.modelID && session.ready)
     #expect(radio.commands.contains { $0.opcode == 0x50 } == profile.requiresAuthentication)
@@ -168,7 +183,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProReadsBatteryMaskAndLeavesZeroLevelsUnknown() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=DeviceSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=DeviceSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.initialize()
     #expect(session.ready && session.model?.id == "xiaomi:buds4pro")
     // The verified firmware needs no 50/51 authentication and answers the
@@ -186,7 +201,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProNoiseDepthIsWrittenThroughConfigEleven() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     #expect(session.state.noise == .anc)
     #expect(session.model?.noiseOptions.contains { $0.mode == .deep } == true)
@@ -204,7 +219,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProBatteryOnlyReplyMayOmitIdentityButCannotContradictIt() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     let battery:[UInt8]=[4,7,85,90,255]
     radio.deviceInfo=battery
     defer { session.close() };try await session.open();await session.refresh()
@@ -220,7 +235,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProRejectsMalformedOrMismatchedIdentityBeforeSettings() async throws {
-    let catalog=try ModelCatalog()
+    let catalog=try xiaomiCatalog.get()
     let cases:[([UInt8],ProtocolError)]=[
         ([4,3,0x27,0x17,0x50],.invalidPayload),
         ([5,3,0x12,0x34,0x50,0x35],.unsupported),
@@ -237,7 +252,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProGestureWriteSendsTheWholeTableAndKeepsUnknownRows() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     let entry=try #require(session.state.gestures.first { $0.side == 1 && $0.gesture == 2 })
     #expect(session.gestureActions(entry).contains(1))
@@ -253,7 +268,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProNeverReplacesGesturesFromAPartialTable() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     let entry=try #require(session.state.gestures.first { $0.side == 1 && $0.gesture == 2 })
     let partial:[UInt8]=[1,2,3]
@@ -268,7 +283,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProSpatialMirrorRetriesOnlyTheRead() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     let spatial=try #require(session.availableFeatures.first { $0.key == "spatialSound" })
     // Fresh preflight, one stale mirror after the write, then the actual updated byte.
@@ -282,7 +297,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 }
 
 @Test @MainActor func xiaomiBuds4ProAutoAnswerSpatialAndFindNeedFreshReadback() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=DeviceSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=DeviceSession(transport:radio,name:XiaomiProfile.buds4pro.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.initialize()
     #expect(session.availableFeatures.contains { $0.key == "dual" })
     let autoAnswer=try #require(session.availableFeatures.first { $0.key == "autoAnswer" })
@@ -305,7 +320,7 @@ func xiaomiEachPrivateProfileUsesItsOwnIdentityAndCapabilities(_ profile:XiaomiP
 
 @Test(arguments:[false,true]) @MainActor
 func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1)
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.1)
     try await session.open()
     #expect(!session.canStopFinding && !session.canWrite(Command.find))
     await session.refresh()
@@ -323,7 +338,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiBuds4ProFindChecksFreshWearAndBothTargets() async throws {
-    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.buds4pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     radio.config[12]=[4]
     do { _ = try await session.find(true);Issue.record("Started find with the right ear worn") }
@@ -342,7 +357,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiOptionalTimeoutCanRecoverWithoutReopeningTheSession() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1)
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.1)
     defer { session.close() };try await session.open()
     radio.dropNextRead=[4];radio.dropWear=true
     await session.refresh()
@@ -358,7 +373,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiGenericACKOrMalformedReadCannotConfirmNoiseWrite() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1)
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.1)
     defer { session.close() };try await session.open();await session.refresh()
     radio.applyWrites=false
     do { _ = try await session.setNoise(.transparency);Issue.record("Generic ACK confirmed a setting") }
@@ -372,7 +387,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 
 @Test @MainActor func xiaomiWrongProductCannotEnableAnyControlOrQuerySettings() async throws {
     let radio=XiaomiRadio(.redmi8pro);radio.corruptIdentity=true
-    let session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     do { try await session.open();Issue.record("Wrong product accepted") }
     catch { #expect(error as? ProtocolError == .unsupported) }
     #expect(!session.ready && session.state.batteries.isEmpty)
@@ -381,13 +396,13 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 
 @Test @MainActor func xiaomiWrongEndpointRoleCannotSatisfyDeviceIdentity() async throws {
     let radio=XiaomiRadio(.redmi8pro);radio.wrongTarget=true
-    let session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1)
+    let session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.1)
     do { try await session.open();Issue.record("Wrong response endpoint accepted") } catch {}
     #expect(!session.ready && session.state.batteries.isEmpty && !radio.active)
 }
 
 @Test @MainActor func xiaomiNonANCModelNeverProbesOrSendsNoiseCommands() async throws {
-    let radio=XiaomiRadio(.redmi8active),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8active),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     #expect(session.ready && !session.canWrite(Command.setNoise) && session.state.noise == nil)
     let count=radio.commands.count
@@ -398,7 +413,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiSixPlayCompletesMutualAuthBeforeNormalControlAndLatencyReadback() async throws {
-    let radio=XiaomiRadio(.redmi6play),session=DeviceSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi6play),session=DeviceSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.initialize()
     #expect(session.ready && session.gameFeature == FeatureDefinition("game",6))
     let authIndex=try #require(radio.commands.firstIndex { !$0.isRequest && $0.opcode == 0x51 })
@@ -412,14 +427,14 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 
 @Test @MainActor func xiaomiAuthenticationFailureNeverFallsBackToUnauthenticatedControl() async throws {
     let radio=XiaomiRadio(.redmi6play);radio.wrongAuthentication=true
-    let session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog(),timeout:0.1,authTimeout:0.1)
+    let session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.1,authTimeout:0.1)
     do { try await session.open();Issue.record("Bad authentication accepted") } catch {}
     #expect(!session.ready && !radio.active && session.state.batteries.isEmpty)
     #expect(radio.commands.allSatisfy { [UInt8(0x50),0x51].contains($0.opcode) })
 }
 
 @Test @MainActor func xiaomiSixLiteUsesFreshNoiseNotificationInsteadOfUnsupportedQuery() async throws {
-    let radio=XiaomiRadio(.redmi6lite),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi6lite),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open()
     #expect(try await session.setNoise(.transparency) == .confirmed)
     #expect(session.state.noise == .transparency)
@@ -428,7 +443,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiGestureWritePreservesOtherEarAndUnknownRecords() async throws {
-    let radio=XiaomiRadio(.redmi6play),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi6play),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     let entry=try #require(session.state.gestures.first { $0.side == 1 && $0.gesture == 1 })
     #expect(session.gestureActions(entry).contains(6))
@@ -441,7 +456,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiSpatialWritePreservesPreferenceBitsAndCustomEQNeedsSelectedPreset() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open();await session.refresh()
     #expect(try await session.setSpatial(2) == .confirmed && radio.config[29] == [13])
     #expect(!session.canWrite(Command.setCustomEQ))
@@ -451,15 +466,142 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
     #expect(session.state.customEQ.first?.gains.first == -6)
 }
 
+@Test @MainActor func redmi8ProReadsMirrorAndWritesOnceWithTheAppTarget() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
+    radio.config[29]=[0];radio.config[30]=[0]
+    defer { session.close() }
+    try await session.open();await session.refresh()
+    #expect(session.state.spatial == 0 && !session.availableFeatures.contains { $0.switchID == 0x1B })
+    #expect(!radio.commands.contains { $0.opcode == 0xF3 && $0.payload == [0,29] })
+    for (mode,byte):(UInt8,UInt8) in [(1,3),(2,0x0B),(0,2),(1,3)] {
+        let start=radio.commands.count
+        #expect(try await session.setSpatial(mode) == .confirmed)
+        let sent=radio.commands.dropFirst(start).filter(\.isRequest)
+        #expect(sent.allSatisfy { $0.type == 0xC4 })
+        #expect(sent.map(\.opcode) == [0xF3,0xF2,0xF3])
+        #expect(sent.map(\.payload) == [[0,30],[3,0,29,byte],[0,30]])
+        if mode == 1 {
+            // Compare to the 8 Pro app's published fixed-mode vector, except for the session sequence.
+            let frame=try #require(sent.first { $0.opcode == 0xF2 })
+            #expect(try XiaomiFrameCodec.encode(frame) == Data([0xFE,0xDC,0xBA,0xC4,0xF2,0,5,frame.sequence,3,0,29,3,0xEF]))
+        }
+        #expect(radio.config[29] == [0] && session.state.spatial == mode)
+    }
+    // An echo on the write register cannot override the current mirror.
+    try radio.emit(XiaomiFrame(type:0xC4,opcode:0xF4,sequence:66,payload:[3,0,29,0]))
+    #expect(session.state.spatial == 1)
+    try radio.emit(XiaomiFrame(type:0xC4,opcode:0xF4,sequence:67,payload:[3,0,30,0x1B]))
+    #expect(session.state.spatial == 2)
+    radio.config[30]=[0x16]
+    #expect(try await session.setSpatial(1) == .confirmed)
+    #expect(radio.config[30] == [0x17])
+    #expect(radio.commands.contains { !$0.isRequest && $0.type == 4 && $0.opcode == 0xF4 && $0.sequence == 67 })
+}
+
+@Test @MainActor func redmi8ProWaitsForMatchedWriteStatusBeforeReading() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
+    radio.config[30]=[2]
+    defer { session.close() }
+    try await session.open();await session.refresh()
+    var pending:XiaomiFrame?
+    radio.onSpatialWrite={ frame in
+        pending=frame
+        try radio.emit(frame.reply(type:0,status:12))
+        try radio.emit(XiaomiFrame(type:4,opcode:0xF2,sequence:frame.sequence &+ 1,status:13))
+        try radio.emit(XiaomiFrame(type:4,opcode:0xF3,sequence:frame.sequence,status:14))
+    }
+    let write=Task { try await session.setSpatial(1) }
+    defer { write.cancel();radio.onSpatialWrite=nil }
+    for _ in 0..<100 where pending == nil { try await Task.sleep(for:.milliseconds(2)) }
+    let frame=try #require(pending)
+    try await Task.sleep(for:.milliseconds(20))
+    #expect(radio.commands.last == frame)
+    try radio.emit(frame.reply(status:9))
+    await #expect(throws:ProtocolError.rejected(9)) { try await write.value }
+    #expect(radio.commands.last == frame && session.ready && session.state.spatial == 0)
+    #expect(radio.commands.filter { $0.opcode == 0xF2 }.count == 1)
+}
+
+@Test @MainActor func redmi8ProMissingACKNeedsNewReadAndCannotCloseControlChannel() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.08)
+    var diagnostics:[String]=[]
+    session.onDiagnostic={ diagnostics.append($0) }
+    radio.config[30]=[2]
+    defer { session.close();radio.onSpatialWrite=nil }
+    try await session.open();await session.refresh()
+    radio.onSpatialWrite={ _ in radio.config[30]=[3];radio.dropNextRead.insert(30) }
+    #expect(try await session.setSpatial(1) == .confirmed)
+    #expect(session.ready && session.state.spatial == 1)
+    #expect(diagnostics.contains("Redmi spatial write acknowledgement missing"))
+    #expect(diagnostics.contains("Redmi spatial read timed out"))
+    #expect(radio.commands.filter { $0.opcode == 0xF2 }.count == 1)
+    #expect(try await session.setNoise(.transparency) == .confirmed)
+}
+
+@Test @MainActor func redmi8ProLateWriteReplyCannotContinueOnNewConnection() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
+    radio.config[30]=[2]
+    defer { session.close() }
+    try await session.open();await session.refresh()
+    let stale=try #require(radio.onEvent)
+    var pending:XiaomiFrame?
+    radio.onSpatialWrite={ pending=$0 }
+    let write=Task { try await session.setSpatial(1) }
+    defer { write.cancel() }
+    for _ in 0..<100 where pending == nil { try await Task.sleep(for:.milliseconds(2)) }
+    let frame=try #require(pending)
+    session.close()
+    try await session.open();await session.refresh()
+    let count=radio.commands.count
+    stale(.data(try XiaomiFrameCodec.encode(frame.reply())))
+    await #expect(throws:ProtocolError.disconnected) { try await write.value }
+    #expect(session.ready && session.state.spatial == 0 && radio.commands.count == count)
+    #expect(session.canWrite(Command.setSpatial))
+}
+
+@Test @MainActor func redmi8ProStaleWriteEchoAndMatchingACKCannotMaskDisabledMirror() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
+    radio.config[30]=[2];radio.config[29]=[3]
+    defer { session.close();radio.onSpatialWrite=nil }
+    try await session.open();await session.refresh()
+    radio.onSpatialWrite={ frame in
+        try radio.emit(frame.reply())
+        try radio.emit(XiaomiFrame(type:0xC4,opcode:0xF4,sequence:7,payload:[3,0,30,3]))
+    }
+    let start=radio.commands.count
+    await #expect(throws:ProtocolError.readbackMismatch) { try await session.setSpatial(1) }
+    let requests=radio.commands.dropFirst(start).filter(\.isRequest)
+    #expect(requests.map(\.payload) == [[0,30],[3,0,29,3],[0,30],[0,30],[0,30]])
+    #expect(session.ready && session.state.spatial == 0)
+}
+
+@Test @MainActor func redmi8ProLegacyPathIsProbedReadOnlyAndResetsOnReopen() async throws {
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get(),timeout:0.08)
+    radio.ignoreAppReads=true;radio.config[29]=[0]
+    defer { session.close() }
+    try await session.open();await session.refresh()
+    #expect(!radio.commands.contains { $0.opcode == 0xF2 })
+    #expect(radio.commands.filter { $0.type == 0xC4 }.map(\.payload) == [[0,30],[0,29]])
+    let start=radio.commands.count
+    #expect(try await session.setSpatial(1) == .confirmed)
+    #expect(radio.commands.dropFirst(start).allSatisfy { $0.type == 0xC0 })
+    #expect(radio.config[29] == [1])
+    session.close()
+    radio.ignoreAppReads=false;radio.config[30]=[2]
+    try await session.open();await session.refresh()
+    #expect(session.state.spatial == 0)
+    #expect(try await session.setSpatial(2) == .confirmed && radio.config[30] == [11])
+}
+
 @Test @MainActor func redmi8ProConfirmsSpatialModeAcrossPreferenceAndSurroundChanges() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=DeviceSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=DeviceSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     var diagnostics:[String]=[]
     session.onDiagnostic={ diagnostics.append($0) }
     defer { session.close() }
     try await session.open()
     await session.initialize()
     let cases:[(UInt8,UInt8,UInt8,UInt8)]=[
-        // Before, UI mode, expected write, actual read. First case follows EncoDeck's 8 Pro test.
+        // Before, UI mode, expected write, actual read. Allow firmware to revise preferences.
         (0,1,1,0x11), (0x16,2,0x1F,9), (5,0,4,2), (4,1,5,1)
     ]
     for (before,mode,sent,actual) in cases {
@@ -468,22 +610,24 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
         #expect(try await session.setSpatial(mode) == .confirmed)
         #expect(session.state.spatial == mode)
         let requests=radio.commands.dropFirst(start).filter(\.isRequest)
+        #expect(requests.allSatisfy { $0.type == 0xC4 })
         #expect(requests.map(\.opcode) == [0xF3,0xF2,0xF3])
         #expect(requests.map(\.payload) == [[0,29],[3,0,29,sent],[0,29]])
     }
     #expect(diagnostics.first == "Redmi DeviceInfo firmware reported")
     #expect(diagnostics.contains("Redmi spatial requested 2, enabled true, tracking true, preferences changed true"))
-    #expect(diagnostics.count == cases.count+1)
+    #expect(diagnostics.filter { $0 == "Redmi spatial write acknowledged" }.count == cases.count)
+    #expect(diagnostics.filter { $0.hasPrefix("Redmi spatial requested") }.count == cases.count)
 }
 
 @Test @MainActor func redmi8ProDoesNotRetryAPendingSpatialReadOnANewConnection() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() }
     try await session.open()
     await session.refresh()
     radio.nextReadbacks[29]=[[0],[0]]
     var readBack=false
-    session.onDiagnostic={ _ in readBack=true }
+    session.onDiagnostic={ line in readBack=line.hasPrefix("Redmi spatial requested") }
     let pending=Task { try await session.setSpatial(2) }
     defer { pending.cancel() }
     for _ in 0..<100 where !readBack { try await Task.sleep(for:.milliseconds(5)) }
@@ -496,7 +640,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func redmi8ProSpatialRequiresFreshMatchingModeAndSingleValidByte() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() }
     try await session.open()
     await session.refresh()
@@ -516,7 +660,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func redmi8ProSpatialRulesDoNotLoosenOtherModels() async throws {
-    let radio=XiaomiRadio(.redmi6pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi6pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     defer { session.close() }
     try await session.open()
     await session.refresh()
@@ -527,7 +671,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiFindRequiresFreshOutOfEarStatusAndCloseRejectsStaleNotifications() async throws {
-    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try ModelCatalog())
+    let radio=XiaomiRadio(.redmi8pro),session=XiaomiSession(transport:radio,name:radio.profile.name,catalog:try xiaomiCatalog.get())
     try await session.open();await session.refresh();radio.config[12]=[8]
     do { _ = try await session.find(true);Issue.record("Find sound sent while worn") }
     catch { #expect(error as? ProtocolError == .unsupported) }
@@ -555,7 +699,7 @@ func xiaomiBuds4ProCanStopAfterLostOrInvalidFindReadback(_ timeout:Bool) async t
 }
 
 @Test @MainActor func xiaomiSystemBatteryProfilesNeverOpenMMAOrExposeSettings() async throws {
-    let radio=XiaomiBatteryRadio(),session=DeviceSession(transport:radio,name:XiaomiProfile.basicS.name,catalog:try ModelCatalog())
+    let radio=XiaomiBatteryRadio(),session=DeviceSession(transport:radio,name:XiaomiProfile.basicS.name,catalog:try xiaomiCatalog.get())
     defer { session.close() };try await session.open()
     #expect(session.ready && session.model?.id == "xiaomi:basicS" && session.model?.singleBattery == true)
     #expect(session.state.batteries[.left]?.percent == 65 && session.state.batteries[.right] == nil)

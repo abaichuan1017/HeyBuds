@@ -686,6 +686,68 @@ func panelShowsBluetoothLinkColorWithoutAControlSession(dark:Bool) async throws 
     #expect(AppModel.connectionFailureMessage(kind:"RFCOMM",error:generic) == "RFCOMM: "+generic.localizedDescription)
 }
 
+// Reproduce #7: the control channel is healthy but spatial audio stays off.
+@MainActor private final class RedmiSpatialRadio:EarbudTransport {
+    var onEvent:((TransportEvent)->Void)?
+    let label="RFCOMM"
+    var codec=XiaomiFrameCodec()
+    var opens=0,closes=0,writes=0
+    func open() async throws { opens += 1 }
+    func close() { closes += 1 }
+    func send(_ bytes:Data) async throws {
+        for frame in codec.feed(bytes) where frame.isRequest {
+            let reply:XiaomiFrame
+            switch frame.opcode {
+            case 2:reply=frame.reply([5,3,0x27,0x17,0x50,0xE3,5,1,0x12,0x37,0x12,0x37,4,7,90,90,50])
+            case 0xF3 where frame.payload == [0,30]:reply=frame.reply([3,0,30,2])
+            case 0xF2 where frame.payload == [3,0,29,3]:writes += 1;reply=frame.reply()
+            default:reply=frame.reply(status:9)
+            }
+            onEvent?(.data(try XiaomiFrameCodec.encode(reply)))
+        }
+    }
+}
+
+@Test @MainActor func redmiSpatialMismatchCannotDisconnectOrAutomaticallyRetryAudio() async throws {
+    let device=DeviceCandidate(id:"fixture-a",name:"REDMI Buds 8 Pro",audioConnected:true,
+                               classicAddress:"fixture-address",family:.xiaomi)
+    let radio=RedmiSpatialRadio()
+    var audioCloses=0
+    let fixture=try AppFixture(discover:{ _ in [device] },configure:{ services in
+        services.makeSession={ _,_,_,_,catalog in
+            DeviceSession(transport:radio,name:device.name,catalog:catalog,family:.xiaomi)
+        }
+        services.closeAudio={ _ in audioCloses += 1 }
+    })
+    defer { fixture.cleanup() }
+    let app=try #require(fixture.app)
+    app.autoReconnect=true
+    await app.panelOpened()
+    try await eventually { app.ready && app.state.spatial == 0 }
+    let closes=radio.closes
+    app.perform { try await $0.setSpatial(1) }
+    try await eventually { !app.operationBusy }
+    await app.panelOpened()
+    #expect(app.error != nil && app.ready && app.state.spatial == 0)
+    #expect(radio.writes == 1 && radio.opens == 1 && radio.closes == closes && audioCloses == 0)
+    #expect(!fixture.retry.entered)
+    app.disconnect(audio:true)
+    try await eventually { audioCloses == 1 }
+    await app.panelOpened()
+    #expect(!app.ready && !app.connecting && radio.opens == 1)
+    app.connect()
+    try await eventually { app.ready && app.state.spatial == 0 }
+    #expect(radio.opens == 2 && audioCloses == 1)
+    let history=try #require(app.diagnosticSnapshot()["events"] as? [String])
+    #expect(history.filter { $0.hasPrefix("Redmi spatial requested 1, enabled false") }.count == 3)
+    #expect(history.filter { $0.hasPrefix("Redmi control start") || $0.hasPrefix("Audio disconnect") } == [
+        "Redmi control start, panelOpen, audio connected true",
+        "Audio disconnect requested from Bluetooth button",
+        "Redmi control start, action, audio connected true"
+    ])
+    #expect(!history.joined().contains("fixture-address"))
+}
+
 @Test @MainActor func stalledRedmiControlRetryPreservesAudioAndWaitsForUserOrNewLink() async throws {
     var connected = true
     var changes: (() -> Void)?

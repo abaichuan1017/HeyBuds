@@ -226,7 +226,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                 self.connectionEventPending=false
                 guard await self.rescan(), !Task.isCancelled else { return }
                 if self.canAutoReconnect, self.learningID == nil, !self.ready, !self.connecting, self.retryTask == nil,
-                   let device=self.candidate, device.audioConnected, self.supportsConnection(device) { self.connect() }
+                   let device=self.candidate, device.audioConnected, self.supportsConnection(device) { self.connect(trigger:.systemEvent) }
                 // Read immediately, then recheck once the OS has had time to settle.
                 // Notifications arriving in the same window share the next scan.
                 guard needsFollowUp || self.connectionEventPending else { break }
@@ -247,7 +247,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             guard await self.rescan(), !Task.isCancelled, !self.sleeping, !self.manualDisconnect, !self.controlReconnectRequired,
                   self.connectTask == nil, !self.ready, !self.connecting,
                   let candidate=self.candidate, candidate.audioConnected, self.supportsConnection(candidate) else { return }
-            self.connect()
+            self.connect(trigger:.startup)
         }
     }
     func panelOpened() async {
@@ -255,7 +255,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         guard await rescan(), token == connectionToken, !stopped, !sleeping,
               canAutoReconnect, learningID == nil, connectTask == nil, !ready, !connecting,
               let candidate, candidate.audioConnected, supportsConnection(candidate) else { return }
-        connect()
+        connect(trigger:.panelOpen)
     }
     @discardableResult func rescan() async -> Bool {
         guard !sleeping, !stopped else { return false }
@@ -369,12 +369,13 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         stalledControlID = nil
         error=nil
         if let candidate, !supportsConnection(candidate) { onStatusChange?() }
-        else { connect() }
+        else { connect(trigger:.selection) }
     }
+    private enum ConnectionTrigger:String { case action, startup, systemEvent, panelOpen, selection, retry }
     func connect() {
-        connect(learning: nil)
+        connect(trigger:.action)
     }
-    private func connect(learning: LocalService?) {
+    private func connect(learning: LocalService?=nil,trigger:ConnectionTrigger) {
         guard !connecting, !sleeping, !stopped else { return }
         guard let candidate else { error=L("先在系统蓝牙设置中配对耳机。","Pair your earbuds in Bluetooth settings first."); return }
         let saved = applicableProfile(candidate)
@@ -403,6 +404,9 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
             // This profile starts a bounded async SDP query which also brings
             // up the baseband link. Do not block it on a synchronous openConnection.
             let startsWithSDP = family == .xiaomi && XiaomiProfile.named(candidate.protocolName) == .redmi8pro
+            if startsWithSDP {
+                self.recordDiagnostic("Redmi control start, \(trigger.rawValue), audio connected \(candidate.audioConnected)")
+            }
             if !candidate.audioConnected, !startsWithSDP, let address = candidate.classicAddress {
                 await self.services.openAudio(address)
             }
@@ -437,6 +441,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                     }
                     s.onClose = { [weak self,weak s] reason in
                         guard let self, self.session === s else { return }
+                        if startsWithSDP { self.recordDiagnostic("Redmi control channel lost") }
                         self.invalidateOperation();self.sessionID=UUID()
                         self.phase="idle"; self.error=reason; self.revision += 1
                         self.updateBatteries()
@@ -508,7 +513,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
                   self.connectionToken == connection else { return }
             // Discovery may select a different connected device. It gets a new attempt.
             if self.selectedID != device { self.retry=0 }
-            if self.candidate?.audioConnected == true { self.connect() }
+            if self.candidate?.audioConnected == true { self.connect(trigger:.retry) }
         }
     }
     private func invalidateOperation() {
@@ -523,6 +528,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         updateBatteries()
         onStatusChange?()
         if audio, let address=candidate?.classicAddress {
+            recordDiagnostic("Audio disconnect requested from Bluetooth button")
             audioCloseTask=Task { [services] in await services.closeAudio(address) }
         }
     }
@@ -584,7 +590,7 @@ func L(_ chinese:String,_ english:String) -> String { UserDefaults.standard.stri
         guard !stopped, !sleeping, !operationBusy, localSession?.awaitingRestore != true, matchesForLearning(device),
               candidate?.localServices.contains(service) == true else { return }
         disconnect(audio: false)
-        connect(learning: service)
+        connect(learning: service,trigger:.action)
     }
 
     func saveLocal(_ device: DeviceCandidate) {

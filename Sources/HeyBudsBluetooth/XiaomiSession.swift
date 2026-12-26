@@ -32,6 +32,14 @@ import HeyBudsProtocol
     private var retiredSequences:Set<UInt8>=[]
     private var configs:[UInt16:[UInt8]]=[:]
     private var unavailable:Set<UInt16>=[]
+    // One spatial control, three observed read paths. The 8 Pro can expose its
+    // state on 30 while 29 remains the write register. Never probe by writing.
+    private enum SpatialPath:CaseIterable {
+        case mirror, app, legacy
+        var type:UInt8 { self == .legacy ? 0xC0 : 0xC4 }
+        var readID:UInt16 { self == .mirror ? 30 : 29 }
+    }
+    private var redmiSpatialPath:SpatialPath?
     private var observedGestureRows:Set<UInt8>=[]
     private var observedFind=false
     private var noiseRevision:UInt64=0
@@ -47,14 +55,16 @@ import HeyBudsProtocol
         channel=ControlChannel(transport:transport,timeout:timeout,decode:{ codec.feed($0) },reset:{ codec.reset() },acknowledge:{ frame in
             if let response=auth.reply(frame) { return response }
             guard frame.needsReply,[UInt8(0x0E),0xF4].contains(frame.opcode) else { return nil }
-            return try? XiaomiFrameCodec.encode(frame.reply(type:(selected?.requestType ?? 0xC4) & 7))
+            // The 8 Pro can send C4 app notifications alongside its C0 Mac traffic.
+            let target:UInt8=selected == .redmi8pro && frame.type & 7 == 4 ? 4 : (selected?.requestType ?? 0xC4) & 7
+            return try? XiaomiFrameCodec.encode(frame.reply(type:target))
         })
         channel.onMessage={ [weak self] frame in self?.notification(frame) }
         channel.onClose={ [weak self] reason in self?.close();self?.onClose?(reason) }
     }
     private var allowedConfigs:Set<UInt16> { Set(model?.function["xiaomiConfigIDs"].elements.compactMap { $0.int.flatMap(UInt16.init(exactly:)) } ?? []) }
-    private func acceptsReply(_ frame:XiaomiFrame) -> Bool {
-        !frame.isRequest && (frame.type & 7 == (profile?.requestType ?? 0xC4) & 7 || frame.type & 7 == 7)
+    private func acceptsReply(_ frame:XiaomiFrame,type:UInt8) -> Bool {
+        !frame.isRequest && (frame.type & 7 == type & 7 || frame.type & 7 == 7)
     }
     private func check(_ token:UUID) throws {
         try Task.checkCancellation();guard active,generation == token else { throw ProtocolError.disconnected }
@@ -86,12 +96,14 @@ import HeyBudsProtocol
             ready=true;onChange?()
         } catch { if generation == token { close() };throw error }
     }
-    private func request(_ opcode:UInt8,_ payload:[UInt8],optional:Bool=false) async throws -> XiaomiFrame {
+    private func request(_ opcode:UInt8,_ payload:[UInt8],optional:Bool=false,type:UInt8?=nil) async throws -> XiaomiFrame {
         let token=generation,seq=try nextSequence()
-        let bytes=try XiaomiFrameCodec.encode(XiaomiFrame(type:profile?.requestType ?? 0xC4,opcode:opcode,sequence:seq,payload:payload))
+        let target=type ?? profile?.requestType ?? 0xC4
+        let bytes=try XiaomiFrameCodec.encode(XiaomiFrame(type:target,opcode:opcode,sequence:seq,payload:payload))
         do {
-            let result=try await channel.request(bytes,timeout:optional ? min(channel.timeout,0.8) : nil,retireOnTimeout:!optional,matching:{ [self] frame in
-                acceptsReply(frame) && frame.opcode == opcode && frame.sequence == seq
+            let timeout=optional ? min(channel.timeout,opcode == 0xF2 ? 1 : 0.8) : nil
+            let result=try await channel.request(bytes,timeout:timeout,retireOnTimeout:!optional,matching:{ [self] frame in
+                acceptsReply(frame,type:target) && frame.opcode == opcode && frame.sequence == seq
             })
             try check(token)
             guard result.status == 0 else { throw ProtocolError.rejected(result.status) }
@@ -110,7 +122,7 @@ import HeyBudsProtocol
         guard let profile else { throw ProtocolError.unsupported }
         let token=generation,seq=try nextSequence()
         let frame=try await channel.request(XiaomiFrameCodec.encode(XiaomiFrame(type:profile.requestType,opcode:2,sequence:seq,payload:profile.deviceInfoMask)),matching:{ [self] frame in
-            if acceptsReply(frame),frame.opcode == 2,frame.sequence == seq { return true }
+            if acceptsReply(frame,type:profile.requestType),frame.opcode == 2,frame.sequence == seq { return true }
             return profile == .redmi6lite && frame.isRequest && frame.opcode == 0x0E &&
                 XiaomiProtocol.records(frame.payload,idBytes:1)?[0].flatMap(XiaomiProtocol.batteries) != nil
         })
@@ -209,16 +221,49 @@ import HeyBudsProtocol
         }
         onChange?();return true
     }
+    private func configValue(_ id:UInt16,optional:Bool,type:UInt8?=nil) async throws -> [UInt8] {
+        let frame=try await request(0xF3,[UInt8(id >> 8),UInt8(truncatingIfNeeded:id)],optional:optional,type:type)
+        guard let rows=XiaomiProtocol.records(frame.payload,idBytes:2),rows.count == 1,
+              let value=rows[id] else { throw ProtocolError.invalidPayload }
+        return value
+    }
+    private func redmiSpatialValue() async throws -> [UInt8] {
+        // Pin the first supported path for this connection. A failed verification
+        // must never switch to an echo of our write on another register.
+        if let path=redmiSpatialPath {
+            return try await configValue(path.readID,optional:true,type:path.type)
+        }
+        let token=generation
+        for path in SpatialPath.allCases {
+            do {
+                let value=try await configValue(path.readID,optional:true,type:path.type)
+                guard valid(29,value) else { throw ProtocolError.invalidPayload }
+                redmiSpatialPath=path
+                onDiagnostic?("Redmi spatial read \(path.readID), target \(path.type & 7)")
+                return value
+            } catch let error as ProtocolError {
+                try check(token)
+                guard path != .legacy else { throw error }
+                switch error {
+                case .timeout(0),.rejected,.invalidPayload:continue
+                default:throw error
+                }
+            }
+        }
+        throw ProtocolError.unsupported
+    }
     @discardableResult private func readConfig(_ id:UInt16,optional:Bool=false) async throws -> [UInt8] {
         guard allowedConfigs.contains(id),!optional || !unavailable.contains(id) else { throw ProtocolError.unsupported }
+        let token=generation
         do {
             // A lost find readback must retire its sequence, not the channel needed to stop ringing.
-            let frame=try await request(0xF3,[UInt8(id >> 8),UInt8(truncatingIfNeeded:id)],optional:optional || id == 9)
-            guard let rows=XiaomiProtocol.records(frame.payload,idBytes:2),rows.count == 1,
-                  let value=rows[id],apply(id,value) else { throw ProtocolError.invalidPayload }
+            let value = profile == .redmi8pro && id == 29
+                ? try await redmiSpatialValue()
+                : try await configValue(id,optional:optional || id == 9)
+            guard apply(id,value) else { throw ProtocolError.invalidPayload }
             return value
         } catch {
-            if active {
+            if active,generation == token {
                 // A timeout or a malformed reply can recover on the next refresh.
                 if optional,case ProtocolError.rejected = error { unavailable.insert(id) }
                 if configs.removeValue(forKey:id) != nil { onChange?() }
@@ -243,7 +288,11 @@ import HeyBudsProtocol
     private func notification(_ frame:XiaomiFrame) {
         guard active,frame.isRequest,(identified || profile == .redmi6lite || profile == .clip),authentication.machine == nil else { return }
         if frame.opcode == 0xF4,let records=XiaomiProtocol.records(frame.payload,idBytes:2) {
-            for (id,value) in records { apply(id,value) }
+            for (id,value) in records {
+                if profile == .redmi8pro, id == 29 || id == 30 {
+                    if id == redmiSpatialPath?.readID { apply(29,value) }
+                } else { apply(id,value) }
+            }
         } else if frame.opcode == 0x0E,let records=XiaomiProtocol.records(frame.payload,idBytes:1) {
             let batteryID:UInt16=profile == .clip ? 4 : 0
             if let bytes=records[batteryID],applyBattery(bytes) { onChange?() }
@@ -317,16 +366,37 @@ import HeyBudsProtocol
         }
         return reading == nil || reading == read
     }
+    private func writeRedmiSpatial(_ payload:[UInt8]) async throws {
+        guard let path=redmiSpatialPath else { throw ProtocolError.unsupported }
+        do {
+            _ = try await request(0xF2,payload,optional:true,type:path.type)
+            onDiagnostic?("Redmi spatial write acknowledged")
+        } catch ProtocolError.timeout(0) {
+            // No ACK on some firmware. Only a new matching F3 can confirm it.
+            onDiagnostic?("Redmi spatial write acknowledgement missing")
+        } catch ProtocolError.rejected(let status) {
+            onDiagnostic?("Redmi spatial write rejected, status \(status)")
+            throw ProtocolError.rejected(status)
+        }
+    }
     private func writeConfig(_ id:UInt16,_ value:[UInt8],readbackID:UInt16?=nil,confirm:([UInt8]) -> Bool) async throws -> WriteOutcome {
         let token=generation
-        try await send(0xF2,XiaomiProtocol.config(id,value))
+        let payload=try XiaomiProtocol.config(id,value)
+        let redmiSpatial=profile == .redmi8pro && id == 29
+        if redmiSpatial { try await writeRedmiSpatial(payload) }
+        else { try await send(0xF2,payload) }
         for attempt in 0..<3 {
             try check(token)
-            let actual=try await readConfig(readbackID ?? id)
-            if confirm(actual) { return .confirmed }
+            do {
+                let actual=try await readConfig(readbackID ?? id)
+                if confirm(actual) { return .confirmed }
+            } catch ProtocolError.timeout(0) where redmiSpatial && attempt < 2 {
+                try check(token)
+                onDiagnostic?("Redmi spatial read timed out")
+            }
             if attempt < 2 {
                 // Keep the fast retry. Allow a slow 8 Pro spatial change to settle before the final read.
-                let lateSpatialRead = profile == .redmi8pro && id == 29 && attempt == 1
+                let lateSpatialRead = redmiSpatial && attempt == 1
                 try await Task.sleep(for:.milliseconds(lateSpatialRead ? 1500 : 120))
             }
         }
@@ -399,7 +469,12 @@ import HeyBudsProtocol
         guard canWrite(Command.setSpatial),model?.spatialModes.contains(mode) == true else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
         let modeBits:UInt8=0x09 // enabled and head tracking
-        let current=try await readConfig(29)[0],value=(current & ~modeBits) | (mode == 0 ? 0 : mode == 1 ? 1 : modeBits)
+        let current=try await readConfig(29)[0]
+        // Only seed an empty mirror when enabling. Preserve all nonzero
+        // preferences and the single-register behavior used by EncoDeck.
+        let useDefault = current == 0 && mode != 0 && redmiSpatialPath == .mirror
+        let preferences:UInt8=useDefault ? 2 : current & ~modeBits
+        let value=preferences | (mode == 0 ? 0 : mode == 1 ? 1 : modeBits)
         return try await writeConfig(29,[value]) { actual in
             guard profile == .redmi8pro else { return actual == [value] }
             // EncoDeck #23: firmware can change preference and surround bits during a mode switch.
@@ -460,6 +535,7 @@ import HeyBudsProtocol
         active=false;ready=false;identified=false;generation=UUID();poll?.cancel();poll=nil
         channel.close();authentication.machine=nil;authentication.failure=nil
         observedGestureRows=[];observedFind=false
+        redmiSpatialPath=nil
         configs=[:];unavailable=[];retiredSequences=[];noiseStrengths=[:];wearUnavailable=false;state=DeviceState();onChange?()
     }
 }
