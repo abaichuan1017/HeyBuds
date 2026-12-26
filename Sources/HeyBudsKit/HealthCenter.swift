@@ -15,6 +15,11 @@ package struct ListeningDay: Codable, Equatable {
         let average = weightedVolume / volumeSeconds
         return (0...1).contains(average) ? Int((100 * average).rounded()) : nil
     }
+    mutating func merge(_ day: ListeningDay) {
+        seconds += day.seconds
+        weightedVolume += day.weightedVolume
+        volumeSeconds += day.volumeSeconds
+    }
     mutating func add(_ interval: TimeInterval, volume: Float?) {
         seconds += interval
         guard let volume, (0...1).contains(volume) else { return }
@@ -28,7 +33,17 @@ struct ListeningHistory: Codable {
     mutating func prune(now: Date, calendar: Calendar) {
         let today = calendar.startOfDay(for: now)
         guard let cutoff = calendar.date(byAdding: .day, value: -6, to: today) else { return }
-        days = days.filter { $0.key >= cutoff && $0.key <= today }
+        // A saved midnight may fall after today's local midnight following
+        // a time-zone change. Keep the original keys to avoid shifting them
+        // again every time the user travels.
+        days = days.filter { (cutoff...today).contains(calendar.startOfDay(for: $0.key)) }
+    }
+    func localDays(calendar: Calendar) -> [Date: ListeningDay] {
+        var summary: [Date: ListeningDay] = [:]
+        for (date, day) in days {
+            summary[calendar.startOfDay(for: date), default: ListeningDay()].merge(day)
+        }
+        return summary
     }
     mutating func append(from: Date, to: Date, volume: Float?, calendar: Calendar) {
         guard to > from else { return }
@@ -82,6 +97,7 @@ package struct HealthOptions: Codable, Equatable {
     package private(set) var options = HealthOptions()
     package private(set) var posture: PostureSession?
     package private(set) var denied = false
+    package private(set) var historyUnavailable = false
     package var hasRoute: Bool { route != nil }
     package var hasHistory: Bool { !history.days.isEmpty || segment != nil }
     private static let flag = "health.enabled"
@@ -112,28 +128,29 @@ package struct HealthOptions: Codable, Equatable {
         bothOut = out
         record(active: outputActive && !out, volume: volume)
     }
-    func attach(_ candidate: DeviceCandidate?) {
+    func attach(_ candidate: DeviceCandidate?, wear: DeviceState? = nil, t500: Bool = false) {
         guard enabled else { return }
         let key = candidate.map { Data(SHA256.hash(data: Data($0.id.utf8))).base64EncodedString() }
         let next = candidate?.audioConnected == true && candidate?.visibility != .nonAudio ? candidate?.audioRoute : nil
-        if key == current {
-            guard next != route else { return }
-            // The same headphones may switch between stereo and call output
-            // without changing the Bluetooth control session.
+        let changed = key != current || next != route
+        if key != current {
+            detach()
+            guard let key else { return }
+            current = key
+            options = load(HealthOptions.self, "health.options." + key) ?? HealthOptions()
+            let saved = load([String: ListeningHistory].self, Self.archive)
+            historyUnavailable = saved == nil && defaults.object(forKey: Self.archive) != nil
+            records = saved ?? [:]
+            prune()
+            history = records[key] ?? ListeningHistory()
+        } else if next != route {
+            // A switch from stereo to call audio keeps the same control session.
             stopListening()
-            route = next
-            startListening()
-            return
         }
-        detach()
-        guard let key else { return }
-        current = key
-        route = next
-        options = load(HealthOptions.self, "health.options." + key) ?? HealthOptions()
-        records = load([String: ListeningHistory].self, Self.archive) ?? [:]
-        prune()
-        history = records[key] ?? ListeningHistory()
-        startListening()
+        if changed { route = next }
+        // Core Audio reports the initial stream and volume synchronously.
+        if let wear { updateWear(wear, t500: t500) }
+        if changed { startListening() }
     }
     private func load<T: Decodable>(_ type: T.Type, _ key: String) -> T? {
         defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }
@@ -144,8 +161,10 @@ package struct HealthOptions: Codable, Equatable {
             records[key]?.prune(now: date, calendar: .current)
             if records[key]?.days.isEmpty == true { records.removeValue(forKey: key) }
         }
+        guard !historyUnavailable else { return }
         if records.isEmpty { defaults.removeObject(forKey: Self.archive) }
-        else { defaults.set(try? JSONEncoder().encode(records), forKey: Self.archive) }
+        else if let encoded = try? JSONEncoder().encode(records) { defaults.set(encoded, forKey: Self.archive) }
+        else { historyUnavailable = true }
     }
     private func detach() {
         endPosture()
@@ -196,13 +215,14 @@ package struct HealthOptions: Codable, Equatable {
         if segment != nil { segment = now() }
         records.removeAll()
         defaults.removeObject(forKey: Self.archive)
+        historyUnavailable = false
     }
     package func totals(through date: Date) -> [Date: ListeningDay] {
         guard enabled else { return [:] }
         var summary = history
         if let segment { summary.append(from: segment, to: date, volume: volume, calendar: .current) }
         summary.prune(now: date, calendar: .current)
-        return summary.days
+        return summary.localDays(calendar: .current)
     }
     private func startListening() {
         guard enabled, options.listening, let route else { return }

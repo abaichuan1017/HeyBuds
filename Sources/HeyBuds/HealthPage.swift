@@ -30,6 +30,12 @@ struct HealthPage: View {
                 }
             }
             note(L("数据仅保留在这台 Mac 上，供日常参考。","Data stays on this Mac for personal reference."))
+            if health.historyUnavailable {
+                Label(L("无法读写听音记录，已保留原数据，暂不保存新记录。可清除所有耳机的听音记录后重新开始。",
+                        "Listening history is unavailable. Existing data is preserved and new activity isn’t being saved. Clear history for all headphones to start over."),
+                      systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
             Button(L("清除所有耳机的听音记录…","Clear listening history for all headphones…")) { clear = true }
                 .buttonStyle(.link).font(.caption)
                 .alert(L("清除所有听音记录？","Clear all listening history?"), isPresented: $clear) {

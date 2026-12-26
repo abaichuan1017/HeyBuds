@@ -223,3 +223,98 @@ import HeyBudsProtocol
     #expect(today.seconds == 40 && today.percentage == 50)
     center.setEnabled(false)
 }
+
+@Test @MainActor func healthChecksWearBeforeInitialVolumeAndRouteChanges() throws {
+    let suite = "health.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    var headphones = DeviceCandidate(id: "headphones", name: "Test", audioConnected: true, classicAddress: nil,
+                                     audioRoute: .init(uid: "media", objectID: 1))
+    var high = false, notifications = 0
+    let center = HealthCenter(defaults: defaults) { _, update in
+        update(true, high ? 0.95 : 0.25)
+        return {}
+    }
+    center.deliver = { _ in notifications += 1 }
+    center.setEnabled(true)
+    center.attach(headphones)
+    center.update { $0.highVolume = true }
+    center.setEnabled(false)
+    high = true
+    var unworn = DeviceState()
+    unworn.placement = [.left: 1, .right: 4]
+    center.setEnabled(true)
+    center.attach(headphones, wear: unworn)
+    #expect(center.listeningSince == nil && notifications == 0)
+    var worn = DeviceState()
+    worn.placement = [.left: 3, .right: 7]
+    high = false
+    headphones.audioRoute = .init(uid: "voice", objectID: 2)
+    center.attach(headphones, wear: worn)
+    #expect(center.listeningSince != nil && notifications == 0)
+    high = true
+    headphones.audioRoute = .init(uid: "media", objectID: 1)
+    unworn.placement = [.left: 0, .right: 0]
+    center.attach(headphones, wear: unworn, t500: true)
+    #expect(center.listeningSince == nil && notifications == 0)
+    center.attach(headphones, wear: worn)
+    #expect(center.listeningSince != nil && notifications == 1)
+    center.setEnabled(false)
+}
+
+@Test @MainActor func damagedHealthArchiveSurvivesUntilExplicitClear() throws {
+    let suite = "health.tests." + UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let key = "health.listening.v1"
+    let device = DeviceCandidate(id: "test", name: "Test", audioConnected: true, classicAddress: nil,
+                                 audioRoute: .init(uid: "media", objectID: 1))
+    var now = Calendar.current.startOfDay(for: Date()).addingTimeInterval(3600)
+    var callback: ((Bool, Float?) -> Void)?
+    let center = HealthCenter(defaults: defaults, now: { now }, observe: { _, update in callback = update; return {} })
+    center.setEnabled(true)
+    center.attach(device)
+    #expect(!center.historyUnavailable)
+    callback?(true, 0.25)
+    now.addTimeInterval(60)
+    callback?(false, nil)
+    center.attach(nil)
+    let bytes = try #require(defaults.data(forKey: key))
+    var mixed = try #require(JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+    mixed["other"] = ["days":"malformed"]
+    let damaged = try JSONSerialization.data(withJSONObject: mixed)
+    defaults.set(damaged, forKey: key)
+    center.attach(device)
+    #expect(center.historyUnavailable && defaults.data(forKey: key) == damaged)
+    callback?(true, 0.9)
+    now.addTimeInterval(120)
+    center.setEnabled(false)
+    #expect(defaults.data(forKey: key) == damaged)
+    center.setEnabled(true)
+    center.attach(device)
+    #expect(center.historyUnavailable && defaults.data(forKey: key) == damaged)
+    center.clearHistory()
+    #expect(!center.historyUnavailable && defaults.object(forKey: key) == nil)
+    callback?(true, 0.25)
+    now.addTimeInterval(30)
+    center.attach(nil)
+    center.attach(device)
+    #expect(!center.historyUnavailable && center.totals(through: now).values.first?.seconds == 30)
+    center.setEnabled(false)
+}
+
+@Test func listeningKeepsWeightedTotalsAcrossTimeZones() throws {
+    var west = Calendar(identifier: .gregorian)
+    west.timeZone = try #require(TimeZone(secondsFromGMT: 8 * 3600))
+    var east = west
+    east.timeZone = try #require(TimeZone(secondsFromGMT: 9 * 3600))
+    let now = Date(timeIntervalSince1970: 8640000)
+    var history = ListeningHistory()
+    history.append(from: now.addingTimeInterval(-900), to: now, volume: 0.25, calendar: west)
+    history.prune(now: now, calendar: east)
+    #expect(history.localDays(calendar: east)[east.startOfDay(for: now)]?.seconds == 900)
+    history.append(from: now, to: now.addingTimeInterval(300), volume: 0.75, calendar: east)
+    let merged = try #require(history.localDays(calendar: east)[east.startOfDay(for: now)])
+    #expect(merged.seconds == 1200 && merged.percentage == 38)
+    #expect(history.days[west.startOfDay(for: now)]?.seconds == 900)
+}

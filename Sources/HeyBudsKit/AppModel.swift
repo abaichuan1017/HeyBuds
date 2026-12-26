@@ -22,8 +22,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     }
     private func syncHealth() {
         guard role == .controller, health.enabled else { return }
-        health.attach(sleeping || stopped || pausedForSetup ? nil : candidate)
-        health.updateWear(state, t500: model?.isT500 == true)
+        health.attach(sleeping || stopped || pausedForSetup ? nil : candidate,
+                      wear: state, t500: model?.isT500 == true)
     }
     @ObservationIgnored private let handoff: ControlHandoff?
     @ObservationIgnored private var resumeControls: (id: String, key: String)?
