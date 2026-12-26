@@ -28,6 +28,8 @@ public struct OPOFrame: Equatable, Sendable {
 /// Extended/ambiguous length encodings are deliberately not guessed.
 public struct OPOFrameCodec: Sendable {
     private var buffer: [UInt8] = []
+    // Some realme builds mark an otherwise complete, unsliced frame as 04.
+    package var acceptsRealmeHeader = false
     public init() {}
     public static func encode(_ frame: OPOFrame) throws -> Data {
         guard frame.payload.count <= 248 else { throw ProtocolError.invalidPayload }
@@ -44,7 +46,7 @@ public struct OPOFrameCodec: Sendable {
             guard buffer.count >= 9 else { return frames }
             let total = Int(buffer[1]) + 2
             let count = Int(buffer[7]) | Int(buffer[8]) << 8
-            guard total >= 9, total == 9 + count, buffer[2] == 0, buffer[3] == 0 else {
+            guard total >= 9, total == 9 + count, (buffer[2] == 0 || (acceptsRealmeHeader && buffer[2] == 4)), buffer[3] == 0 else {
                 buffer.removeFirst(); continue
             }
             guard buffer.count >= total else { return frames }

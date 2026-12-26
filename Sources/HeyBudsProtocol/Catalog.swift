@@ -104,7 +104,7 @@ public struct DeviceModel: Identifiable, Sendable {
     public var hasMultiDevice: Bool { function["multiDevicesConnect"].enabled || !function["multiConnectFunctions"].elements.isEmpty }
     public func hostOperationAvailable(_ functionType:String,firmware:Int?) -> Bool {
         let entries=function["multiConnectFunctions"].elements
-        guard !entries.isEmpty else { return hasMultiDevice }
+        guard !entries.isEmpty else { return hasMultiDevice && !function["dualToggleOnly"].enabled }
         guard let entry=entries.first(where:{$0["functionType"].text == functionType}) else { return false }
         let minimum=entry["minFirmVersion"].int ?? 0
         return minimum == 0 || firmware.map { $0 >= minimum } == true
@@ -118,7 +118,7 @@ public struct DeviceModel: Identifiable, Sendable {
         let list: [(String,String,UInt8)] = [("wearDetection","wear",4),("vocalEnhance","voice",9),
             ("hearingEnhancement","hearing",0x0B),("multiDevicesConnect","dual",0x11),
             ("autoAnswerCalls","autoAnswer",0x12),
-            ("longPowerMode","longBattery",0x17),("spineHealth","posture",0x22)]
+            ("windReduction","wind",0x1A),("longPowerMode","longBattery",0x17),("spineHealth","posture",0x22)]
         var result = list.filter { function[$0.0].enabled }.map { FeatureDefinition($0.1,$0.2) }
         if hasSpatialSound { result.append(FeatureDefinition("spatialSound",0x1B)) }
         return result
@@ -149,7 +149,7 @@ public struct ModelCatalog: Sendable {
         }
         let raw = try resource("DeviceModels"), enco = try resource("EncoDeckModels")
         let zh = try resource("EqModeNames")["mapping"], en = try resource("EqModeNames.en")["mapping"]
-        var imported = (raw["whiteList"].elements + enco["whiteList"].elements).compactMap { entry -> DeviceModel? in
+        var imported = (raw["whiteList"].elements + enco["whiteList"].elements + OppoRevisions.newEntries).compactMap { entry -> DeviceModel? in
             guard let id = entry["id"].text, let name = entry["name"].text else { return nil }
             var noise: [NoiseOption] = []
             if id == "066452" {
@@ -184,6 +184,7 @@ public struct ModelCatalog: Sendable {
             return DeviceModel(raw:entry,id:id,name:name,brand:entry["brand"].text ?? "OPPO",
                 aliases:entry["children"].elements.compactMap { $0["name"].text },noiseOptions:noise,presets:presets)
         }
+        imported = imported.map(OppoRevisions.enrich)
         for name in ["MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels","AccessoryModels"] {
             let migrated = try resource(name)
             for entry in migrated["models"].elements {
@@ -214,6 +215,13 @@ public struct ModelCatalog: Sendable {
         }
     }
     public func model(productID: String?, name: String, override: String? = nil) -> DeviceModel? {
+        // A shared product code alone cannot resolve the hardware. A manual
+        // selection is not independent evidence of the identity either.
+        if let code=productID?.uppercased(),let candidates=OppoRevisions.shared[code] {
+            guard let exact=byName[EarbudFamily.normalize(name)], candidates.contains(exact.id) else { return nil }
+            return exact
+        }
+        if let code=productID?.uppercased(),OppoRevisions.readOnly.contains(code) { return byID[code] }
         if let override, let model=byID[override] { return model }
         if let productID { return byProductID[productID.lowercased()] }
         // Match longest names first: FreeBuds Pro must not capture Pro 2/3/4/5.

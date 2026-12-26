@@ -92,6 +92,15 @@ public struct DeviceState: Sendable {
     }
 
     public mutating func applyNoise(_ payload: [UInt8], t500: Bool, model:DeviceModel? = nil) {
+        if let model, model.realmeNoise {
+            let body = payload.first == 0 ? payload.dropFirst() : payload[...]
+            guard (3...6).contains(body.count), body.prefix(2).elementsEqual([1,1]),
+                  body.dropFirst(3).allSatisfy({ $0 == 0 }),
+                  let option=model.noiseOptions.first(where:{ $0.writeBytes == [body[body.startIndex+2]] }) else { return }
+            noise=option.mode
+            liveNoise=nil
+            return
+        }
         if t500 {
             guard payload.count >= 3, payload[0] == 1 else { return }
             noise = [UInt8(1):.off,2:.transparency,4:.light,8:.deep,0x10:.medium,0x20:.smart][payload[2]]
@@ -140,7 +149,9 @@ public struct DeviceState: Sendable {
         case 0x812A: if p.count >= 2, p[0] == 0 { spatial=p[1] }
         case 0x810D:
             if p.count >= 2, p[0] == 0, p.count >= 2 + Int(p[1])*2 {
-                switches = Dictionary((0..<Int(p[1])).map { (p[2+$0*2],p[3+$0*2] != 0) },uniquingKeysWith: { _,new in new })
+                let values = Dictionary((0..<Int(p[1])).map { (p[2+$0*2],p[3+$0*2] != 0) },uniquingKeysWith: { _,new in new })
+                if model?.isOppoRevision == true && p[1] == 1 { switches.merge(values) { _,new in new } }
+                else { switches=values }
             }
         case 0x8109: applyPlacement(p,response:true,t500:t500)
         case 0x8122: if let entries = FeatureCodec.customEntries(p) { customEQ=entries }
@@ -186,11 +197,12 @@ public struct DeviceState: Sendable {
         guard p.first == 0 else { return false }
         switch frame.command {
         case 0x8100:return CapabilityBitmap.decode(p) != nil
-        case 0x8103:return p.count == 4
+        case 0x8103:return p.count == 4 || (p.count == 7 && p[1...3].elementsEqual([0x52,0x54,6]))
         case 0x8105:return p.count > 2
         case 0x8106:return p.count >= 2 && ((p[1] == 4 && p.count >= 8) || (p[1] > 0 && p[1] <= 8 && p.count >= 2+Int(p[1])*2))
         case 0x810C:
             var sample=DeviceState()
+            if model?.isOppoRevision == true && !p.starts(with:[0,1,1]) { return false }
             sample.applyNoise(p,t500:t500,model:model)
             return sample.noise != nil
         case 0x810F,0x812B:return p.count >= 2

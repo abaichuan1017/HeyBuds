@@ -36,6 +36,7 @@ package func featureLabel(_ key:String) -> String {
     case "wear":return L("佩戴检测","In-ear detection")
     case "game":return L("游戏模式","Game mode")
     case "dual":return L("双设备连接","Dual connection")
+    case "wind":return L("抗风噪","Wind noise reduction")
     case "voice":return L("人声增强","Voice enhancement")
     case "hearingProtection":return L("听力保护","Hearing protection")
     case "hearing":return L("听力增强","Hearing enhancement")
