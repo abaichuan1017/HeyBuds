@@ -715,3 +715,60 @@ import IOBluetooth
     try await channel.send(Data([4]))
     #expect(radio.packets == [Data([0xA0]), Data([4])])
 }
+
+@Test @MainActor func pixelManualRefreshRecoversMultipointOnlyAfterAnExplicitRead() async throws {
+    for name in ["Pixel Buds Pro", "Pixel Buds Pro 2"] {
+        let fixture = GoogleExpansionFixture()
+        var probes = 0
+        fixture.override = { [unowned fixture] request in
+            guard request.method == GoogleMaestro.hash("ReadSetting"), request.payload == [0x20,11] else { return nil }
+            probes += 1
+            switch probes {
+            case 1: return [] // Optional service timeout must not retire the control session.
+            case 3: return [fixture.response(request,payload:[0x22,2,0x58,2])]
+            default: return [fixture.response(request,payload:[0x22,2,0x58,0])]
+            }
+        }
+        let session = GoogleSession(transport:fixture.radio,name:name,catalog:try ModelCatalog())
+        defer { session.close() }
+        try await session.open()
+        await session.initialize()
+        #expect(session.ready && probes == 1 && session.availableFeatures.isEmpty)
+        let stream = try #require(fixture.commands.first { $0.method == GoogleMaestro.hash("SubscribeToSettingsChanges") })
+        let push = fixture.response(stream,type:7,payload:[0x22,2,0x58,1])
+        fixture.radio.onEvent?(.data(try GoogleFrameCodec.encode(push)))
+        #expect(session.state.switches[0x11] == nil && !session.canWrite(Command.setSwitch))
+        await session.refresh()
+        #expect(probes == 2 && session.state.switches[0x11] == false && session.canWrite(Command.setSwitch))
+        await session.refresh()
+        #expect(probes == 3 && session.availableFeatures.isEmpty && !session.canWrite(Command.setSwitch))
+        await session.initialize()
+        #expect(probes == 3)
+        await session.refresh()
+        #expect(probes == 4 && session.availableFeatures == [FeatureDefinition("dual",0x11)])
+        #expect(fixture.commands.allSatisfy { $0.method != GoogleMaestro.hash("WriteSetting") })
+    }
+}
+
+@Test @MainActor func samsungIndependentControlsSurviveUnavailableNoiseMode() async throws {
+    for profile: SamsungProfile in [.buds2,.buds2Pro,.buds4Pro] {
+        let fixture = SamsungExpansionFixture(profile)
+        fixture.payload[12] = 255
+        let session = SamsungSession(transport:fixture.radio,name:profile.rawValue,catalog:try ModelCatalog())
+        defer { session.close() }
+        try await session.open()
+        #expect(!session.canWrite(Command.setNoise) && session.state.noise == nil)
+        await #expect(throws:ProtocolError.unsupported) { try await session.setNoise(.anc) }
+        if profile == .buds4Pro {
+            #expect(try await session.setAmbientLevel(4) == .confirmed)
+            #expect(try await session.setANCLevel(3) == .confirmed)
+            #expect(session.state.samsungControls?.ambientLevel == 4 && session.state.samsungControls?.ancLevel == 3)
+            await #expect(throws:ProtocolError.unsupported) { try await session.setTouchLocked(true) }
+        } else {
+            #expect(try await session.setTouchLocked(true) == .confirmed)
+            #expect(session.state.samsungControls?.touchLocked == true)
+            await #expect(throws:ProtocolError.unsupported) { try await session.setAmbientLevel(2) }
+        }
+        #expect(!session.canWrite(Command.setNoise) && !fixture.commands.contains { $0.command == 0x78 })
+    }
+}

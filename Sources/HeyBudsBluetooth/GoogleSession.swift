@@ -159,15 +159,16 @@ import HeyBudsProtocol
     }
     func initialize() async {
         let token=generation
-        await refresh();guard ready,generation == token,!Task.isCancelled else { return }
+        await refresh(manual:false);guard ready,generation == token,!Task.isCancelled else { return }
         poll?.cancel();poll=Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for:.seconds(self?.interactive == true ? 8 : 30)) } catch { return }
-                guard let self,self.ready,self.generation == token else { return };await self.refresh()
+                guard let self,self.ready,self.generation == token else { return };await self.refresh(manual:false)
             }
         }
     }
-    func refresh() async {
+    func refresh() async { await refresh(manual:true) }
+    private func refresh(manual:Bool) async {
         guard ready,!Task.isCancelled else { return };let token=generation
         do {
             try await refreshes.acquire();defer { refreshes.release() }
@@ -175,7 +176,12 @@ import HeyBudsProtocol
             _ = try await readNoise()
             guard ready,generation == token else { return }
             if eqSupported { _ = try await readEQ() }
-            if state.switches[0x11] != nil { _ = try? await readMultipoint() }
+            // After a missing or invalid reply, stop background probes.
+            // Only a fresh explicit read can restore this control.
+            if supportsMultipoint && (manual || state.switches[0x11] != nil) {
+                _ = try? await readMultipoint()
+            }
+            guard ready, generation == token else { return }
             // Re-subscribe periodically for a fresh snapshot. Pigweed specifies
             // CLIENT_ERROR/CANCELLED for cancelling a server stream; late packets
             // retain their old call ID and cannot update the new subscription.

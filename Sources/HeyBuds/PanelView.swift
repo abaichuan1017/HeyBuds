@@ -136,6 +136,12 @@ struct PanelView: View {
         }
         return BluetoothStatusButton(connected:connected,actionLabel:actionLabel,state:state,action:action).disabled(app.pausedForSetup)
     }
+    static func readOnlyNoise(model:DeviceModel?, state:DeviceState, local:Bool) -> NoiseMode? {
+        guard !local, model?.noiseOptions.isEmpty == true, state.observedQueries.contains(Command.noise)
+        else { return nil }
+        return state.noise
+    }
+
     @ViewBuilder private var home:some View {
         if app.pausedForSetup {
             Label(app.status, systemImage: "headphones").card()
@@ -155,6 +161,9 @@ struct PanelView: View {
                 systemBattery(device)
             }
             if app.model?.noiseOptions.isEmpty == false { noiseCard }
+            else if let current = Self.readOnlyNoise(model:app.model, state:app.state, local:app.localSession != nil) {
+                LabeledContent(L("聆听模式（只读）","Listening mode (read-only)"), value:noiseLabel(current)).card()
+            }
             if let device = app.candidate, device.audioConnected, app.unlisted(device), let local = app.localSession {
                 let rows = LocalStatusRows(app: app, session: local)
                 let mute = availableFeature("outputMute")
@@ -264,6 +273,8 @@ struct PanelView: View {
                 }
             }.card().disabled(app.operationBusy)
         } else if app.model?.family == .samsung {
+            // Only the mode buttons depend on the noise byte. Levels and
+            // touch controls are reported independently in the same packet.
             VStack(spacing:10) {
                 noiseModeButtons
                 if let controls=app.state.samsungControls {
@@ -279,14 +290,14 @@ struct PanelView: View {
                             app.perform { try await $0.setSamsungANCLevel(value) }
                         }),choices:(0...4).map { .init($0,String($0+1)) })
                     }
-                    if app.model?.id != "samsung:buds4-pro" {
+                    if app.model?.id == "samsung:buds2" || app.model?.id == "samsung:buds2-pro" {
                         Divider()
                         settingToggle(L("锁定触控","Lock touch controls"),isOn:Binding(get:{controls.touchLocked},set:{ locked in
                             app.perform { try await $0.setSamsungTouchLocked(locked) }
                         }))
                     }
                 }
-            }.card().disabled(!app.canWrite(Command.setNoise,reading:Command.noise))
+            }.card().disabled(!app.ready || app.operationBusy)
         } else {
             noiseModeButtons.card().accessibilityElement(children:.contain)
                 .accessibilityLabel(L("降噪控制","Noise control"))

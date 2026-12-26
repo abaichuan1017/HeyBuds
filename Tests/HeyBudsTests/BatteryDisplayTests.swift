@@ -79,3 +79,17 @@ import HeyBudsProtocol
     #expect(BatteryDisplay(profile: main, snapshot: separate, now: now).items.isEmpty)
     #expect(BatteryDisplay(profile: earbuds, snapshot: .init(batteries: [:], aggregate: false)).items.isEmpty)
 }
+
+@MainActor @Test func readOnlyNoiseRowRequiresObservedNonLocalStatus() throws {
+    let cmf = DeviceModel.readOnly(name:"CMF Buds Pro 2 (B195)",family:.nothing)
+    var state = DeviceState()
+    state.noise = .off
+    #expect(PanelView.readOnlyNoise(model:cmf,state:state,local:false) == nil)
+    state.observedQueries.insert(Command.noise)
+    #expect(PanelView.readOnlyNoise(model:cmf,state:state,local:false) == .off)
+    #expect(PanelView.readOnlyNoise(model:cmf,state:state,local:true) == nil)
+    let regular = try #require(ModelCatalog().model(id:"samsung:buds4-pro"))
+    #expect(PanelView.readOnlyNoise(model:regular,state:state,local:false) == nil)
+    state.noise = nil
+    #expect(PanelView.readOnlyNoise(model:cmf,state:state,local:false) == nil)
+}
