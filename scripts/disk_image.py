@@ -5,6 +5,7 @@ import os
 import plistlib
 import subprocess
 import tempfile
+import time
 
 
 @contextmanager
@@ -36,11 +37,21 @@ def create(app, output):
         contents.mkdir()
         subprocess.run(['ditto', '--norsrc', '--noextattr', '--noqtn', str(app), str(contents / app.name)], check=True)
         (contents / 'Applications').symlink_to('/Applications')
-        image = stage / output.name
-        subprocess.run([
-            'hdiutil', 'create', '-quiet', '-volname', app.stem, '-srcfolder', str(contents),
-            '-fs', 'HFS+', '-format', 'ULMO', str(image),
-        ], check=True)
+        # Keep hdiutil's diagnostics. A failed create can leave a partial
+        # image, so give a single retry a different path in the same staging area.
+        for attempt in range(2):
+            image = stage / f'installer-{attempt}.dmg'
+            try:
+                subprocess.run([
+                    'hdiutil', 'create', '-volname', app.stem, '-srcfolder', str(contents),
+                    '-fs', 'HFS+', '-format', 'ULMO', str(image),
+                ], check=True)
+                break
+            except subprocess.CalledProcessError as error:
+                if attempt or error.returncode != 1:
+                    raise
+                print(f'hdiutil create exited with status 1 for {app.name}. Retrying once.', flush=True)
+                time.sleep(2)
         subprocess.run(['hdiutil', 'verify', '-quiet', str(image)], check=True)
         os.replace(image, output)
     print(f'Created {output.name}')

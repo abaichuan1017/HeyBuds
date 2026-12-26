@@ -3,10 +3,6 @@ import AppKit
 
 let app = URL(fileURLWithPath: CommandLine.arguments[1])
 
-for name in ["airpods.pro", "airpods.pro.chargingcase.wireless.fill"] {
-    let found = NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
-    print("Menu bar symbol \(name) available: \(found)")
-}
 print("Bluetooth template available: \(NSImage(named: NSImage.bluetoothTemplateName) != nil)")
 
 // Keep both window and display coordinates in WindowServer's top-left space.
@@ -70,7 +66,20 @@ func checkAppIcon(_ app: URL) throws {
         guard tip > 0.2 && shell > 0.2 else { throw LaunchFailure("Earbud ports are obscured") }
     }
 }
-try checkAppIcon(app)
+if #available(macOS 26, *) {
+    for name in ["airpods.pro", "airpods.pro.chargingcase.wireless.fill"] {
+        let found = NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil
+        print("Menu bar symbol \(name) available: \(found)")
+    }
+    try checkAppIcon(app)
+} else {
+    // Classic uses the pre-Tahoe icon and the original SF Symbols names.
+    for name in ["airpodspro", "airpodpro.left", "airpodpro.right", "airpodspro.chargingcase.wireless.fill", "person.fill.viewfinder"] {
+        guard NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil else {
+            throw LaunchFailure("Missing system symbol: \(name)")
+        }
+    }
+}
 
 func hasMenuItem(_ frames: [CGRect]) -> Bool {
     frames.contains { (12...120).contains($0.width) && (16...40).contains($0.height) }
@@ -126,6 +135,10 @@ func waitFor(_ description: String, in process: Process, monitorPanel: Bool = fa
              matching predicate: ([CGRect], [CGRect]) throws -> WindowState?) throws {
     let deadline = Date().addingTimeInterval(25)
     let pid = process.processIdentifier
+    // The legacy test returned on the first visible frame. Observe the
+    // position for two seconds so an animation is distinguishable from drift.
+    var requiredSamples = 3
+    if #unavailable(macOS 26), monitorPanel { requiredSamples = 9 }
     var firstVisible: [CGRect]?, lastFrames: [CGRect] = []
     var previousMisplacement: CGRect?
     var previous: WindowState?
@@ -153,14 +166,18 @@ func waitFor(_ description: String, in process: Process, monitorPanel: Bool = fa
             streak = previous == target ? streak + 1 : 1
             previous = target
             longest = max(longest, streak)
-            if streak >= 3 {
-                print("\(description) (PID \(pid), 3 stable samples). Window frames: \(frames)")
+            if streak >= requiredSamples {
+                if #unavailable(macOS 26), monitorPanel, case .visible(let frame) = target,
+                   !screens.contains(where: { isAnchoredPanel(frame, on: $0) }) {
+                    print("::warning::Classic panel remained away from the menu bar during \(description). Displays: \(screens). Frame: \(frame)")
+                }
+                print("\(description) (PID \(pid), \(streak) stable samples). Window frames: \(frames)")
                 return
             }
         } else { streak = 0 }
         RunLoop.current.run(until: Date().addingTimeInterval(0.25))
     } while Date() < deadline
-    throw LaunchFailure("Timed out waiting for \(description) (PID \(pid), \(samples) samples, longest stable match \(longest)/3). "
+    throw LaunchFailure("Timed out waiting for \(description) (PID \(pid), \(samples) samples, longest stable match \(longest)/\(requiredSamples)). "
         + "Displays: \(displayBounds()). First nonempty frames: \(firstVisible ?? []). Last frames: \(lastFrames)")
 }
 
