@@ -3,7 +3,7 @@ import Testing
 @testable import HeyBudsBluetooth
 import HeyBudsProtocol
 
-@MainActor private final class PostureRadio: EarbudTransport {
+@MainActor private final class PostureRadio: BLESubmitting {
     let label = "Mock"
     var onEvent: ((TransportEvent) -> Void)?
     var delayHistory = false
@@ -12,9 +12,13 @@ import HeyBudsProtocol
     var switches: [UInt8: UInt8] = [0x22:0, 0x23:0, 0x24:0]
     func open() async throws {}
     func close() {}
-    func send(_ bytes: Data) async throws {
+    var beforeWrite: ((OPOFrame) -> Void)?
+    func send(_ bytes: Data) async throws { try await submit(bytes) {} }
+    func submit(_ bytes: Data, willWrite: () throws -> Void) async throws {
         var codec = OPOFrameCodec()
         let q = try #require(codec.feed(bytes).first)
+        beforeWrite?(q)
+        try willWrite()
         requests.append(q)
         func emit(_ command: UInt16, _ payload: [UInt8]) throws {
             let raw = try OPOFrameCodec.encode(.init(command: command, sequence: q.sequence, payload: payload))
@@ -136,4 +140,22 @@ import HeyBudsProtocol
     #expect(session.ready && diagnostics.isEmpty && reader.hours.isEmpty)
     let battery = try await session.query(Command.battery, timeout: 0.3)
     #expect(battery.command == 0x8106)
+}
+
+@Test @MainActor func postureSwitchQueuedBeforeOptOutNeverReachesTheDevice() async throws {
+    let radio = PostureRadio()
+    let session = DeviceSession(transport: radio, name: "OPPO Enco X4", catalog: try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    let reader = try #require(session.openPosture())
+    await reader.refresh()
+    #expect(reader.canChange(0x22, to: true))
+    radio.beforeWrite = { [weak reader] request in
+        if request.command == Command.setSwitch { reader?.stop() }
+    }
+    await reader.set(0x22, enabled: true)
+    #expect(!reader.active)
+    #expect(!radio.requests.contains { $0.command == Command.setSwitch })
+    #expect(radio.switches[0x22] == 0)
+    #expect(session.ready)
 }
