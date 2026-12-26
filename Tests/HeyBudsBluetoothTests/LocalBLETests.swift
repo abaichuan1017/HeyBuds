@@ -45,7 +45,7 @@ import HeyBudsProtocol
     #expect(throws: ProtocolError.unsupported) {
         try LocalSession(transport: r, catalog: catalog, service: .volume, saved: nil)
     }
-    let session = try LocalSession(transport: r, catalog: catalog, service: .volume, saved: nil, peer: peer)
+    var session = try LocalSession(transport: r, catalog: catalog, service: .volume, saved: nil, peer: peer)
     defer { session.close() }
     try await session.open()
     #expect(session.available == [.mute] && r.writes.isEmpty)
@@ -54,7 +54,10 @@ import HeyBudsProtocol
     try await session.testNext()
     #expect(r.writes == [Data([6,255]), Data([5,0])])
     #expect(session.profile.valid && session.availableFeatures.isEmpty)
-    session.activateSavedProfile()
+    let saved = session.profile
+    session.close()
+    session = try LocalSession(transport: r, catalog: catalog, service: .volume, saved: saved, peer: peer)
+    try await session.open()
     let mute = try #require(session.availableFeatures.first)
     #expect(try await session.setFeature(mute, enabled: true) == .confirmed)
     r.freeze = true

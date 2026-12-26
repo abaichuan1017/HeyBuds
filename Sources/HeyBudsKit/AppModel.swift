@@ -814,27 +814,6 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         return true
     }
 
-    package func saveLocal(_ device: DeviceCandidate) {
-        guard ready, !operationBusy, matchesForLearning(device), let local = localSession, !local.busy, !local.awaitingRestore,
-              let current = candidate, current.localServices.contains(local.service) else { return }
-        if localProfiles.set(local.profile, for: current) {
-            local.activateSavedProfile()
-            learningID = nil
-        }
-    }
-
-    package func finishLearning(_ device: DeviceCandidate) {
-        guard device.id == selectedID, device.controlKey == activeLocal?.key else { return }
-        guard learningID == device.id || localSession?.busy == true ||
-            (localSession != nil && localSession?.profile != localProfiles.saved(for: device)) else {
-            localSession?.resetTrial()
-            return
-        }
-        disconnect(audio: false)
-        manualDisconnect = false
-        if role == .controller, let current = candidate, current.audioConnected, applicableProfile(current) != nil { connect() }
-    }
-
     package func removeLocal(_ device: DeviceCandidate) {
         guard device.controlKey != nil else { return }
         guard localProfiles.set(nil, for: device) else {

@@ -179,13 +179,9 @@ import HeyBudsBluetooth
         #expect(link.trial == .passed(key))
     }
     #expect(link.profile.verified.count == 5 && f.app.localProfiles.saved(for: f.device) == nil)
-    f.app.saveLocal(f.device)
+    #expect(f.app.localProfiles.set(link.profile, for: f.device))
     #expect(f.app.localProfiles.saved(for: f.device) == link.profile)
-    #expect(f.app.features.contains(FeatureDefinition("wear",4)))
-    #expect(f.app.model?.noiseOptions.map(\.mode) == [.off, .deep])
-    #expect(f.app.presets.map(\.id) == [1,2] && f.app.model?.spatialModes == [0,1])
-    #expect(f.app.session?.canSetFeature(FeatureDefinition("game",6)) == true)
-    #expect(f.app.canWrite(Command.setNoise, reading: Command.noise))
+    #expect(!f.app.canWrite(Command.setNoise))
     let report = LocalReport(device: f.device, session: link, scanned: true)
     let feedback = try #require(DeviceFeedback(model: "New Buds 2026", outcome: .controls(report)))
     #expect(!feedback.text.contains(f.device.name) && !feedback.text.contains(f.device.classicAddress!))
@@ -199,6 +195,10 @@ import HeyBudsBluetooth
     await f.app.panelOpened()
     try await waitForLocal { f.app.ready }
     #expect(f.radio.openCount == 2 && f.radio.writes.count == total)
+    #expect(f.app.features.contains(FeatureDefinition("wear",4)))
+    #expect(f.app.model?.noiseOptions.map(\.mode) == [.off, .deep])
+    #expect(f.app.presets.map(\.id) == [1,2] && f.app.model?.spatialModes == [0,1])
+    #expect(f.app.session?.canSetFeature(FeatureDefinition("game",6)) == true)
     #expect(f.app.canWrite(Command.setNoise, reading: Command.noise))
     let game = FeatureDefinition("game", 6)
     var checkedPending = false
@@ -247,7 +247,7 @@ import HeyBudsBluetooth
     f.radio.ignore = false; f.radio.malformed = true
     await #expect(throws: ProtocolError.invalidPayload) { try await link.testNext() }
     #expect(f.radio.writes.count == 1 && link.profile.verified.isEmpty)
-    f.app.finishLearning(f.device)
+    f.app.disconnect(audio: false)
     #expect(!f.radio.active && f.app.localProfiles.saved(for: f.device) == nil)
 }
 
@@ -258,7 +258,7 @@ import HeyBudsBluetooth
     try await original.capture(.game)
     try await original.testNext()
     try await original.testNext()
-    f.app.saveLocal(f.device)
+    #expect(f.app.localProfiles.set(original.profile, for: f.device))
     let other = DeviceCandidate(id: "other", name: f.device.name, audioConnected: true,
                                 classicAddress: String(repeating: "52", count: 6), systemAudioOnly: true)
     #expect(f.app.localProfiles.saved(for: other) == nil)
@@ -295,11 +295,11 @@ import HeyBudsBluetooth
     let link = try #require(f.app.localSession)
     try await link.capture(.wear)
     try await link.testNext()
-    f.app.saveLocal(device)
+    #expect(!f.app.checkpoint(device))
     #expect(f.app.localProfiles.saved(for: device) == nil)
     await #expect(throws: ProtocolError.unsupported) { try await link.capture(.game) }
     try await link.testNext()
-    f.app.saveLocal(device)
+    #expect(f.app.localProfiles.set(link.profile, for: device))
     #expect(f.app.localProfiles.saved(for: device)?.peer == key)
     try f.recreate()
     await f.app.panelOpened()

@@ -547,7 +547,7 @@ import IOBluetooth
         _ = try DeviceSession(transport: f.radio, catalog: catalog, service: .maestro, saved: nil)
     }
     f.radio.serviceUUID = LocalService.maestro.uuid
-    let session = try DeviceSession(transport: f.radio, catalog: catalog, service: .maestro, saved: nil)
+    var session = try DeviceSession(transport: f.radio, catalog: catalog, service: .maestro, saved: nil)
     defer { session.close() }
     try await session.open()
     let link = try #require(session.local)
@@ -560,7 +560,10 @@ import IOBluetooth
     #expect(f.commands.allSatisfy { $0.method != GoogleMaestro.hash("WriteSetting") })
     try await link.testNext()
     try await link.testNext()
-    link.activateSavedProfile()
+    let saved = link.profile
+    session.close()
+    session = try DeviceSession(transport: f.radio, catalog: catalog, service: .maestro, saved: saved)
+    try await session.open()
     #expect(session.model?.noiseOptions.map(\.mode) == [.off, .anc])
     #expect(try await session.setNoise(.anc) == .confirmed)
     #expect(session.state.noise == .anc && f.noise == 2)

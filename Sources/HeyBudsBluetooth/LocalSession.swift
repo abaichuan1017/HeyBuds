@@ -203,13 +203,6 @@ import HeyBudsProtocol
     package func isEnabled(_ key: LocalControl) -> Bool {
         Date().timeIntervalSince(lastRead) < 120 && applied?.verified[key] != nil && eligible(key)
     }
-    package func activateSavedProfile() {
-        guard ready, !busy, profile.valid, identity == profile.signature else { return }
-        applied = profile
-        needsReview = false
-        trial = .idle
-        onChange?()
-    }
     var model: DeviceModel? { (applied ?? profile).model(active: active) }
     var availableFeatures: [FeatureDefinition] { service.controls.filter(isEnabled).compactMap(\.feature) }
     func canQuery(_ command: UInt16) -> Bool { ready && state.observedQueries.contains(command) }

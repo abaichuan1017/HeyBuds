@@ -346,7 +346,7 @@ private func huaweiHostFrame(count:UInt8,index:UInt8,device:UInt8,preferred:Bool
         default: Issue.record("Unexpected Edifier command"); return nil
         }
     }
-    let session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .edifier, saved: nil)
+    var session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .edifier, saved: nil)
     defer { session.close() }
     try await session.open()
     let link = try #require(session.local)
@@ -360,7 +360,10 @@ private func huaweiHostFrame(count:UInt8,index:UInt8,device:UInt8,preferred:Bool
     try await link.testNext()
     #expect(mode == 2 && link.profile.verified[.listening] == [.mode(.transparency), .mode(.anc)])
     #expect(!session.canWrite(Command.setNoise))
-    link.activateSavedProfile()
+    let saved = link.profile
+    session.close()
+    session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .edifier, saved: saved)
+    try await session.open()
     #expect(session.canWrite(Command.setNoise))
     await #expect(throws: ProtocolError.unsupported) { try await session.setNoise(.off) }
     #expect(try await session.setNoise(.transparency) == .confirmed)
@@ -384,7 +387,7 @@ private func huaweiHostFrame(count:UInt8,index:UInt8,device:UInt8,preferred:Bool
         default: Issue.record("Unexpected GAIA command"); return nil
         }
     }
-    let session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .gaia, saved: nil)
+    var session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .gaia, saved: nil)
     defer { session.close() }
     try await session.open()
     let link = try #require(session.local)
@@ -395,7 +398,10 @@ private func huaweiHostFrame(count:UInt8,index:UInt8,device:UInt8,preferred:Bool
     try await link.testNext()
     #expect(game == 1 && !session.canWrite(Command.setSwitch))
     try await link.testNext()
-    link.activateSavedProfile()
+    let saved = link.profile
+    session.close()
+    session = try DeviceSession(transport: radio, catalog: ModelCatalog(), service: .gaia, saved: saved)
+    try await session.open()
     #expect(game == 0 && session.gameFeature == FeatureDefinition("game", 6))
     #expect(!session.canSetFeature(FeatureDefinition("wear", 4)))
     #expect(try await session.setFeature(FeatureDefinition("game", 6), enabled: true) == .confirmed)
