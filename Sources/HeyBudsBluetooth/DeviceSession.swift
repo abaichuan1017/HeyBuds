@@ -38,7 +38,14 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     }
     public var onChange: (() -> Void)?
     public var onClose: ((String?) -> Void)?
-    public var interactive=false { didSet { brandSession?.interactive=interactive;additionalSession?.interactive=interactive } }
+    public var interactive=false {
+        didSet {
+            guard oldValue != interactive else { return }
+            brandSession?.interactive=interactive
+            additionalSession?.interactive=interactive
+            if poll != nil { refreshDeadline.wake() }
+        }
+    }
     public var onDiagnostic: ((String) -> Void)?
     private let catalog: ModelCatalog
     private let name: String
@@ -92,6 +99,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         return false
     }
     private var noiseReportRevision:UInt64=0
+    private let refreshDeadline = RefreshDeadline()
     private var poll:Task<Void,Never>?
     private var last:[UInt16:Date]=[:]
     private var retrySwitchAfter:[UInt8:Date]=[:]
@@ -211,6 +219,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             last.removeAll()
             retrySwitchAfter.removeAll()
             model=next
+            refreshDeadline.wake()
         }
         onChange?()
     }
@@ -355,24 +364,34 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         }
         for event in events where !Task.isCancelled { _ = try? await request(0x0201,payload:[event]) }
     }
+    private var periodicReads: [(UInt16, [UInt8], TimeInterval)] {
+        let intervals: [(UInt16, [UInt8], TimeInterval)] = [
+            (Command.battery, [], interactive ? 10 : 40), (Command.noise, [1,1], interactive ? 5 : 40),
+            (Command.switches, [], interactive ? 12 : 60), (Command.equalizer, [], interactive ? 20 : 90),
+            (Command.spatial, [], interactive ? 20 : 90), (Command.hosts, [], interactive ? 30 : 120),
+            (Command.priority, [], interactive ? 30 : 120)
+        ]
+        return intervals.filter { canQuery($0.0) && !(model?.isT500 == true && $0.0 == Command.noise) }
+    }
+    private var nextRefresh: TimeInterval {
+        let queries = periodicReads.map { (last[$0.0] ?? .distantPast, $0.2) }
+        return RefreshDeadline.delay(queries: queries, batteries: state.batteries)
+    }
     private func startPolling() {
         poll?.cancel()
-        poll=Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for:.seconds(1))
-                guard !Task.isCancelled, let self, self.ready else { return }
-                let queries:[(UInt16,[UInt8],Double)]=[(Command.battery,[],self.interactive ? 10 : 40),
-                    (Command.noise,[1,1],self.interactive ? 5 : 40),
-                    (Command.switches,[],self.interactive ? 12 : 60),
-                    (Command.equalizer,[],self.interactive ? 20 : 90),(Command.spatial,[],self.interactive ? 20 : 90),
-                    (Command.hosts,[],self.interactive ? 30 : 120),
-                    (Command.priority,[],self.interactive ? 30 : 120)]
-                for (command,payload,interval) in queries {
-                    guard !Task.isCancelled else { return }
-                    if self.canQuery(command), !(self.model?.isT500 == true && command == Command.noise),
-                       Date().timeIntervalSince(self.last[command] ?? .distantPast) >= interval {
+        let token = generation
+        poll=Task { [weak self, refreshDeadline] in
+            while !Task.isCancelled, let delay = self?.nextRefresh {
+                do { try await refreshDeadline.wait(delay) } catch { return }
+                guard let self, self.ready, self.generation == token else { return }
+                let epoch = self.modelEpoch
+                for (command,payload,interval) in self.periodicReads {
+                    guard !Task.isCancelled, self.ready, self.generation == token else { return }
+                    if epoch != self.modelEpoch { break }
+                    if Date().timeIntervalSince(self.last[command] ?? .distantPast) >= interval {
                         for request in command == Command.switches ? self.switchRequests : [payload] {
-                            guard self.ready, !Task.isCancelled else { return }
+                            guard self.ready, !Task.isCancelled, self.generation == token else { return }
+                            if epoch != self.modelEpoch { break }
                             if command == Command.switches, self.model?.isOppoRevision == true,
                                request.count == 2,request.first == 1 {
                                 let id=request[1]
@@ -386,7 +405,8 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
                                 _ = try? await self.request(command,payload:request)
                             }
                         }
-                        self.last[command]=Date()
+                        guard self.ready, self.generation == token, !Task.isCancelled else { return }
+                        if self.modelEpoch == epoch { self.last[command] = Date() }
                     }
                 }
                 let cutoff=Date().addingTimeInterval(-120)
@@ -510,10 +530,11 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
             sample.applyNoise(Array(payload.dropFirst()),t500:model?.isT500 == true,model:model)
             if sample.noise != nil { noiseReportRevision &+= 1 }
         }
-        if event == 5 { last[Command.switches] = .distantPast }
+        if event == 5 { last[Command.switches] = .distantPast; refreshDeadline.wake() }
         if event == 6 || event == 0xF2 {
             last[Command.hosts] = .distantPast
             last[Command.priority] = .distantPast
+            refreshDeadline.wake()
         }
     }
     public func close() {

@@ -26,7 +26,7 @@ private struct SonyInbound {
     private(set) var model:DeviceModel?
     private(set) var profile:SonyProfile?
     private(set) var ready=false
-    var interactive=false
+    var interactive=false { didSet { if interactive != oldValue { refreshDeadline.wake() } } }
     var onChange:(() -> Void)?
     var onClose:((String?) -> Void)?
     var onDiagnostic:((String) -> Void)?
@@ -45,6 +45,7 @@ private struct SonyInbound {
     private var ambientSubtype:UInt8?
     private let requests=RequestGate(),settings=RequestGate()
     private var sequence:UInt8=0
+    private let refreshDeadline = RefreshDeadline()
     private var poll:Task<Void,Never>?
     private var lastBattery=Date.distantPast
     private var lastNoise=Date.distantPast
@@ -114,18 +115,29 @@ private struct SonyInbound {
             ready=true;onChange?();onDiagnostic?("Sony MDR profile, identity and functions verified")
         } catch { if generation == token { close() };throw error }
     }
+    private var nextRefresh: TimeInterval {
+        var reads: [(Date, TimeInterval)] = [(lastBattery, interactive ? 10 : 40)]
+        if canQuery(Command.noise) { reads.append((lastNoise, interactive ? 5 : 40)) }
+        return RefreshDeadline.delay(queries: reads, batteries: state.batteries)
+    }
     func initialize() async {
         let token=generation
         await refresh()
         guard ready,generation == token,!Task.isCancelled else { return }
         poll?.cancel()
-        poll=Task { [weak self] in
-            while !Task.isCancelled {
-                do { try await Task.sleep(for:.seconds(1)) } catch { return }
+        poll=Task { [weak self, refreshDeadline] in
+            while !Task.isCancelled, let delay = self?.nextRefresh {
+                do { try await refreshDeadline.wait(delay) } catch { return }
                 guard let self,self.ready,self.generation == token else { return }
-                if Date().timeIntervalSince(self.lastBattery) >= (self.interactive ? 10 : 40) { try? await self.readBatteries() }
+                if Date().timeIntervalSince(self.lastBattery) >= (self.interactive ? 10 : 40) {
+                    self.lastBattery = Date()
+                    try? await self.readBatteries()
+                }
                 guard self.ready,self.generation == token,!Task.isCancelled else { return }
-                if Date().timeIntervalSince(self.lastNoise) >= (self.interactive ? 5 : 40),self.canQuery(Command.noise) { _ = try? await self.readNoise() }
+                if Date().timeIntervalSince(self.lastNoise) >= (self.interactive ? 5 : 40), self.canQuery(Command.noise) {
+                    self.lastNoise = Date()
+                    _ = try? await self.readNoise()
+                }
                 guard self.ready,self.generation == token,!Task.isCancelled else { return }
                 let stale=self.state.batteries.filter { Date().timeIntervalSince($0.value.updatedAt) >= 120 }.map(\.key)
                 for slot in stale { self.state.batteries.removeValue(forKey:slot) }
