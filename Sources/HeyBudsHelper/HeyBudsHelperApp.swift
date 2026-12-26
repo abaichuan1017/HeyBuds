@@ -83,6 +83,12 @@ struct HelperView: View {
     private var app: AppModel { flow.app }
     @ViewState private var showingCheck = false
     @ViewState private var refreshing = false
+    @ViewState private var sharing: LocalReport?
+
+    private func refreshDevices() {
+        refreshing = true
+        Task { await app.rescan(); refreshing = false }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -120,10 +126,7 @@ struct HelperView: View {
                 .accessibilityLabel(L("选择耳机", "Select headphones"))
                 .accessibilityValue(app.candidate?.name ?? L("未选择", "None selected"))
                 Spacer()
-                Button {
-                    refreshing = true
-                    Task { await app.rescan(); refreshing = false }
-                } label: {
+                Button(action: refreshDevices) {
                     Image(systemName: "arrow.clockwise").symbolEffect(.rotate, isActive: refreshing && !reduceMotion)
                 }.disabled(refreshing).buttonStyle(.plain).help(L("刷新设备", "Refresh devices"))
                 BluetoothStatusButton(connected: app.bluetoothConnected, actionLabel: L("打开蓝牙设置", "Open Bluetooth Settings"),
@@ -157,7 +160,11 @@ struct HelperView: View {
                     } else if let saved = flow.saved {
                         SavedControls(profile: saved)
                     }
-                    if !app.bluetoothConnected {
+                    if app.helperSelectionMissing {
+                        Text(L("所选耳机暂未显示。请重新连接，或选择其他耳机。", "Your selection is unavailable. Reconnect it or choose other headphones."))
+                    } else if let message = flow.identityWarning {
+                        Text(message).foregroundStyle(.orange)
+                    } else if !app.bluetoothConnected {
                         Label(L("请先在蓝牙设置中连接耳机。","Connect your headphones in Bluetooth Settings."), systemImage: "headphones").foregroundStyle(.secondary)
                     }
                     if let message = app.error ?? flow.warning {
@@ -174,11 +181,22 @@ struct HelperView: View {
                     Button(L("系统电量", "System battery")) { flow.start(batteryOnly: true) }.disabled(!device.audioConnected)
                 }
                 Spacer()
-                Button(L("测试连接", "Test connection")) { flow.start() }
-                    .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
-                    .disabled(!app.bluetoothConnected || app.candidate?.automaticallyVisible != true)
+                if let device = app.candidate, flow.identityWarning != nil {
+                    Button(L("反馈…", "Feedback…")) {
+                        sharing = LocalReport(device: device, session: nil, scanned: false)
+                    }
+                    Button(L("刷新设备", "Refresh devices"), action: refreshDevices)
+                        .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction).disabled(refreshing)
+                } else {
+                    Button(L("测试连接", "Test connection")) { flow.start() }
+                        .buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
+                        .disabled(refreshing || !app.bluetoothConnected || app.candidate?.automaticallyVisible != true)
+                }
             }.controlSize(.large)
         }.padding(22)
+        .sheet(item: $sharing) { report in
+            DeviceFeedbackView(outcome: .controls(report), back: { sharing = nil }).frame(width: 470, height: 450)
+        }
     }
 
     private func step(_ icon: String, _ title: String, _ description: String) -> some View {

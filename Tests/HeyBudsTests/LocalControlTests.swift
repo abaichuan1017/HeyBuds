@@ -380,6 +380,9 @@ import HeyBudsBluetooth
         try await act(.capture(.listening))
         try await act(.test)
         #expect(flow.saved?.verified.isEmpty == true && flow.link?.awaitingRestore == true)
+        #expect(!flow.canCheckOtherServices)
+        flow.retry()
+        #expect(!flow.busy && f.refreshes == 0)
         flow.choose(.dual)
         #expect(flow.active == .listening)
         try await act(.test)
@@ -672,5 +675,133 @@ import HeyBudsBluetooth
         #expect(fixture.radio.dual == 1 && fixture.radio.writes.count == 2)
         #expect(flow.saved?.verified[.dual] == [.flag(false), .flag(true)])
         #expect(flow.app.pendingRestorations.isEmpty)
+    }
+}
+
+@MainActor @Test func helperKeepsExplicitSelectionUntilUserChangesIt() async throws {
+    try await withSetupPair { f, _, flow, _ in
+        let app = flow.app
+        var other = DeviceCandidate(id: "other", name: f.device.name, audioConnected: false,
+                                    classicAddress: String(repeating: "52", count: 6), systemAudioOnly: true)
+        f.devices = [f.device, other]
+        await app.rescan()
+        app.select(other.id)
+        await app.rescan()
+        #expect(app.candidate?.id == other.id && !app.bluetoothConnected)
+        f.devices = [f.device]
+        await app.rescan()
+        #expect(app.helperSelectionMissing && app.candidate == nil)
+        flow.start()
+        #expect(flow.device == nil)
+        other.audioConnected = true
+        f.devices.append(other)
+        await app.rescan()
+        #expect(!app.helperSelectionMissing && app.candidate?.id == other.id)
+        app.select(f.device.id)
+        f.devices = [other]
+        await app.rescan()
+        #expect(app.helperSelectionMissing && app.selectedID == f.device.id)
+        app.select(other.id)
+        #expect(app.candidate?.id == other.id && !f.radio.active)
+    }
+}
+
+@MainActor @Test func helperAudioOnlyIdentityDoesNotTakeOverAndCanRefresh() async throws {
+    try await withSetupPair { f, menu, flow, directory in
+        let audio = DeviceCandidate(id: "output", name: f.device.name, audioConnected: true,
+                                    classicAddress: nil, systemAudioOnly: true)
+        f.devices = [audio]
+        await flow.app.rescan()
+        flow.app.select(audio.id)
+        #expect(flow.identityWarning != nil)
+        flow.start()
+        #expect(flow.device == nil)
+        #expect(await flow.app.beginSetup(audio) == false)
+        #expect(!menu.pausedForSetup && !f.radio.active && f.refreshes == 0)
+        #expect(SessionLease.status(.setup, directory: directory) == .free)
+        let report = LocalReport(device: audio, session: nil, scanned: false)
+        #expect(!report.lines.joined().contains(audio.name))
+        f.devices = [f.device]
+        await flow.app.rescan()
+        #expect(flow.app.helperSelectionMissing)
+        flow.app.select(f.device.id)
+        #expect(flow.identityWarning == nil)
+        flow.start()
+        try await waitForLocal { flow.link != nil }
+        #expect(f.radio.writes.isEmpty)
+    }
+}
+
+@MainActor @Test func helperChecksOtherServicesWhileControlsAvailableWithoutSwitching() async throws {
+    try await withSetupPair { f, _, flow, _ in
+        flow.start()
+        try await waitForLocal { flow.link != nil && !flow.busy }
+        let saved = try #require(flow.saved)
+        try #require(flow.active != nil && flow.canCheckOtherServices)
+        f.devices[0].localServices = [.opo, .fastPair]
+        flow.retry()
+        #expect(!flow.canCheckOtherServices)
+        try await waitForLocal { !flow.busy }
+        #expect(flow.current?.localServices.contains(.fastPair) == true && flow.scanResult != nil)
+        #expect(flow.link?.service == .opo && flow.saved == saved && f.refreshes == 1)
+        f.devices[0].localServices = [.fastPair]
+        flow.retry()
+        try await waitForLocal { !flow.busy }
+        #expect(flow.link == nil && flow.saved == saved && flow.app.error != nil)
+        #expect(f.radio.openCount == 1 && f.radio.writes.isEmpty)
+    }
+}
+
+@MainActor @Test func helperBatteryAllowsOnlyMatchingHiddenDisconnectAndVisibleReconnect() async throws {
+    try await withSetupPair { f, _, flow, _ in
+        var paired = f.device
+        paired.visibility = .unknown
+        paired.audioRoute = .init(uid: "test", objectID: 1)
+        f.devices = [paired]
+        let app = flow.app
+        await app.rescan()
+        let wizard = DeviceAdaptation(device: paired, app: app) { _ in
+            .init(batteries: [.left: .init(percent: 52)], aggregate: false)
+        }
+        await wizard.measure()
+        try #require(wizard.step == .disconnect)
+        var hidden = paired
+        hidden.audioRoute = nil
+        f.devices = [hidden]
+        await app.rescan()
+        wizard.connectionChanged()
+        #expect(wizard.step == .disconnect && app.candidates.isEmpty)
+        hidden.audioConnected = false
+        f.devices = [hidden]
+        await app.rescan()
+        wizard.connectionChanged()
+        #expect(wizard.step == .reconnect)
+        hidden.audioConnected = true
+        f.devices = [hidden]
+        await app.rescan()
+        wizard.connectionChanged()
+        #expect(wizard.step == .reconnect)
+        f.devices = [paired]
+        await app.rescan()
+        wizard.connectionChanged()
+        #expect(wizard.step == .secondRead)
+        await wizard.measure()
+        #expect(wizard.step == .review)
+        wizard.restart()
+        await wizard.measure()
+        hidden.audioConnected = false
+        f.devices = [paired, hidden]
+        await app.rescan()
+        wizard.connectionChanged()
+        #expect(wizard.step == .failed && f.radio.writes.isEmpty)
+        f.devices = [paired]
+        await app.rescan()
+        wizard.restart()
+        await wizard.measure()
+        f.defaults.set([paired.id], forKey: "manualExclude")
+        f.devices = [hidden]
+        await app.rescan()
+        wizard.connectionChanged()
+        #expect(wizard.step == .failed)
     }
 }

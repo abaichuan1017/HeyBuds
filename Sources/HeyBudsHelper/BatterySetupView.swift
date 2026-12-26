@@ -18,6 +18,7 @@ struct BatterySetupView: View {
             if sharing { DeviceFeedbackView(outcome: wizard.feedback, back: { sharing = false }) }
             else { setup }
         }
+        .onChange(of: app.hiddenDevices) { _, _ in wizard.connectionChanged() }
         .onChange(of: app.candidates) { _, _ in wizard.connectionChanged() }
         .task(id: wizard.step) {
             if wizard.step == .secondRead {

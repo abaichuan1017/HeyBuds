@@ -85,9 +85,6 @@ struct LocalSetupView: View {
                         } else {
                             Text(L("已读取状态，当前没有可验证的开关。","Status received. No verifiable switches are available."))
                                 .foregroundStyle(.secondary)
-                            if let result = flow.scanResult { Text(result).font(.callout) }
-                            Button(L("检查其他蓝牙服务","Check other Bluetooth services"), action: flow.retry)
-                                .disabled(flow.busy || link.awaitingRestore)
                         }
                         if flow.saved != link.profile, !link.awaitingRestore {
                             if let existing = flow.saved, !link.profile.includes(existing) {
@@ -211,9 +208,16 @@ struct LocalSetupView: View {
                 if let routes = flow.current?.localServices, routes.count > 1 {
                     Menu(link.service.label) {
                         ForEach(routes, id: \.self) { service in Button(service.label) { flow.use(service) } }
-                    }.fixedSize().disabled(flow.busy || link.awaitingRestore)
+                    }.fixedSize().disabled(!flow.canCheckOtherServices)
                 }
                 Button(L("刷新", "Refresh"), action: app.performRefresh).controlSize(.small).disabled(flow.busy)
+            }
+            Button(L("检查其他蓝牙服务","Check other Bluetooth services"), action: flow.retry)
+                .disabled(!flow.canCheckOtherServices)
+            if let result = flow.scanResult { Text(result).font(.callout) }
+            if flow.saved != nil {
+                Text(L("检查服务会保留已保存的适配。","Checking services keeps your saved setup."))
+                    .font(.caption).foregroundStyle(.secondary)
             }
             if details {
                 if !app.batteryDisplay.menuText.isEmpty {

@@ -75,9 +75,15 @@ import HeyBudsProtocol
         selected = key
         completed = key == nil
     }
+    package var identityWarning: String? {
+        guard let device = app.candidate, device.audioConnected, device.controlKey == nil else { return nil }
+        return L("无法确认这台设备的蓝牙身份。请在系统设置中允许 HeyBuds Helper 使用蓝牙，确认耳机已配对后刷新设备。",
+                 "The Bluetooth identity is unavailable. Allow Bluetooth access for HeyBuds Helper in System Settings, confirm pairing, then refresh devices.")
+    }
+
     package func start(batteryOnly: Bool = false) {
         guard device == nil, let choice = app.candidate, choice.audioConnected,
-              choice.automaticallyVisible else { return }
+              choice.automaticallyVisible, choice.controlKey != nil else { return }
         device = choice
         checked = false
         completed = false
@@ -109,8 +115,12 @@ import HeyBudsProtocol
             }
         }
     }
+    package var canCheckOtherServices: Bool {
+        !busy && link?.awaitingRestore != true && app.pendingRestorations.isEmpty
+    }
+
     package func retry() {
-        guard !busy, let current, link?.awaitingRestore != true else { return }
+        guard !busy, let current, link == nil || canCheckOtherServices else { return }
         guard app.unlisted(current) else { app.connect(); return }
         app.error = nil
         scanResult = nil
@@ -124,6 +134,7 @@ import HeyBudsProtocol
     }
     private func detect(_ original: DeviceCandidate, forceRefresh: Bool, token: UUID) async {
         guard app.matchesForLearning(original) else { checked = true; return }
+        let checkingAlternatives = link != nil
         // Avoid a slow full SDP query when a dedicated service is already known.
         if forceRefresh || !original.localServices.contains(where: { $0.family != nil }) {
             _ = await app.findLocalServices(original)
@@ -137,11 +148,17 @@ import HeyBudsProtocol
                 L("可在蓝牙状态中选择其他服务。", "Select another service under Bluetooth status.")
             return
         }
+        // Losing the previous service during discovery is not consent to switch.
+        if checkingAlternatives {
+            app.error = L("原服务已断开。请重新测试或选择其他服务，已保存的适配会保留。",
+                          "The previous service disconnected. Retry or choose another service. Your saved setup is intact.")
+            return
+        }
         if let service = app.applicableProfile(current)?.service ?? current.localServices.first { use(service) }
     }
     package func use(_ service: LocalService) {
         guard let current, current.localServices.contains(service), !app.connecting, !app.operationBusy,
-              link?.awaitingRestore != true else { return }
+              link == nil || canCheckOtherServices else { return }
         selected = nil
         completed = false
         scanResult = nil

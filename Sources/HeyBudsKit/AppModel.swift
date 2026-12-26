@@ -28,6 +28,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     private var storageWarning: String {
         L("无法访问本机适配文件夹，请检查磁盘空间和权限。", "Can’t access local setup files. Check disk space and permissions.")
     }
+    private var helperSelectionPinned = false
+    package var helperSelectionMissing: Bool { helperSelectionPinned && candidate == nil }
     package var canChooseDevice: Bool { role != .helper || setupDeviceID == nil }
     package let catalog:ModelCatalog
     package let localBatteries: LocalBatteryProfiles
@@ -368,7 +370,7 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
             }
         }
         services.monitor?.watch(visible)
-        if !ready, !connecting, setupDeviceID == nil {
+        if !ready, !connecting, setupDeviceID == nil, !helperSelectionPinned {
             let connected=knownConnectedDevices
             if candidate?.audioConnected != true,
                let next=connected.first(where:{ !$0.systemAudioOnly }) ?? connected.first {
@@ -414,7 +416,9 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         for device in changes.added { onDeviceConnected?(device) }
     }
     package func select(_ id:String) {
-        guard canChooseDevice, id != selectedID, candidates.contains(where:{ $0.id == id }) else { return }
+        guard canChooseDevice, candidates.contains(where:{ $0.id == id }) else { return }
+        if role == .helper { helperSelectionPinned = true }
+        guard id != selectedID else { return }
         disconnect(audio:false); selectedID=id; manualDisconnect=false; retry=0
         stalledControlID = nil
         error=nil
@@ -726,7 +730,8 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
 
     package func beginSetup(_ device: DeviceCandidate) async -> Bool {
         guard role == .helper, setupDeviceID == nil, !sleeping, !stopped, !Task.isCancelled,
-              candidate?.id == device.id, device.audioConnected, device.automaticallyVisible else { return false }
+              candidate?.id == device.id, let key = device.controlKey, candidate?.controlKey == key,
+              candidate?.audioConnected == true, device.audioConnected, device.automaticallyVisible else { return false }
         if services.hasLegacyController() {
             error = L("请先退出旧版 HeyBuds，或更新至 1.4 后再测试。","Quit older versions of HeyBuds or update to 1.4 before testing.")
             return false

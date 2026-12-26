@@ -97,10 +97,17 @@ package extension SystemBatterySnapshot {
 
     private var current: DeviceCandidate? {
         guard let address = device.adaptationAddress else { return nil }
-        let matches = app.candidates.filter { $0.adaptationAddress == address || $0.id == device.id }
+        let matches = (app.candidates + app.hiddenDevices).filter { $0.adaptationAddress == address || $0.id == device.id }
         guard matches.count == 1, let item = matches.first, item.id == device.id,
               item.name == device.name, item.adaptationAddress == address,
               app.catalog.systemBatteryProfile(named: item.name) == nil else { return nil }
+        if app.hiddenDevices.contains(where: { $0.id == item.id }) {
+            // A paired device of unknown class loses its audio route on disconnect.
+            // Its hidden record can establish the disconnect but never a reconnect.
+            guard [.disconnect, .reconnect].contains(step), device.visibility == .unknown,
+                  item.visibility == .unknown, item.audioRoute == nil,
+                  !app.isManuallyHidden(item.id) else { return nil }
+        }
         return item
     }
 
@@ -117,7 +124,7 @@ package extension SystemBatterySnapshot {
         }
         switch (step, current.audioConnected) {
         case (.disconnect, false): step = .reconnect
-        case (.reconnect, true): step = .secondRead
+        case (.reconnect, true) where current.automaticallyVisible: step = .secondRead
         case (.firstRead, false), (.secondRead, false), (.review, false): invalidate()
         default: break
         }

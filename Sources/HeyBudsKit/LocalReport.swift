@@ -25,6 +25,8 @@ package struct LocalReport: Equatable, Identifiable {
                 return key.title + " (" + list(values.map(\.title).sorted()) + ")"
             }
             result.append(L("双向验证通过", "Verified both ways") + " · " + list(verified))
+        } else if device.controlKey == nil {
+            result.append(L("无法确认蓝牙身份，未测试控制连接。", "Bluetooth identity unavailable. Control connection not tested."))
         } else {
             result.append(scanned ? L("未建立可读的控制连接。", "No readable control session.") :
                             L("尚未完成服务检测。", "Service check incomplete."))
