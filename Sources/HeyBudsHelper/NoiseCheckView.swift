@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import HeyBudsKit
 import SwiftUI
 import HeyBudsBluetooth
 import HeyBudsProtocol
@@ -69,7 +70,7 @@ struct NoiseCheckView: View {
                 }.scrollBounceBehavior(.basedOnSize)
                 Divider()
                 HStack {
-                    Button(L("完成", "Done"), action: close).keyboardShortcut(.cancelAction)
+                    Button(L("停止适配", "Stop setup"), action: close).keyboardShortcut(.cancelAction)
                     Spacer()
                     Button(L("反馈…", "Feedback…")) { sharing = true }.disabled(app.operationBusy)
                     action

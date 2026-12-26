@@ -1,17 +1,17 @@
 import SwiftUI
 import AppKit
 
-struct ListeningSurface<S:Shape>:ViewModifier {
-    let selected:Bool
-    let shape:S
+package struct ListeningSurface<S:Shape>:ViewModifier {
+    package let selected:Bool
+    package let shape:S
     private let transparencyOverride:Bool?
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
-    init(selected:Bool,shape:S,reduceTransparency:Bool?=nil) {
+    package init(selected:Bool,shape:S,reduceTransparency:Bool?=nil) {
         self.selected=selected; self.shape=shape; self.transparencyOverride=reduceTransparency
     }
 
-    @ViewBuilder func body(content:Content) -> some View {
+    @ViewBuilder package func body(content:Content) -> some View {
         if transparencyOverride ?? reduceTransparency {
             content.background(selected ? Color.accentColor : Color(nsColor:.controlBackgroundColor),in:shape)
         } else {
@@ -20,13 +20,16 @@ struct ListeningSurface<S:Shape>:ViewModifier {
     }
 }
 
-struct BluetoothStatusButton: View {
-    let connected: Bool
-    let actionLabel: String
-    let state: String
-    let action: () -> Void
+package struct BluetoothStatusButton: View {
+    package init(connected: Bool, actionLabel: String, state: String, action: @escaping () -> Void) {
+        self.connected=connected; self.actionLabel=actionLabel; self.state=state; self.action=action
+    }
+    package let connected: Bool
+    package let actionLabel: String
+    package let state: String
+    package let action: () -> Void
 
-    var body: some View {
+    package var body: some View {
         Button(action: action) {
             BluetoothGlyph(connected: connected).frame(width: 28, height: 28)
         }

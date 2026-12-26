@@ -138,11 +138,17 @@ package struct LocalProfile: Equatable, Codable, Sendable {
     }
 
     package var valid: Bool {
-        !signature.isEmpty && (service.isBLE ? peer.flatMap { Data(base64Encoded: $0) }?.count == 32 : peer == nil) &&
+        Data(base64Encoded: signature)?.count == 32 && (service.isBLE ? peer.flatMap { Data(base64Encoded: $0) }?.count == 32 : peer == nil) &&
         !(verified[.game] != nil && verified[.gameHD] != nil) &&
         verified.allSatisfy { key, values in
             values.count >= 2 && values.allSatisfy { service.accepts(key, $0) }
         }
+    }
+
+    /// Silent updates may only add verified choices on the same physical route.
+    package func includes(_ previous: LocalProfile) -> Bool {
+        service == previous.service && signature == previous.signature && peer == previous.peer &&
+        previous.verified.allSatisfy { key, values in verified[key]?.isSuperset(of: values) == true }
     }
 
     package func model(active: Set<LocalControl>) -> DeviceModel {

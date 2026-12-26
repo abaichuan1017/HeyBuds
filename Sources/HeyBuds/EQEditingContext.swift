@@ -1,3 +1,4 @@
+import HeyBudsKit
 import Foundation
 import HeyBudsProtocol
 

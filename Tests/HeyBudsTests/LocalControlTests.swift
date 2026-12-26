@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+@testable import HeyBudsKit
 import Foundation
 import Testing
 import HeyBudsProtocol
@@ -12,6 +13,7 @@ import HeyBudsBluetooth
     var mode: UInt16 = 8
     var game: UInt8 = 0
     var wear: UInt8 = 1
+    var dual: UInt8?
     var preset: UInt8 = 1
     var scene: UInt8 = 0
     var product: [UInt8] = [1, 2, 3]
@@ -37,7 +39,9 @@ import HeyBudsBluetooth
         case Command.capabilities: payload += caps
         case Command.battery: payload += [3, 1, 51, 2, 0, 3, 0x80|80]
         case Command.noise: if !malformed { payload += [1, 1, UInt8(truncatingIfNeeded: mode), UInt8(mode >> 8)] }
-        case Command.switches: payload += [2, 4, wear, 6, game]
+        case Command.switches:
+            payload += [dual == nil ? 2 : 3, 4, wear, 6, game]
+            if let dual { payload += [0x11, dual] }
         case Command.firmware: payload += [1, 49, 46, 51]
         case Command.wear: payload += [2, 1, 4, 2, 1]
         case Command.codec: payload += [2]
@@ -54,6 +58,7 @@ import HeyBudsBluetooth
             if !ignore {
                 if frame.payload[0] == 4 { wear = frame.payload[1] }
                 else if frame.payload[0] == 6 { game = frame.payload[1] }
+                else if frame.payload[0] == 0x11, dual != nil { dual = frame.payload[1] }
                 else { Issue.record("Unsupported switch") }
             }
         case Command.setEQ: preset = frame.payload[0]
@@ -89,10 +94,16 @@ import HeyBudsBluetooth
     }
     func recreate() throws {
         app?.stop()
+        app = try makeApp()
+        app.candidates = devices
+        app.selectedID = device.id
+    }
+    func makeApp(role: AppModel.Role = .controller, directory: URL? = nil) throws -> AppModel {
         var services = AppServices()
         services.monitor = nil
         services.observeOutputs = nil
         services.hasCompetitor = { false }
+        services.hasLegacyController = { false }
         services.discover = { [weak self] _ in self?.devices ?? [] }
         services.makeSession = { _, _, _, _, _ in Issue.record("Unexpected normal session"); throw ProtocolError.unsupported }
         services.openAudio = { _ in Issue.record("Unexpected audio operation") }
@@ -105,9 +116,7 @@ import HeyBudsBluetooth
             return try DeviceSession(transport: fixture.radio, catalog: catalog, service: service, saved: profile,
                                      peer: service.isBLE ? device.blePeer : nil)
         }
-        app = AppModel(catalog: try ModelCatalog(), defaults: defaults, services: services)
-        app.candidates = devices
-        app.selectedID = device.id
+        return AppModel(catalog: try ModelCatalog(), defaults: defaults, services: services, role: role, sharedDirectory: directory)
     }
     func start() async throws -> LocalSession {
         app.learn(.opo, for: device)
@@ -319,4 +328,184 @@ import HeyBudsBluetooth
     await f.app.rescan()
     f.app.learn(.opo, for: f.device)
     #expect(f.radio.openCount == 0 && !f.app.connecting)
+}
+
+
+@MainActor private func withSetupPair(_ test: (LocalFixture, AppModel, SetupFlow, URL) async throws -> Void) async throws {
+    let f = try LocalFixture()
+    let dir = FileManager.default.temporaryDirectory.appending(path: "HeyBuds-tests-" + UUID().uuidString)
+    let menu = try f.makeApp(directory: dir)
+    let helper = try f.makeApp(role: .helper, directory: dir)
+    let flow = SetupFlow(app: helper)
+    defer {
+        flow.stop(); menu.stop(); helper.stop()
+        f.clean()
+        try? FileManager.default.removeItem(at: dir)
+    }
+    menu.start()
+    helper.start()
+    try await waitForLocal { menu.candidate != nil && helper.candidate != nil }
+    try await test(f, menu, flow, dir)
+}
+
+@MainActor @Test func helperHandsOffAndPersistsEachPairOfModesEvenWhenDualTestStops() async throws {
+    try await withSetupPair { f, menu, flow, directory in
+        f.radio.dual = 1
+        let helper = flow.app
+        @MainActor func act(_ action: AppModel.LearningAction) async throws {
+            helper.performLearning(action, device: f.device)
+            try await waitForLocal { !helper.operationBusy }
+            #expect(helper.error == nil)
+        }
+        #expect(!f.radio.active && flow.saved == nil)
+        flow.start()
+        try await waitForLocal { flow.link != nil && menu.pausedForSetup }
+        #expect(f.radio.openCount == 1 && f.radio.writes.isEmpty)
+        #expect(flow.saved?.verified.isEmpty == true)
+        #expect(Array(flow.choices.prefix(2)) == [.listening, .dual])
+        #expect(SessionLease(.controller, directory: directory) == nil)
+        try await act(.capture(.listening))
+        f.radio.mode = 16
+        try await act(.capture(.listening))
+        try await act(.test)
+        #expect(flow.saved?.verified.isEmpty == true && flow.link?.awaitingRestore == true)
+        flow.choose(.dual)
+        #expect(flow.active == .listening)
+        try await act(.test)
+        #expect(flow.saved?.verified[.listening] == [.mode(.off), .mode(.deep)])
+        flow.choose(.listening)
+        try await act(.capture(.listening))
+        f.radio.mode = 0x100
+        try await act(.capture(.listening))
+        try await act(.test)
+        try await act(.test)
+        flow.choose(flow.next)
+        #expect(flow.active == .dual)
+        try await act(.capture(.dual))
+        try await act(.test)
+        #expect(f.radio.dual == 0)
+        flow.stop()
+        #expect(!helper.ready && flow.warning != nil)
+        try await waitForLocal { !menu.pausedForSetup && menu.ready }
+        #expect(f.radio.openCount == 2 && f.radio.writes.count == 5)
+        let expected: Set<LocalValue> = [.mode(.off), .mode(.deep), .mode(.transparency)]
+        #expect(menu.localProfiles.saved(for: f.device)?.verified == [.listening: expected])
+        #expect(menu.model?.noiseOptions.count == 3 && menu.features.isEmpty)
+        menu.selectNoise(.off)
+        try await waitForLocal { !menu.operationBusy }
+        #expect(f.radio.mode == 8)
+        // A second run must take control from a *running* menu session, reuse
+        // the saved modes and restore the switch before the new checkpoint.
+        flow.start()
+        try await waitForLocal { menu.pausedForSetup && flow.link != nil }
+        #expect(!menu.ready && f.radio.openCount == 3 && f.radio.writes.count == 6)
+        flow.choose(.dual)
+        try await act(.capture(.dual))
+        try await act(.test)
+        try await act(.test)
+        #expect(f.radio.dual == 0)
+        flow.stop()
+        try await waitForLocal { menu.ready && !menu.pausedForSetup }
+        #expect(menu.localProfiles.saved(for: f.device)?.verified[.listening] == expected)
+        #expect(menu.features == [FeatureDefinition("dual", 0x11)])
+        #expect(menu.session?.canSetFeature(FeatureDefinition("dual", 0x11)) == true)
+        #expect(f.radio.writes.count == 8)
+        let stored = try Data(contentsOf: directory.appending(path: "localControls.v1.plist"))
+        for forbidden in [f.device.name, f.device.classicAddress!, "030201"] {
+            #expect(stored.range(of: Data(forbidden.utf8)) == nil)
+        }
+    }
+}
+
+@MainActor @Test func helperComparesTheSelectedModeToANewReadingBeforeTesting() async throws {
+    try await withSetupPair { f, _, flow, _ in
+        flow.start()
+        try await waitForLocal { flow.link != nil }
+        let app = flow.app
+        @MainActor func record(_ mode: NoiseMode) async throws {
+            app.performLearning(.capture(.listening, expectedMode: mode), device: f.device)
+            try await waitForLocal { !app.operationBusy }
+        }
+        #expect(flow.proposedMode == .off)
+        try await record(.transparency)
+        #expect(app.error != nil && flow.link?.trial == .idle)
+        try await record(.off)
+        #expect(flow.proposedMode == .anc)
+        f.radio.mode = 16
+        try await record(.transparency)
+        #expect(app.error != nil && flow.link?.trial == .first(.listening, .mode(.off)))
+        try await record(.anc)
+        #expect(flow.link?.trial == .test(.listening, target: .mode(.off), restore: .mode(.deep)))
+        #expect(flow.proposedMode == nil && f.radio.writes.isEmpty)
+        #expect(flow.saved?.verified.isEmpty == true)
+    }
+}
+
+@MainActor @Test func helperNeverCreditsFailedOrInterruptedOperationsAndAllowsSkipping() async throws {
+    try await withSetupPair { f, menu, flow, _ in
+        f.radio.dual = 0
+        flow.start()
+        try await waitForLocal { flow.link != nil && menu.pausedForSetup }
+        let app = flow.app
+        flow.choose(flow.next)
+        #expect(flow.active == .dual)
+        app.performLearning(.capture(.dual), device: f.device)
+        try await waitForLocal { !app.operationBusy }
+        f.radio.ignore = true
+        app.performLearning(.test, device: f.device)
+        try await waitForLocal { !app.operationBusy }
+        #expect(app.error != nil && flow.saved?.verified.isEmpty == true)
+        f.radio.ignore = false
+        f.radio.onWrite = { [weak flow] in flow?.stop() }
+        app.performLearning(.test, device: f.device)
+        try await waitForLocal { flow.device == nil && menu.ready }
+        #expect(flow.saved?.verified.isEmpty == true && menu.features.isEmpty && f.radio.writes.count == 2)
+        #expect(menu.model?.noiseOptions.isEmpty == true)
+    }
+}
+
+@MainActor @Test func helperStopWhileDiscoveringCannotStartADeferredConnection() async throws {
+    try await withSetupPair { f, menu, flow, directory in
+        f.devices[0].localServices = []
+        await flow.app.rescan()
+        flow.start()
+        flow.stop()
+        for _ in 0..<5 { await Task.yield() }
+        #expect(!f.radio.active && f.radio.openCount == 0 && flow.app.setupDeviceID == nil)
+        #expect(SessionLease(.setup, directory: directory) != nil)
+        flow.start()
+        try await waitForLocal { !flow.scanning && flow.checked }
+        #expect(flow.link == nil && flow.saved == nil && f.radio.writes.isEmpty)
+        flow.stop()
+        try await waitForLocal { !menu.pausedForSetup }
+        #expect(SessionLease(.controller, directory: directory) != nil)
+    }
+}
+
+@MainActor @Test func sharedProfilesRefuseDamagedSnapshotsAndPreservePriorVerifiedChoices() throws {
+    let f = try LocalFixture()
+    let dir = FileManager.default.temporaryDirectory.appending(path: "HeyBuds-tests-" + UUID().uuidString)
+    defer { f.clean(); try? FileManager.default.removeItem(at: dir) }
+    let signature = Data(repeating: 7, count: 32).base64EncodedString()
+    let profile = LocalProfile(service: .opo, signature: signature, verified: [.game: [.flag(true),.flag(false)]])
+    let statusOnly = LocalProfile(service: .opo, signature: signature)
+    #expect(profile.includes(statusOnly) && !statusOnly.includes(profile))
+    #expect(!profile.includes(LocalProfile(service: .gaia, signature: signature)))
+    #expect(LocalProfiles(f.defaults).set(profile, for: f.device))
+    let reader = LocalProfiles(f.defaults, directory: dir)
+    #expect(reader.saved(for: f.device) == profile)
+    let writer = LocalProfiles(f.defaults, directory: dir)
+    #expect(writer.set(nil, for: f.device))
+    #expect(reader.reload() && reader.saved(for: f.device) == nil)
+    let file = dir.appending(path: "localControls.v1.plist")
+    let corrupt = Data([1, 2, 3, 4])
+    try corrupt.write(to: file)
+    #expect(!writer.set(profile, for: f.device))
+    #expect(try Data(contentsOf: file) == corrupt)
+    #expect(LocalProfiles(f.defaults, directory: dir).saved(for: f.device) == nil)
+}
+
+@Test func helperDownloadIsDirectAndDifferentFromTheSignedUpdateArchive() {
+    #expect(AppIdentity.helperURL.absoluteString == "https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBudsHelper-arm64.dmg")
+    #expect(AppIdentity.bundleID != AppIdentity.helperID)
 }

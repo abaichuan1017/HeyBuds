@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import AppKit
+import HeyBudsBluetooth
+
+/// The notification carries no identifier or command. Only a held filesystem
+/// lock can pause a controller. A second lock protects the radio during handoff.
+@MainActor final class ControlHandoff {
+    let directory: URL
+    private var request: SessionLease?
+    private var controller: SessionLease?
+    private var distributed: NSObjectProtocol?
+    private var termination: NSObjectProtocol?
+    private static let changed = Notification.Name("local.heybuds.setup.changed")
+
+    init(directory: URL) { self.directory = directory }
+
+    func observe(_ notify: @escaping @MainActor () -> Void) {
+        guard distributed == nil else { return }
+        distributed = DistributedNotificationCenter.default().addObserver(
+            forName: Self.changed, object: nil, queue: .main
+        ) { _ in Task { @MainActor in notify() } }
+        termination = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+        ) { event in
+            guard let app = event.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                  app.bundleIdentifier == AppIdentity.helperID else { return }
+            Task { @MainActor in notify() }
+        }
+    }
+
+    func stopObserving() {
+        if let distributed { DistributedNotificationCenter.default().removeObserver(distributed) }
+        if let termination { NSWorkspace.shared.notificationCenter.removeObserver(termination) }
+        distributed = nil
+        termination = nil
+    }
+
+    private func signal() {
+        DistributedNotificationCenter.default().postNotificationName(Self.changed, object: nil, userInfo: nil, deliverImmediately: true)
+    }
+
+    var requested: Bool { SessionLease(.setup, directory: directory) == nil }
+    var hasControl: Bool { controller != nil }
+
+    func takeControl() -> Bool {
+        if controller == nil { controller = SessionLease(.controller, directory: directory) }
+        return controller != nil
+    }
+    func releaseControl() { controller = nil }
+
+    func beginSetup() async -> Bool {
+        guard request == nil else { return false }
+        request = SessionLease(.setup, directory: directory)
+        guard let intent = request.map(ObjectIdentifier.init) else { return false }
+        signal()
+        for _ in 0..<50 {
+            guard !Task.isCancelled, request.map(ObjectIdentifier.init) == intent else { break }
+            if takeControl() { return true }
+            do { try await Task.sleep(for: .milliseconds(80)) } catch { break }
+        }
+        if request.map(ObjectIdentifier.init) == intent { endSetup() }
+        return false
+    }
+
+    func endSetup() {
+        releaseControl()
+        guard request != nil else { return }
+        request = nil
+        signal()
+    }
+}

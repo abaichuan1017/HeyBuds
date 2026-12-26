@@ -41,17 +41,18 @@ def audit():
                 if not (path.parent / target).exists():
                     errors.append(f'Broken relative link in {rel}: {target}')
     package = (ROOT / 'Package.swift').read_text()
-    for module in ('HeyBuds', 'HeyBudsProtocol', 'HeyBudsBluetooth', 'HeyBudsProbe'):
+    for module in ('HeyBuds', 'HeyBudsProtocol', 'HeyBudsBluetooth', 'HeyBudsKit', 'HeyBudsHelper', 'HeyBudsProbe'):
         if not (ROOT / 'Sources' / module).is_dir() or f'name: "{module}"' not in package:
             errors.append(f'Incorrect package module: {module}')
     build = (ROOT / 'scripts/build.sh').read_text()
     for old in ('EncoBar', 'EncoProtocol', 'EncoBluetooth', 'enco-probe', 'local.encobar.app'):
         if old in package or old in build:
             errors.append(f'Legacy branding remains in build metadata: {old}')
-    version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBuds/AppIdentity.swift').read_text()).group(1)
-    for name in ('scripts/build.sh',):
-        if version not in (ROOT / name).read_text():
-            errors.append(f'Version mismatch: {name}')
+    version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()).group(1)
+    if f'<key>CFBundleShortVersionString</key><string>{version}</string>' not in build:
+        errors.append('Version mismatch in build.sh')
+    if f'releases/download/v{version}/HeyBudsHelper-arm64.dmg' not in (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text():
+        errors.append('Helper download URL must match this release')
     models = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/MigratedModels.json').read_text())['models']
     original = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/DeviceModels.json').read_text())['whiteList']
     overlay = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/EncoDeckModels.json').read_text())

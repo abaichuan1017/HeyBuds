@@ -19,7 +19,7 @@ args = parser.parse_args()
 archive = ROOT / 'dist/HeyBuds-arm64.dmg'
 with mounted(archive) as volume:
     info = plistlib.loads((volume / 'HeyBuds.app/Contents/Info.plist').read_bytes())
-version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBuds/AppIdentity.swift').read_text()).group(1)
+version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()).group(1)
 assert info['CFBundleIdentifier'] == 'local.heybuds.app' and info['CFBundleShortVersionString'] == version
 tag = args.release_tag or f'v{version}'
 assert tag in {f'v{version}', f'v{version}-build{info["CFBundleVersion"]}'}, 'Tag must match the signed application version and build'

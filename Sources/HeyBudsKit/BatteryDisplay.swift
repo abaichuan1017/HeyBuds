@@ -4,11 +4,11 @@ import HeyBudsBluetooth
 
 /// A single, ordered set of cells for the panel, connection tip, menu and VoiceOver.
 /// A numbered earbud has no confirmed left/right position.
-struct BatteryDisplay: Equatable {
-    enum Part: Hashable {
+package struct BatteryDisplay: Equatable {
+    package enum Part: Hashable {
         case headphones, left, right, earbud(UInt8), enclosure
 
-        var name: String {
+        package var name: String {
             switch self {
             case .headphones: return L("耳机","Headphones")
             case .left: return L("左耳","Left")
@@ -17,7 +17,7 @@ struct BatteryDisplay: Equatable {
             case .enclosure: return L("充电盒","Case")
             }
         }
-        var symbol: String {
+        package var symbol: String {
             switch self {
             case .headphones: return "headphones"
             case .left: return "airpods.pro.left"
@@ -28,24 +28,24 @@ struct BatteryDisplay: Equatable {
         }
     }
 
-    struct Item: Identifiable, Equatable {
-        let id: Part
-        let reading: BatteryReading?
-        let placement: String?
-        var side: String? { id == .left ? "L" : id == .right ? "R" : nil }
-        var caption: String { side == nil ? id.name : placement ?? id.name }
-        var value: String {
+    package struct Item: Identifiable, Equatable {
+        package let id: Part
+        package let reading: BatteryReading?
+        package let placement: String?
+        package var side: String? { id == .left ? "L" : id == .right ? "R" : nil }
+        package var caption: String { side == nil ? id.name : placement ?? id.name }
+        package var value: String {
             guard let reading else { return L("电量未知","Battery unknown") }
             return "\(reading.percent)%" + (reading.charging ? L("，充电中",", charging") : "")
         }
     }
 
-    let items: [Item]
-    var hasEarbudReading: Bool { items.contains { $0.id != .enclosure && $0.reading != nil } }
-    var menuText: String { items.compactMap { $0.reading.map { "\($0.percent)%" } }.joined(separator:" ") }
-    var nextExpiry: Date? { items.compactMap { $0.reading?.updatedAt }.min()?.addingTimeInterval(BatteryReading.displayLifetime) }
+    package let items: [Item]
+    package var hasEarbudReading: Bool { items.contains { $0.id != .enclosure && $0.reading != nil } }
+    package var menuText: String { items.compactMap { $0.reading.map { "\($0.percent)%" } }.joined(separator:" ") }
+    package var nextExpiry: Date? { items.compactMap { $0.reading?.updatedAt }.min()?.addingTimeInterval(BatteryReading.displayLifetime) }
 
-    init(model: DeviceModel?, state: DeviceState = DeviceState(), now: Date = Date()) {
+    package init(model: DeviceModel?, state: DeviceState = DeviceState(), now: Date = Date()) {
         func item(_ part: Part, _ reading: BatteryReading?, placement: UInt8? = nil) -> Item {
             Item(id:part,reading:reading?.isCurrent(at:now) == true ? reading : nil,
                  placement:placement.flatMap { wearLabel($0,t500:model?.isT500 == true) })
@@ -62,7 +62,7 @@ struct BatteryDisplay: Equatable {
     }
 
     /// Only show the fields present in both the reviewed profile and this snapshot.
-    init(profile: SystemBatteryProfile, snapshot: SystemBatterySnapshot, now: Date = Date()) {
+    package init(profile: SystemBatteryProfile, snapshot: SystemBatterySnapshot, now: Date = Date()) {
         items = SystemBatteryProfile.Part.allCases.compactMap { part -> Item? in
             guard profile.battery.contains(part), snapshot.aggregate == (part == .main) else { return nil }
             let slot: BatterySlot
@@ -78,26 +78,29 @@ struct BatteryDisplay: Equatable {
         }
     }
 
-    var compactItems: [Item] { items.filter { $0.id != .enclosure || $0.reading != nil } }
-    var accessibilityValue: String {
+    package var compactItems: [Item] { items.filter { $0.id != .enclosure || $0.reading != nil } }
+    package var accessibilityValue: String {
         compactItems.map { $0.id.name + " " + $0.value }.joined(separator:L("，",", "))
     }
 }
 
-extension BatteryReading {
+package extension BatteryReading {
     static let displayLifetime: TimeInterval = 120
     func isCurrent(at now: Date) -> Bool {
         (0...100).contains(percent) && now.timeIntervalSince(updatedAt) < Self.displayLifetime
     }
 }
 
-struct BatteryRow: View {
-    let display: BatteryDisplay
-    let threshold: Int
-    var compact = false
+package struct BatteryRow: View {
+    package let display: BatteryDisplay
+    package let threshold: Int
+    package var compact = false
+    package init(display: BatteryDisplay, threshold: Int, compact: Bool = false) {
+        self.display = display; self.threshold = threshold; self.compact = compact
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    var body: some View {
+    package var body: some View {
         let items = compact ? display.compactItems : display.items
         HStack(alignment:.top,spacing:8) {
             ForEach(items) { item in
@@ -165,29 +168,4 @@ private struct BatteryCell: View {
 private func wearLabel(_ value:UInt8,t500:Bool) -> String? {
     if t500 { return value == 0 ? L("已入盒","In case") : value == 3 ? L("使用中","In use") : nil }
     switch value { case 1,5:return L("未佩戴","Not worn"); case 3,7:return L("已佩戴","Worn"); case 4:return L("已入盒","In case"); default:return nil }
-}
-
-/// This view exists only while the popover is open for a matching system audio device.
-struct SystemBatteryRow: View {
-    let address: String
-    let profile: SystemBatteryProfile
-    let threshold: Int
-    @ViewState private var display: BatteryDisplay?
-
-    var body: some View {
-        VStack {
-            if let display, !display.items.isEmpty {
-                BatteryRow(display: display, threshold: threshold).padding(.vertical, 6)
-            }
-        }
-        .task(id: profile.model) {
-            display = nil
-            while !Task.isCancelled {
-                let snapshot = try? await SystemBatterySnapshot.read(address: address)
-                guard !Task.isCancelled else { return }
-                display = snapshot.map { BatteryDisplay(profile: profile, snapshot: $0) }
-                do { try await Task.sleep(for: .seconds(30)) } catch { return }
-            }
-        }
-    }
 }

@@ -5,7 +5,7 @@ import Observation
 import HeyBudsBluetooth
 import HeyBudsProtocol
 
-extension DeviceCandidate {
+package extension DeviceCandidate {
     /// System-only devices and devices with a proprietary service but no
     /// catalog model use the same stable identity, independent of nickname.
     var controlKey: String? {
@@ -34,32 +34,35 @@ extension DeviceCandidate {
     }
 }
 
-@MainActor @Observable final class LocalProfiles {
-    private let defaults: UserDefaults
-    private let key = "localControls.v1"
-    private var records: [String: Data]
-    init(_ defaults: UserDefaults) {
-        self.defaults = defaults
-        records = defaults.dictionary(forKey: key) as? [String: Data] ?? [:]
+@MainActor @Observable package final class LocalProfiles {
+    private let storage: ProfileStorage<Data>
+    package init(_ defaults: UserDefaults, directory: URL? = nil) {
+        storage = ProfileStorage("localControls.v1", defaults: defaults, directory: directory)
     }
-    func saved(for device: DeviceCandidate) -> LocalProfile? {
-        guard let id = device.controlKey, let data = records[id], data.count <= 16384,
+    @discardableResult package func reload() -> Bool { storage.reload() }
+    package func saved(for device: DeviceCandidate) -> LocalProfile? {
+        guard let id = device.controlKey, let data = storage.records[id], data.count <= 16384,
               let profile = try? JSONDecoder().decode(LocalProfile.self, from: data), profile.valid else { return nil }
         return profile
     }
-    func set(_ profile: LocalProfile?, for device: DeviceCandidate) {
-        guard let id = device.controlKey else { return }
-        if let profile {
-            guard device.localServices.contains(profile.service), profile.valid,
-                  !profile.service.isBLE || profile.peer == device.blePeer,
-                  let data = try? JSONEncoder().encode(profile), data.count <= 16384 else { return }
-            records[id] = data
-        } else { records[id] = nil }
-        defaults.set(records, forKey: key)
+    @discardableResult package func set(_ profile: LocalProfile?, for device: DeviceCandidate) -> Bool {
+        guard let id = device.controlKey else { return false }
+        do {
+            if let profile {
+                guard device.localServices.contains(profile.service), profile.valid,
+                      !profile.service.isBLE || profile.peer == device.blePeer else { return false }
+                let data = try JSONEncoder().encode(profile)
+                guard data.count <= 16384 else { return false }
+                try storage.save(data, for: id)
+            } else {
+                try storage.save(nil, for: id)
+            }
+            return true
+        } catch { return false }
     }
 }
 
-extension AppModel {
+package extension AppModel {
     var localSession: LocalSession? { _ = revision; return session?.local }
     func unlisted(_ device: DeviceCandidate) -> Bool {
         if device.systemAudioOnly { return true }
@@ -81,7 +84,7 @@ extension AppModel {
     func matchesForLearning(_ original: DeviceCandidate) -> Bool {
         guard let current = candidate, current.id == original.id, let key = original.controlKey,
               current.controlKey == key, current.automaticallyVisible, current.audioConnected,
-              candidates.filter({ $0.controlKey == key }).count == 1 else { return false }
+              candidates.lazy.filter({ $0.controlKey == key }).prefix(2).count == 1 else { return false }
         return unlisted(current)
     }
 }

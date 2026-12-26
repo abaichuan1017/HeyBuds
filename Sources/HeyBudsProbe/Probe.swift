@@ -30,6 +30,10 @@ import HeyBudsBluetooth
             } else if args.first == "devices" {
                 for (i,device) in await Discovery.paired(catalog:catalog).enumerated() { print("\(i+1). \(device.name) · audio=\(device.audioConnected)") }
             } else if args.first == "read" {
+                guard let lease = SessionLease(.controller) else {
+                    throw TransportFailure.unavailable("Another controller is active. Finish setup or quit HeyBuds first.")
+                }
+                defer { withExtendedLifetime(lease) {} }
                 let devices=await Discovery.paired(catalog:catalog)
                 guard let device=devices.first(where:{$0.audioConnected}) else { throw TransportFailure.unavailable("No paired connected earbuds. Use HeyBuds.app to grant Bluetooth permission.") }
                 guard let family=device.family ?? catalog.family(name:device.protocolName) else { throw ProtocolError.unsupported }

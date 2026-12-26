@@ -1,3 +1,4 @@
+import HeyBudsKit
 import SwiftUI
 import HeyBudsBluetooth
 import HeyBudsProtocol

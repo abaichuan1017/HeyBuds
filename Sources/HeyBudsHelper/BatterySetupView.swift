@@ -1,92 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import HeyBudsKit
 import AppKit
 import SwiftUI
 import HeyBudsBluetooth
 import HeyBudsProtocol
 
-/// A sheet attached to the menu popover would disappear on the first visit to Settings.
-@MainActor final class AdaptationWindow: NSObject, NSWindowDelegate {
-    private static var active: [String: AdaptationWindow] = [:]
-    private let window = NSWindow(contentRect: NSRect(origin: .zero, size: AdaptationView.size),
-                                  styleMask: [.titled, .closable, .miniaturizable],
-                                  backing: .buffered, defer: false)
-
-    static func show(device: DeviceCandidate, app: AppModel) {
-        if active[device.id] == nil {
-            let owner = AdaptationWindow()
-            active[device.id] = owner
-            let window = owner.window
-            window.isReleasedWhenClosed = false
-            window.delegate = owner
-            window.title = L("HeyBuds · 设备适配", "HeyBuds · Device support")
-            window.contentViewController = NSHostingController(rootView: AdaptationView(
-                app: app, wizard: DeviceAdaptation(device: device, app: app),
-                close: { [weak window] in window?.close() }))
-            window.center()
-        }
-        NSApp.activate(ignoringOtherApps: true)
-        active[device.id]?.window.makeKeyAndOrderFront(nil)
-    }
-
-    func windowWillClose(_ notification: Notification) {
-        window.contentViewController = nil
-        Self.active = Self.active.filter { $0.value !== self }
-    }
-}
-
-struct AdaptationView: View {
-    static let size = NSSize(width: 454, height: 500)
+struct BatterySetupView: View {
     let app: AppModel
     let wizard: DeviceAdaptation
     let close: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewState private var sharing = false
     @ViewState private var confirmRemoval = false
-    @ViewState private var batteryTab = false
-
-    private var local: Bool { app.unlisted(wizard.device) || app.localProfiles.saved(for: wizard.device) != nil }
-
-    private var hasBatteryTab: Bool {
-        wizard.device.systemAudioOnly && app.catalog.systemBatteryProfile(named: wizard.device.name) == nil
-    }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if hasBatteryTab {
-                Picker(L("适配项目", "Check"), selection: $batteryTab) {
-                    Text(L("蓝牙状态与功能", "Status & controls")).tag(false)
-                    Text(L("系统电量", "System battery")).tag(true)
-                }
-                .labelsHidden().pickerStyle(.segmented).padding(.horizontal, 22).padding(.top, 16)
-                .disabled(app.operationBusy || app.localSession?.awaitingRestore == true || app.learningID == wizard.device.id && app.connecting)
-            }
-            if !batteryTab && local {
-                LocalSetupView(app: app, device: wizard.device, close: close)
-            } else if !batteryTab {
-                NoiseCheckView(app: app, device: wizard.device, close: close)
-            } else if sharing {
-                DeviceFeedbackView(outcome: wizard.feedback, back: { sharing = false })
-            } else {
-                setup
-            }
+        Group {
+            if sharing { DeviceFeedbackView(outcome: wizard.feedback, back: { sharing = false }) }
+            else { setup }
         }
-        .frame(width: Self.size.width, height: Self.size.height)
-        .preferredColorScheme(app.appearance == "dark" ? .dark : app.appearance == "light" ? .light : nil)
-        .onChange(of: app.candidates) { _, _ in
-            if batteryTab { wizard.connectionChanged() }
-        }
-        .onChange(of: batteryTab) { _, enabled in
-            if !enabled { sharing = false; wizard.restart() }
-        }
-        .task(id: batteryTab ? wizard.step : nil) {
-            guard batteryTab else { return }
+        .onChange(of: app.candidates) { _, _ in wizard.connectionChanged() }
+        .task(id: wizard.step) {
             if wizard.step == .secondRead {
                 do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
             await wizard.measure()
         }
         .alert(L("移除此设备的本机电量适配？", "Remove local battery support?"), isPresented: $confirmRemoval) {
-            Button(L("移除", "Remove"), role: .destructive) { wizard.remove(); close() }
+            Button(L("移除", "Remove"), role: .destructive) { if wizard.remove() { close() } }
             Button(L("取消", "Cancel"), role: .cancel) { }
         }
     }
@@ -122,7 +62,7 @@ struct AdaptationView: View {
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: wizard.step)
             Divider()
             HStack {
-                Button(wizard.step == .saved ? L("完成", "Done") : L("取消", "Cancel"), action: close)
+                Button(wizard.step == .saved ? L("完成", "Done") : L("停止适配", "Stop setup"), action: close)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 actions
@@ -182,12 +122,12 @@ struct AdaptationView: View {
                 Label(profile.partLabels, systemImage: "checkmark.circle.fill")
                     .font(.headline).foregroundStyle(.green)
             }
-            Text(L("稍后可在设备菜单中选择「设备适配」→「电量」。", "Return here from Device support → Battery in the device menu."))
+            Text(L("可随时在 HeyBuds Helper 的「系统电量」中移除。", "Remove this setting from System Battery in HeyBuds Helper."))
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .unavailable:
             if wizard.device.adaptationAddress == nil {
                 heading(L("未找到配对记录", "Pairing record missing"),
-                        L("请在蓝牙设置中确认配对，再从设备菜单重新打开适配。", "Check the pairing in Bluetooth Settings, then reopen setup from the device menu."))
+                        L("请在蓝牙设置中确认配对，再重新打开适配。", "Check the pairing in Bluetooth Settings, then restart setup."))
             } else {
                 heading(L("暂时无法适配", "Battery levels unavailable"),
                         L("macOS 未提供可确认的耳机电量。仍可使用连接提醒和音量调节。", "macOS didn’t report usable headphone battery levels. Connection alerts and volume remain available."))

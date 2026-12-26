@@ -96,7 +96,7 @@ import HeyBudsProtocol
             else if profile.signature != identity { invalidateProfile() }
             await scan(initial: true)
             try Task.checkCancellation()
-            guard live, !available.isEmpty || !state.batteries.isEmpty || link.state.noise != nil ||
+            guard live, signature == identity, !available.isEmpty || !state.batteries.isEmpty || link.state.noise != nil ||
                     link.state.firmware != nil || !link.state.placement.isEmpty else { throw ProtocolError.unsupported }
             ready = true
             onChange?()
@@ -195,7 +195,9 @@ import HeyBudsProtocol
         guard let applied else { return [] }
         return Set(applied.verified.keys.filter(eligible))
     }
-    package func isEnabled(_ key: LocalControl) -> Bool { active.contains(key) }
+    package func isEnabled(_ key: LocalControl) -> Bool {
+        Date().timeIntervalSince(lastRead) < 120 && applied?.verified[key] != nil && eligible(key)
+    }
     package func activateSavedProfile() {
         guard ready, !busy, profile.valid, identity == profile.signature else { return }
         applied = profile
@@ -204,7 +206,7 @@ import HeyBudsProtocol
         onChange?()
     }
     var model: DeviceModel? { (applied ?? profile).model(active: active) }
-    var availableFeatures: [FeatureDefinition] { service.controls.filter { active.contains($0) }.compactMap(\.feature) }
+    var availableFeatures: [FeatureDefinition] { service.controls.filter(isEnabled).compactMap(\.feature) }
     func canQuery(_ command: UInt16) -> Bool { ready && state.observedQueries.contains(command) }
     func canWrite(_ command: UInt16, reading: UInt16?) -> Bool {
         // Availability controls the view hierarchy. The app disables input
@@ -223,17 +225,23 @@ import HeyBudsProtocol
         return try await body()
     }
 
-    package func resetTrial() {
-        guard !busy else { return }
+    package func resetTrial(manuallyRestored: Bool = false) {
+        guard !busy, !awaitingRestore || manuallyRestored else { return }
         trial = .idle; onChange?()
     }
-    package func capture(_ key: LocalControl) async throws {
+    package func capture(_ key: LocalControl, expectedMode: NoiseMode? = nil) async throws {
         try await locked {
             guard !awaitingRestore, eligible(key) else { throw ProtocolError.unsupported }
+            let binding = identity
             let value = try await link.sample(key)
             try Task.checkCancellation()
-            guard ready, eligible(key), service.accepts(key, value), key.value(in: state) == value else {
+            guard ready, identity == binding, eligible(key), service.accepts(key, value), key.value(in: state) == value else {
                 throw ProtocolError.invalidPayload
+            }
+            if let expectedMode {
+                guard key == .listening, case .mode(let mode) = value, mode.group == expectedMode.group else {
+                    throw ProtocolError.readbackMismatch
+                }
             }
             if case .first(let current, let first) = trial, current == key {
                 guard value != first else { throw ProtocolError.readbackMismatch }

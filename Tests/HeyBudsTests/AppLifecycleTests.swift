@@ -1,3 +1,4 @@
+@testable import HeyBudsKit
 import Foundation
 import SwiftUI
 import Testing

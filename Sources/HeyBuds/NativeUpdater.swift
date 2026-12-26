@@ -1,9 +1,11 @@
+import HeyBudsKit
 import AppKit
 import Observation
 import Sparkle
 
 /// Created on demand so opening HeyBuds never starts a network update check.
 @MainActor @Observable final class NativeUpdater:NSObject,@preconcurrency SPUStandardUserDriverDelegate {
+    static let shared = NativeUpdater()
     private(set) var canCheckForUpdates=true
     @ObservationIgnored var onWillPresentUI:(() -> Void)?
     @ObservationIgnored private var controller:SPUStandardUpdaterController?

@@ -5,7 +5,7 @@ config=${1:-release}
 if [[ "$config" != release && "$config" != debug ]]; then echo 'Usage: bash scripts/build.sh [release|debug]' >&2; exit 2; fi
 # Record the active SDK to keep the system Liquid Glass appearance.
 sdk_version=$(xcrun --sdk macosx --show-sdk-version)
-swift build -c "$config" --arch arm64 --product HeyBuds \
+swift build -c "$config" --arch arm64 \
   -Xlinker -platform_version -Xlinker macos -Xlinker 26.0 -Xlinker "$sdk_version"
 bin_dir=$(swift build -c "$config" --arch arm64 --show-bin-path)
 mkdir -p dist
@@ -50,8 +50,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleName</key><string>HeyBuds</string>
 <key>CFBundleDisplayName</key><string>HeyBuds</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.4-dev</string>
-<key>CFBundleVersion</key><string>1308</string>
+<key>CFBundleShortVersionString</key><string>1.4</string>
+<key>CFBundleVersion</key><string>1400</string>
 <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
 <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
 <key>CFBundleIconFile</key><string>HeyBuds.icns</string>
@@ -64,6 +64,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>SUAllowsAutomaticUpdates</key><false/>
 <key>SUSendProfileInfo</key><false/>
 <key>LSUIElement</key><true/>
+<key>HeyBudsSetupVersion</key><integer>1</integer>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSBluetoothAlwaysUsageDescription</key><string>HeyBuds 通过蓝牙读取耳机电量，并控制降噪和音效。
 
@@ -88,14 +89,42 @@ else
   xcrun swift scripts/make-icon.swift "$stage/HeyBuds.iconset"
   iconutil -c icns "$stage/HeyBuds.iconset" -o "$resources/HeyBuds.icns"
 fi
-plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign "${HEYBUDS_SIGN_IDENTITY:--}" --identifier local.heybuds.app "$app"
-codesign --verify --strict "$app"
-test "$(lipo -archs "$app/Contents/MacOS/HeyBuds")" = arm64
-if [[ -e dist/HeyBuds.app ]]; then
-  mkdir -p dist/backups
-  mv dist/HeyBuds.app "dist/backups/HeyBuds-$(date +%Y%m%d-%H%M%S)-$$.app"
-fi
-mv "$app" dist/HeyBuds.app
-python3 scripts/disk_image.py dist/HeyBuds.app dist/HeyBuds-arm64.dmg
-echo "Built: $PWD/dist/HeyBuds.app"
+# The second GUI executable reuses only catalogs, icon and licenses.
+helper="$stage/HeyBuds Helper.app"
+mkdir -p "$helper/Contents/MacOS" "$helper/Contents/Resources"
+cp "$bin_dir/HeyBudsHelper" "$helper/Contents/MacOS/"
+if [[ "$config" == release ]]; then xcrun strip -S -x "$helper/Contents/MacOS/HeyBudsHelper"; fi
+for item in HeyBuds_HeyBudsProtocol.bundle LICENSE THIRD_PARTY_NOTICES.md Licenses HeyBuds.icns Assets.car; do
+  if [[ -e "$resources/$item" ]]; then cp -R "$resources/$item" "$helper/Contents/Resources/"; fi
+done
+python3 - "$app/Contents/Info.plist" "$helper/Contents/Info.plist" <<'PY'
+import plistlib, sys
+from pathlib import Path
+main = plistlib.loads(Path(sys.argv[1]).read_bytes())
+info = {key: value for key, value in main.items() if not key.startswith('SU') and key != 'LSUIElement'}
+info.update(CFBundleIdentifier='local.heybuds.helper', CFBundleName='HeyBuds Helper',
+            CFBundleDisplayName='HeyBuds Helper', CFBundleExecutable='HeyBudsHelper',
+            NSBluetoothAlwaysUsageDescription='HeyBuds Helper 通过蓝牙测试耳机连接，按你的选择验证降噪及双设备连接等功能。\n\nHeyBuds Helper uses Bluetooth to test the connection and verify the controls you select.')
+Path(sys.argv[2]).write_bytes(plistlib.dumps(info))
+PY
+
+package_app() {
+  local bundle="$1" product="$2" identity="$3"
+  local name
+  name=$(basename "$bundle")
+  plutil -lint "$bundle/Contents/Info.plist"
+  codesign --force --sign "${HEYBUDS_SIGN_IDENTITY:--}" --identifier "$identity" "$bundle"
+  codesign --verify --strict "$bundle"
+  test "$(lipo -archs "$bundle/Contents/MacOS/$product")" = arm64
+  python3 scripts/disk_image.py "$bundle" "$stage/$product-arm64.dmg"
+  if [[ -e "dist/$name" ]]; then
+    mkdir -p dist/backups
+    mv "dist/$name" "dist/backups/$product-$(date +%Y%m%d-%H%M%S)-$$.app"
+  fi
+  mv "$bundle" "dist/$name"
+  mv "$stage/$product-arm64.dmg" "dist/$product-arm64.dmg"
+  echo "Built: $PWD/dist/$name"
+}
+
+package_app "$app" HeyBuds local.heybuds.app
+package_app "$helper" HeyBudsHelper local.heybuds.helper

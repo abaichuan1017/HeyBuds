@@ -21,19 +21,22 @@ let package = Package(
     name: "HeyBuds",
     platforms: [.macOS("26.0")],
     products: [.executable(name: "HeyBuds", targets: ["HeyBuds"]),
+               .executable(name: "HeyBudsHelper", targets: ["HeyBudsHelper"]),
                .executable(name: "heybuds-probe", targets: ["HeyBudsProbe"])],
     dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0")],
     targets: [
         .target(name: "HeyBudsProtocol", resources: [.process("Resources")]),
         .target(name: "HeyBudsBluetooth", dependencies: ["HeyBudsProtocol"],
                 linkerSettings: [.linkedFramework("IOBluetooth"), .linkedFramework("CoreBluetooth")]),
-        .executableTarget(name: "HeyBuds", dependencies: ["HeyBudsProtocol", "HeyBudsBluetooth", .product(name: "Sparkle", package: "Sparkle")],
+        .target(name: "HeyBudsKit", dependencies: ["HeyBudsProtocol", "HeyBudsBluetooth"]),
+        .executableTarget(name: "HeyBudsHelper", dependencies: ["HeyBudsKit", "HeyBudsProtocol", "HeyBudsBluetooth"]),
+        .executableTarget(name: "HeyBuds", dependencies: ["HeyBudsKit", "HeyBudsProtocol", "HeyBudsBluetooth", .product(name: "Sparkle", package: "Sparkle")],
                           resources: [.process("Resources")],
                           linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]),
         .executableTarget(name: "HeyBudsProbe", dependencies: ["HeyBudsProtocol", "HeyBudsBluetooth"]),
         .testTarget(name: "HeyBudsProtocolTests", dependencies: ["HeyBudsProtocol"],swiftSettings:testSettings,linkerSettings:testLinker),
         .testTarget(name: "HeyBudsBluetoothTests", dependencies: ["HeyBudsBluetooth", "HeyBudsProtocol"],swiftSettings:testSettings,linkerSettings:testLinker),
-        .testTarget(name: "HeyBudsTests", dependencies: ["HeyBuds"],swiftSettings:testSettings,linkerSettings:testLinker)
+        .testTarget(name: "HeyBudsTests", dependencies: ["HeyBuds", "HeyBudsKit"],swiftSettings:testSettings,linkerSettings:testLinker)
     ],
     swiftLanguageModes: [.v5]
 )

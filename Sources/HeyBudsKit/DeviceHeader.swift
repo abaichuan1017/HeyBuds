@@ -1,10 +1,11 @@
 import SwiftUI
 
-struct DeviceMenu<Items: View>: View {
-    let title: String
+package struct DeviceMenu<Items: View>: View {
+    package init(title: String, @ViewBuilder items: @escaping () -> Items) { self.title=title; self.items=items }
+    package let title: String
     @ViewBuilder var items: () -> Items
 
-    var body: some View {
+    package var body: some View {
         Menu(content: items) {
             HStack(spacing: 5) {
                 Image(systemName: "chevron.down")
@@ -20,12 +21,13 @@ struct DeviceMenu<Items: View>: View {
     }
 }
 
-struct BluetoothGlyph: View {
-    let connected: Bool
+package struct BluetoothGlyph: View {
+    package init(connected: Bool) { self.connected=connected }
+    package let connected: Bool
     private static let template = NSImage(named: NSImage.bluetoothTemplateName).map { Image(nsImage: $0) }
         ?? Image(systemName: "antenna.radiowaves.left.and.right")
 
-    var body: some View {
+    package var body: some View {
         (connected ? Color.blue : Color.yellow)
             .frame(width: 16, height: 18)
             .mask { Self.template.resizable().scaledToFit() }

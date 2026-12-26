@@ -1,3 +1,4 @@
+@testable import HeyBudsKit
 import Testing
 import HeyBudsProtocol
 @testable import HeyBuds

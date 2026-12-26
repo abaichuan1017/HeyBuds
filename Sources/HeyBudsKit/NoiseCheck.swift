@@ -5,17 +5,17 @@ import HeyBudsBluetooth
 import HeyBudsProtocol
 
 /// No device name, transport identifier, raw packet or address crosses the feedback boundary.
-struct NoiseReport: Equatable {
-    enum Stage: Equatable {
+package struct NoiseReport: Equatable {
+    package enum Stage: Equatable {
         case manualOff, manualOn, unmatched, readOnly, testOff, testOn, failedOff, failedOn, verified
     }
-    var stage = Stage.manualOff
-    var offReading: NoiseMode?
-    var onReading: NoiseMode?
-    var route: EarbudFamily?
-    var services = Set<EarbudFamily>()
+    package var stage = Stage.manualOff
+    package var offReading: NoiseMode?
+    package var onReading: NoiseMode?
+    package var route: EarbudFamily?
+    package var services = Set<EarbudFamily>()
 
-    var lines: [String] {
+    package var lines: [String] {
         var result = [L("控制通道", "Control session") + " · " + (route?.rawValue ?? L("未连接", "Not connected"))]
         if !services.isEmpty {
             result.append(L("已识别的专用服务", "Recognized services") + " · " + services.map(\.rawValue).sorted().joined(separator: ", "))
@@ -42,14 +42,14 @@ struct NoiseReport: Equatable {
     }
 }
 
-@MainActor @Observable final class NoiseCheck {
-    let device: DeviceCandidate
+@MainActor @Observable package final class NoiseCheck {
+    package let device: DeviceCandidate
     private let app: AppModel
     private let sessionID: UUID
     private let modelID: String?
-    private(set) var report: NoiseReport
+    package private(set) var report: NoiseReport
 
-    init(device: DeviceCandidate, app: AppModel) {
+    package init(device: DeviceCandidate, app: AppModel) {
         self.device = device
         self.app = app
         sessionID = app.sessionID
@@ -58,7 +58,7 @@ struct NoiseReport: Equatable {
         report = NoiseReport(route: route, services: device.advertisedControlFamilies)
     }
 
-    var current: Bool {
+    package var current: Bool {
         guard app.sessionID == sessionID, app.model?.id == modelID,
               let live = app.candidate, live.id == device.id, live.audioConnected,
               live.classicAddress == device.classicAddress, live.systemAudioOnly == device.systemAudioOnly,
@@ -66,12 +66,12 @@ struct NoiseReport: Equatable {
         return true
     }
 
-    var reading: NoiseMode? {
+    package var reading: NoiseMode? {
         guard current, !device.systemAudioOnly, app.ready else { return nil }
         return app.state.noise
     }
 
-    var canRefresh: Bool {
+    package var canRefresh: Bool {
         current && !device.systemAudioOnly && app.ready && app.session?.canQuery(Command.noise) == true
     }
 
@@ -87,7 +87,7 @@ struct NoiseReport: Equatable {
     }
 
     /// Each press records the user's physical action separately from the app's reading.
-    func recordManualMode() {
+    package func recordManualMode() {
         guard current, !app.operationBusy else { return }
         switch report.stage {
         case .manualOff:
@@ -104,7 +104,7 @@ struct NoiseReport: Equatable {
         }
     }
 
-    var testTarget: NoiseMode? {
+    package var testTarget: NoiseMode? {
         guard writable else { return nil }
         switch report.stage {
         case .testOff where reading == report.onReading: return .off
@@ -114,7 +114,7 @@ struct NoiseReport: Equatable {
     }
 
     /// Reuse the active model's existing writer. Only the user's button initiates a single change.
-    func test() {
+    package func test() {
         guard let target = testTarget else { return }
         let stage = report.stage
         app.checkNoise(target) { [weak self] confirmed in

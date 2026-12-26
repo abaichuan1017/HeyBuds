@@ -137,9 +137,26 @@ func checkPanel(background: Bool) throws {
     }
 }
 
+func checkHelper() throws {
+    let process = Process()
+    process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBudsHelper")
+    try process.run()
+    defer { if process.isRunning { process.terminate(); process.waitUntilExit() } }
+    try waitFor("Helper setup window", in: process) { frames in
+        frames.contains { frame in
+            let visible = CGDisplayBounds(CGMainDisplayID()).intersection(frame)
+            return visible.width >= 470 && visible.height >= 500
+        }
+    }
+}
+
 do {
-    try checkPanel(background: false)
-    try checkPanel(background: true)
+    if app.lastPathComponent == "HeyBuds Helper.app" {
+        try checkHelper()
+    } else {
+        try checkPanel(background: false)
+        try checkPanel(background: true)
+    }
 } catch {
     FileHandle.standardError.write(Data((error.localizedDescription + "\n").utf8))
     exit(1)

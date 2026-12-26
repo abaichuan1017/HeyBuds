@@ -3,20 +3,22 @@ import CoreAudio
 import Foundation
 import HeyBudsBluetooth
 
-enum SystemAudio {
-    struct Output {
-        let route:BluetoothAudioRoute
-        let name:String
-        let address:String?
+package enum SystemAudio {
+    package struct Output {
+        package init(route: BluetoothAudioRoute, name: String, address: String?) { self.route=route; self.name=name; self.address=address }
+        package let route:BluetoothAudioRoute
+        package let name:String
+        package let address:String?
     }
-    struct Level:Equatable {
-        let value:Float
-        let writable:Bool
+    package struct Level:Equatable {
+        package init(value: Float, writable: Bool) { self.value=value; self.writable=writable }
+        package let value:Float
+        package let writable:Bool
     }
-    struct VolumeService {
-        var level:(BluetoothAudioRoute) -> Level? = SystemAudio.level
-        var set:(Float,BluetoothAudioRoute) -> Level? = { SystemAudio.set($0,on:$1) }
-        var changes:(BluetoothAudioRoute) -> AsyncStream<Void> = SystemAudio.volumeChanges
+    package struct VolumeService {
+        package var level:(BluetoothAudioRoute) -> Level? = SystemAudio.level
+        package var set:(Float,BluetoothAudioRoute) -> Level? = { SystemAudio.set($0,on:$1) }
+        package var changes:(BluetoothAudioRoute) -> AsyncStream<Void> = SystemAudio.volumeChanges
     }
 
     private static let system = AudioObjectID(kAudioObjectSystemObject)
@@ -45,7 +47,7 @@ enum SystemAudio {
 
     // Some Bluetooth HAL UIDs contain the paired address followed by a profile suffix.
     // Other UIDs are opaque and stay associated only with their own Core Audio object.
-    static func bluetoothAddress(in value:String) -> String? {
+    package static func bluetoothAddress(in value:String) -> String? {
         let bytes = Array(value.lowercased().utf8)
         func hex(_ byte:UInt8) -> Bool { (48...57).contains(byte) || (97...102).contains(byte) }
         for length in [17,12] where bytes.count >= length {
@@ -74,10 +76,10 @@ enum SystemAudio {
             return Output(route:.init(uid:uid,objectID:id),name:name,address:address)
         }
     }
-    actor Inventory {
+    package actor Inventory {
         private var lastOutputs:[Output]=[]
         private var lastDefaultOutput:AudioDeviceID?
-        func devices(paired:[DeviceCandidate]) -> [DeviceCandidate] {
+        package func devices(paired:[DeviceCandidate]) -> [DeviceCandidate] {
             // Keep the default ID with its device list. HAL can reuse object IDs.
             if let snapshot=outputs() {
                 lastOutputs=snapshot
@@ -86,7 +88,7 @@ enum SystemAudio {
             return merge(paired:paired,outputs:lastOutputs,defaultOutput:lastDefaultOutput)
         }
     }
-    static func merge(paired:[DeviceCandidate],outputs:[Output],defaultOutput:AudioDeviceID?) -> [DeviceCandidate] {
+    package static func merge(paired:[DeviceCandidate],outputs:[Output],defaultOutput:AudioDeviceID?) -> [DeviceCandidate] {
         var groups=Dictionary(grouping:outputs) { $0.address ?? "audio:"+$0.route.uid }
         func preferred(_ outputs:[Output]) -> BluetoothAudioRoute? {
             if outputs.count == 1 { return outputs[0].route }
@@ -129,12 +131,12 @@ enum SystemAudio {
         var writable:DarwinBoolean=false
         return AudioObjectIsPropertySettable(id,&address,&writable) == noErr && writable.boolValue
     }
-    struct VolumeEndpoint {
-        var uid:String
-        var level:Level
-        var write:(Float) -> Void
+    package struct VolumeEndpoint {
+        package var uid:String
+        package var level:Level
+        package var write:(Float) -> Void
     }
-    static func endpoint(_ id:AudioObjectID) -> VolumeEndpoint? {
+    package static func endpoint(_ id:AudioObjectID) -> VolumeEndpoint? {
         guard let uid=string(id,kAudioDevicePropertyDeviceUID), let (property,level)=volumeControl(id) else { return nil }
         return VolumeEndpoint(uid:uid,level:level) { value in
             guard string(id,kAudioDevicePropertyDeviceUID) == uid else { return }
@@ -143,11 +145,11 @@ enum SystemAudio {
             _=AudioObjectSetPropertyData(id,&address,0,nil,UInt32(MemoryLayout.size(ofValue:volume)),&volume)
         }
     }
-    static func level(_ route:BluetoothAudioRoute) -> Level? {
+    package static func level(_ route:BluetoothAudioRoute) -> Level? {
         guard let device=endpoint(route.objectID), device.uid == route.uid else { return nil }
         return device.level
     }
-    @discardableResult static func set(_ value:Float, on route:BluetoothAudioRoute,
+    @discardableResult package static func set(_ value:Float, on route:BluetoothAudioRoute,
                                        resolve:(AudioObjectID) -> VolumeEndpoint? = endpoint) -> Level? {
         guard value.isFinite, (0...1).contains(value), let device=resolve(route.objectID), device.uid == route.uid else { return nil }
         guard device.level.writable else { return device.level }
@@ -161,12 +163,12 @@ enum SystemAudio {
         guard AudioObjectAddPropertyListenerBlock(object,&property,.main,listener) == noErr else { return {} }
         return { var p=address; AudioObjectRemovePropertyListenerBlock(object,&p,.main,listener) }
     }
-    static func observeOutputs(_ changed:@escaping () -> Void) -> () -> Void {
+    package static func observeOutputs(_ changed:@escaping () -> Void) -> () -> Void {
         let devices=observe(system,property(kAudioHardwarePropertyDevices),changed)
         let output=observe(system,property(kAudioHardwarePropertyDefaultOutputDevice),changed)
         return { devices(); output() }
     }
-    static func volumeChanges(_ route:BluetoothAudioRoute) -> AsyncStream<Void> {
+    package static func volumeChanges(_ route:BluetoothAudioRoute) -> AsyncStream<Void> {
         AsyncStream(bufferingPolicy:.bufferingNewest(1)) { continuation in
             continuation.yield(())
             let changes = [kAudioHardwareServiceDeviceProperty_VirtualMainVolume,kAudioDevicePropertyVolumeScalar].map { selector in

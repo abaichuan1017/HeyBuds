@@ -2,6 +2,9 @@
 import AppKit
 import HeyBudsBluetooth
 import HeyBudsProtocol
+#if canImport(HeyBudsKit)
+import HeyBudsKit
+#endif
 
 @main
 struct ConnectionReplay {

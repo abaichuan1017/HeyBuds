@@ -2,16 +2,18 @@ import Foundation
 
 /// The legacy identity is retained only to migrate local settings and prevent
 /// two generations of the app from owning the same earbud control session.
-enum AppIdentity {
-    static let name="HeyBuds"
-    static let version="1.4-dev"
-    static let projectURL=URL(string:"https://github.com/abaichuan1017/HeyBuds")!
-    static let releasesURL=projectURL.appendingPathComponent("releases/latest")
-    static let bundleID="local.heybuds.app"
-    static let legacyBundleID="local.encobar.app"
-    static let migrationKey="heybudsPreferencesMigratedV1"
+package enum AppIdentity {
+    package static let name="HeyBuds"
+    package static let version="1.4"
+    package static let projectURL=URL(string:"https://github.com/abaichuan1017/HeyBuds")!
+    package static let releasesURL=projectURL.appendingPathComponent("releases/latest")
+    package static let helperURL=projectURL.appendingPathComponent("releases/download/v1.4/HeyBudsHelper-arm64.dmg")
+    package static let helperID="local.heybuds.helper"
+    package static let bundleID="local.heybuds.app"
+    package static let legacyBundleID="local.encobar.app"
+    package static let migrationKey="heybudsPreferencesMigratedV1"
 
-    static func migratedPreferences(current:[String:Any],legacy:[String:Any]) -> [String:Any] {
+    package static func migratedPreferences(current:[String:Any],legacy:[String:Any]) -> [String:Any] {
         guard current[migrationKey] as? Bool != true else { return current }
         var result=current
         let boolKeys:Set<String>=["backgroundMode","connectionTips","menuBattery","autoReconnect","notifyLow"]
@@ -24,7 +26,7 @@ enum AppIdentity {
         result[migrationKey]=true
         return result
     }
-    static func migrateLegacyPreferences(defaults:UserDefaults = .standard) {
+    package static func migrateLegacyPreferences(defaults:UserDefaults = .standard) {
         let current=defaults.persistentDomain(forName:bundleID) ?? [:]
         guard current[migrationKey] as? Bool != true else { return }
         let legacy=defaults.persistentDomain(forName:legacyBundleID) ?? [:]

@@ -1,3 +1,4 @@
+import HeyBudsKit
 import SwiftUI
 import AppKit
 import UserNotifications
@@ -84,17 +85,12 @@ import HeyBudsBluetooth
         popover.contentViewController=hosting
     }
     private func finishLaunching(catalog:ModelCatalog) {
-        model=AppModel(catalog:catalog)
+        model=AppModel(catalog:catalog,sharedDirectory:SessionLease.directory)
         model.onStatusChange = { [weak self] in self?.updateStatus() }
         model.onDeviceConnected = { [weak self] device in self?.announce(device,disconnected:false) }
         model.onDeviceDisconnected = { [weak self] device in self?.announce(device,disconnected:true) }
         model.onPreviewConnectionTip = { [weak self] in self?.previewConnectionTip() }
-        model.onOpenAdaptation = { [weak self] device in
-            guard let self else { return }
-            self.dismissPanel()
-            AdaptationWindow.show(device: device, app: self.model)
-        }
-        model.updater.onWillPresentUI = { [weak self] in self?.dismissPanel() }
+        NativeUpdater.shared.onWillPresentUI = { [weak self] in self?.dismissPanel() }
         connectionToast.onDismiss = { [weak self] in self?.explicitAccess=false; self?.updateStatus() }
         UNUserNotificationCenter.current().delegate=self
         let center=NSWorkspace.shared.notificationCenter

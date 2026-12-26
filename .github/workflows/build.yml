@@ -84,6 +84,7 @@ jobs:
           xcrun --find actool
           bash scripts/build.sh
           test -s dist/HeyBuds.app/Contents/Resources/Assets.car
+          test -s "dist/HeyBuds Helper.app/Contents/Resources/Assets.car"
       - name: Verify application and DMG contents
         run: python3 scripts/audit-app.py
       - name: Verify signed update feed
@@ -102,6 +103,7 @@ jobs:
           name: HeyBuds-arm64
           path: |
             dist/HeyBuds-arm64.dmg
+            dist/HeyBudsHelper-arm64.dmg
             releases/HeyBuds-v*-source.zip
           if-no-files-found: error
 
@@ -163,7 +165,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
-        run: gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
+        run: |
+          gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
+          if git cat-file -e "$RELEASE_TAG:Sources/HeyBudsHelper/HeyBudsHelperApp.swift" 2>/dev/null; then
+            gh release download --pattern HeyBudsHelper-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
+          fi
       - name: Check the native runtime
         env:
           EXPECTED_MAJOR: ${{ matrix.major }}
@@ -203,14 +209,16 @@ jobs:
         run: |
           if ! git cat-file -e "$REVISION:scripts/test-device-header.swift"; then exit 0; fi
           dest=$(mktemp -d)
-          git archive "$REVISION" Sources/HeyBuds/DeviceHeader.swift Sources/HeyBuds/ControlAppearance.swift scripts/test-device-header.swift | tar -x -C "$dest"
-          swiftc -parse-as-library -target "arm64-apple-macosx$MAJOR.0" "$dest"/Sources/HeyBuds/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
+          ui=Sources/HeyBuds
+          if git cat-file -e "$REVISION:Sources/HeyBudsKit/DeviceHeader.swift" 2>/dev/null; then ui=Sources/HeyBudsKit; fi
+          git archive "$REVISION" "$ui/DeviceHeader.swift" "$ui/ControlAppearance.swift" scripts/test-device-header.swift | tar -x -C "$dest"
+          swiftc -parse-as-library -package-name HeyBuds -target "arm64-apple-macosx$MAJOR.0" "$dest/$ui"/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
           args=()
           if [[ "$MAJOR" -lt 26 ]]; then args+=(--classic); fi
           for appearance in light dark; do
             for state in connected disconnected; do "$dest/check" "$appearance" "$state" "${args[@]}"; done
           done
-      - name: Open the packaged menu bar panel and reopen from background mode
+      - name: Open the packaged apps and reopen the menu from background mode
         env:
           REVISION: ${{ needs.systems.outputs.revision }}
         run: |
@@ -227,6 +235,10 @@ jobs:
           temp = Path(os.environ["RUNNER_TEMP"])
           with mounted(temp / "package/dist/HeyBuds-arm64.dmg") as volume:
               subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
+          if subprocess.run(["git", "cat-file", "-e", os.environ["REVISION"] + ":Sources/HeyBudsHelper/HeyBudsHelperApp.swift"],
+                            stderr=subprocess.DEVNULL).returncode == 0:
+              with mounted(temp / "package/dist/HeyBudsHelper-arm64.dmg") as volume:
+                  subprocess.run([temp / "test-menu-launch", volume / "HeyBuds Helper.app"], check=True)
           PY
       - if: ${{ inputs.release_tag && inputs.check_update_from }}
         name: Check the public update offered to the previous client
