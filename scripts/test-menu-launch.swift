@@ -138,6 +138,18 @@ func checkPanel(background: Bool) throws {
 }
 
 func checkHelper() throws {
+    let controller = Process()
+    let together = CommandLine.arguments.count == 3
+    if together {
+        let main = URL(fileURLWithPath: CommandLine.arguments[2])
+        controller.executableURL = main.appendingPathComponent("Contents/MacOS/HeyBuds")
+        controller.arguments = ["--show", "-backgroundMode", "NO", "-menuBattery", "NO"]
+        try controller.run()
+    }
+    defer { if together && controller.isRunning { controller.terminate(); controller.waitUntilExit() } }
+    if together {
+        try waitFor("Controller before opening Helper", in: controller, matching: checkMenuAndPanel)
+    }
     let process = Process()
     process.executableURL = app.appendingPathComponent("Contents/MacOS/HeyBudsHelper")
     try process.run()
@@ -147,6 +159,17 @@ func checkHelper() throws {
             let visible = CGDisplayBounds(CGMainDisplayID()).intersection(frame)
             return visible.width >= 470 && visible.height >= 500
         }
+    }
+    // A transient SwiftUI launch window is insufficient. Require the separate
+    // application identities to stay alive together after initial setup.
+    RunLoop.current.run(until: Date().addingTimeInterval(2))
+    func running(_ child: Process, _ id: String) -> Bool {
+        guard child.isRunning, let application = NSRunningApplication(processIdentifier: child.processIdentifier) else { return false }
+        return application.isFinishedLaunching && application.bundleIdentifier == id
+    }
+    guard running(process, "local.heybuds.helper"),
+          !together || running(controller, "local.heybuds.app") else {
+        throw LaunchFailure("Expected the packaged applications to remain running under their own identities")
     }
 }
 

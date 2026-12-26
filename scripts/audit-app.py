@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
 """Verify the distributable, including resource equivalence and DMG contents."""
+import argparse
+import hashlib
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
 import json
 import plistlib
 import re
@@ -14,19 +19,20 @@ def entries(directory):
 def bytes_or_link(path):
     return os.readlink(path).encode() if path.is_symlink() else path.read_bytes()
 
-def audit(helper):
+def check_app(helper, app, expected_info, root, local):
     product = 'HeyBudsHelper' if helper else 'HeyBuds'
-    app = ROOT / 'dist' / ('HeyBuds Helper.app' if helper else 'HeyBuds.app')
+    assert app.is_dir() and not app.is_symlink()
     resources = app / 'Contents/Resources'
     bundle = resources / 'HeyBuds_HeyBudsProtocol.bundle'
-    expected = {p.name: p for p in (ROOT / 'Sources/HeyBudsProtocol/Resources').glob('*.json')}
+    expected = {p.name: p for p in (root / 'Sources/HeyBudsProtocol/Resources').glob('*.json')}
     actual = {p.name: p for p in bundle.rglob('*.json')}
-    assert actual.keys() == expected.keys(), 'Unexpected or missing runtime catalogs'
+    assert expected and actual.keys() == expected.keys(), 'Unexpected or missing runtime catalogs'
     for name, path in actual.items():
-        assert json.loads(path.read_text()) == json.loads(expected[name].read_text()), name
-    license_files = tuple('Licenses/' + p.name for p in sorted((ROOT / 'Licenses').glob('*.txt')))
+        assert path == bundle / 'Contents/Resources' / name
+        assert path.read_bytes() == compact(expected[name].read_bytes()), name
+    license_files = tuple('Licenses/' + p.name for p in sorted((root / 'Licenses').glob('*.txt')))
     for name in ('LICENSE', 'THIRD_PARTY_NOTICES.md') + license_files:
-        assert (resources / name).read_bytes() == (ROOT / name).read_bytes(), name
+        assert (resources / name).read_bytes() == (root / name).read_bytes(), name
     allowed = {
         'Contents/Info.plist', f'Contents/MacOS/{product}', 'Contents/_CodeSignature/CodeResources',
         'Contents/Resources/HeyBuds.icns', 'Contents/Resources/LICENSE',
@@ -43,6 +49,8 @@ def audit(helper):
     if 'CFBundleIconName' in info:
         assert info['CFBundleIconName'] == 'HeyBuds'
         allowed.add('Contents/Resources/Assets.car')
+        assert (resources / 'Assets.car').stat().st_size > 0
+    if local and 'CFBundleIconName' in info:
         catalog = json.loads(subprocess.check_output(['xcrun', 'assetutil', '--info', resources / 'Assets.car']))
         stacks = [entry for entry in catalog if entry.get('AssetType') == 'IconImageStack'
                   and entry.get('Name') == info['CFBundleIconName'] and entry.get('LayerCount', 0) >= 2]
@@ -51,13 +59,21 @@ def audit(helper):
         print('Layered HeyBuds icon:', sorted(appearances), 'layers:', [item['LayerCount'] for item in stacks])
 
 
-    version = re.search(r'static let version="([^"]+)"', (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text()).group(1)
-    assert info['CFBundleShortVersionString'] == version
-    assert info['LSMinimumSystemVersion'] == '26.0'
+    split = 'HeyBudsSetupVersion' in expected_info
+    identity = 'Sources/HeyBudsKit/AppIdentity.swift' if split else 'Sources/HeyBuds/AppIdentity.swift'
+    version = re.search(r'static let version="([^"]+)"', (root / identity).read_text()).group(1)
+    assert info['CFBundleShortVersionString'] == version == expected_info['CFBundleShortVersionString']
+    assert info['CFBundleVersion'] == expected_info['CFBundleVersion']
+    assert info['CFBundleName'] == info['CFBundleDisplayName'] == app.stem
+    assert info['LSMinimumSystemVersion'] == expected_info['LSMinimumSystemVersion']
     assert info['CFBundleExecutable'] == product
-    assert info['NSBluetoothAlwaysUsageDescription']
-    assert info['HeyBudsSetupVersion'] == 1
+    assert info['CFBundlePackageType'] == 'APPL'
+    assert info['NSBluetoothAlwaysUsageDescription'].strip()
+    assert {k for k in info if k.endswith('UsageDescription')} == {'NSBluetoothAlwaysUsageDescription'}
+    if split:
+        assert info['HeyBudsSetupVersion'] == expected_info['HeyBudsSetupVersion'] == 1
     if helper:
+        assert 'HeyBuds Helper' in info['NSBluetoothAlwaysUsageDescription']
         assert info['CFBundleIdentifier'] == 'local.heybuds.helper'
         assert not info.get('LSUIElement') and not any(key.startswith('SU') for key in info)
         assert 'Sparkle' not in subprocess.check_output(['otool', '-L', app / 'Contents/MacOS' / product], text=True)
@@ -66,18 +82,22 @@ def audit(helper):
                     'Contents/Resources/HeyBuds_HeyBuds.bundle/Contents/Resources/GitHub.pdf'}
         # SwiftPM verifies the pinned binary artifact checksum. Embedded Sparkle must
         # match that artifact exactly, including its relative, in-bundle symlinks.
-        upstream = ROOT / '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework'
+        upstream = root / '.build/artifacts/sparkle/Sparkle/Sparkle.xcframework/macos-arm64_x86_64/Sparkle.framework'
         framework = app / 'Contents/Frameworks/Sparkle.framework'
-        original = entries(upstream)
         embedded = entries(framework)
-        assert original.keys() == embedded.keys(), 'Sparkle bundle differs from the pinned artifact'
+        assert embedded and (framework / 'Sparkle').is_file()
+        if local:
+            original = entries(upstream)
+            assert original.keys() == embedded.keys(), 'Sparkle bundle differs from the pinned artifact'
         for name, path in embedded.items():
-            assert path.is_symlink() == original[name].is_symlink() and bytes_or_link(path) == bytes_or_link(original[name]), name
+            if local:
+                assert path.is_symlink() == original[name].is_symlink() and bytes_or_link(path) == bytes_or_link(original[name]), name
             if path.is_symlink():
                 assert not os.path.isabs(os.readlink(path))
                 assert path.resolve().is_relative_to(framework.resolve()), 'Escaping framework symlink'
         allowed |= {'Contents/Frameworks/Sparkle.framework/' + name for name in embedded}
-        assert (resources / 'HeyBuds_HeyBuds.bundle/Contents/Resources/GitHub.pdf').read_bytes() == (ROOT / 'Sources/HeyBuds/Resources/GitHub.pdf').read_bytes()
+        assert (resources / 'HeyBuds_HeyBuds.bundle/Contents/Resources/GitHub.pdf').read_bytes() == (root / 'Sources/HeyBuds/Resources/GitHub.pdf').read_bytes()
+        assert info['NSBluetoothAlwaysUsageDescription'] == expected_info['NSBluetoothAlwaysUsageDescription']
         assert info['CFBundleIdentifier'] == 'local.heybuds.app'
         assert info['LSUIElement'] is True
         assert info['SUFeedURL'] == 'https://raw.githubusercontent.com/abaichuan1017/HeyBuds/main/docs/appcast.xml'
@@ -85,21 +105,39 @@ def audit(helper):
         assert info['SUEnableAutomaticChecks'] is False and info['SUAllowsAutomaticUpdates'] is False
         assert info['SUSendProfileInfo'] is False
         import base64
+        assert info['SUPublicEDKey'] == expected_info['SUPublicEDKey']
         assert len(base64.b64decode(info['SUPublicEDKey'], validate=True)) == 32
     files = entries(app)
+    for name, path in files.items():
+        if path.is_symlink():
+            assert name.startswith('Contents/Frameworks/Sparkle.framework/'), name
     assert set(files) == allowed, f'Unexpected app contents: {set(files) ^ allowed}'
     assert subprocess.check_output(['lipo', '-archs', str(app / 'Contents/MacOS' / product)], text=True).strip() == 'arm64'
     build_metadata = subprocess.check_output(['xcrun', 'vtool', '-show-build', str(app / 'Contents/MacOS' / product)], text=True)
-    assert re.search(r'^\s*minos 26\.0\s*$', build_metadata, re.MULTILINE), 'Executable deployment target differs from Info.plist'
+    minimum = re.escape(info['LSMinimumSystemVersion'])
+    assert re.search(r'^\s*minos ' + minimum + r'\s*$', build_metadata, re.MULTILINE), 'Executable deployment target differs from Info.plist'
     linked_sdk = re.search(r'^\s*sdk ([\d.]+)\s*$', build_metadata, re.MULTILINE)
     assert linked_sdk and tuple(map(int, linked_sdk.group(1).split('.'))) >= (26, 0), 'Linked SDK would opt new systems into legacy UI behavior'
     subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True)
-    image = ROOT / f'dist/{product}-arm64.dmg'
+    return files
+
+
+def audit(helper, dist, expected_info, root=ROOT, local=True):
+    product = 'HeyBudsHelper' if helper else 'HeyBuds'
+    name = 'HeyBuds Helper.app' if helper else 'HeyBuds.app'
+    image = dist / f'{product}-arm64.dmg'
     subprocess.run(['hdiutil', 'verify', '-quiet', str(image)], check=True)
     with mounted(image) as volume:
+        app = (dist if local else volume) / name
         contents = {p.name for p in volume.iterdir()}
         assert contents == {app.name, 'Applications'}, 'Unexpected installer contents'
         assert (volume / 'Applications').is_symlink() and os.readlink(volume / 'Applications') == '/Applications'
+        files = check_app(helper, app, expected_info, root, local)
+        icon_hashes = {name: hashlib.sha256(path.read_bytes()).digest() for name, path in files.items()
+                       if name in {'Contents/Resources/Assets.car', 'Contents/Resources/HeyBuds.icns'}}
+        if not local:
+            print('Verified', image.name, expected_info['CFBundleShortVersionString'], expected_info['CFBundleVersion'])
+            return icon_hashes
         packaged = entries(volume / app.name)
         assert packaged.keys() == files.keys(), 'DMG contains extra or missing application files'
         for name, path in files.items():
@@ -108,9 +146,114 @@ def audit(helper):
             assert bool(packaged[name].stat().st_mode & 0o111) == bool(path.stat().st_mode & 0o111), name
         subprocess.run(['codesign', '--verify', '--deep', '--strict', str(volume / app.name)], check=True)
     print(f'{product} audit passed: {len(files)} files, {sum(p.stat().st_size for p in files.values())} app bytes, {image.stat().st_size} DMG bytes.')
+    return icon_hashes
 
-    return info['CFBundleVersion']
 
-main_build = audit(False)
-helper_build = audit(True)
-assert main_build == helper_build, 'App and Helper builds must match'
+def compact(data):
+    return (json.dumps(json.loads(data), ensure_ascii=False, separators=(',', ':')) + '\n').encode()
+
+
+def manifest(script):
+    raw = script.split(b"<<'PLIST'\n", 1)[1].split(b'\nPLIST\n', 1)[0]
+    return plistlib.loads(raw)
+
+
+def install(stage, dist):
+    # All moves are on one filesystem. Save previous images as well as apps,
+    # and restore the original set if any rename fails.
+    if stage.parent != dist or not stage.name.startswith('.HeyBuds-build.'):
+        raise ValueError('Expected the build staging directory under dist')
+    names = ('HeyBuds.app', 'HeyBuds Helper.app', 'HeyBuds-arm64.dmg', 'HeyBudsHelper-arm64.dmg')
+    backups = dist / 'backups'
+    backups.mkdir(exist_ok=True)
+    saved = []
+    installed = []
+    try:
+        if any((dist / name).exists() for name in names):
+            backup = Path(tempfile.mkdtemp(dir=backups, prefix='previous-'))
+            for name in names:
+                if (dist / name).exists():
+                    (dist / name).rename(backup / name)
+                    saved.append(name)
+        for name in names:
+            (stage / name).rename(dist / name)
+            installed.append(name)
+    except BaseException:
+        for name in reversed(installed):
+            (dist / name).rename(stage / name)
+        for name in reversed(saved):
+            (backup / name).rename(dist / name)
+        raise
+    print('Built both applications and disk images in', dist)
+
+
+def verify_artifacts(dist, info):
+    releases = dist.parent / 'releases'
+    expected = [dist / 'HeyBuds-arm64.dmg', dist / 'HeyBudsHelper-arm64.dmg',
+                releases / 'source-manifest.json', releases / f"HeyBuds-v{info['CFBundleShortVersionString']}-source.zip"]
+    lines = (releases / 'SHA256SUMS').read_text().splitlines()
+    assert sorted(lines) == sorted(hashlib.sha256(path.read_bytes()).hexdigest() + '  ' + path.name
+                                   for path in expected), 'Downloaded artifact checksums differ from the build'
+
+
+def verify_live_feed(dist, tag, info):
+    feed = dist / 'live-appcast.xml'
+    version = info['CFBundleShortVersionString']
+    verify = ['swift', str(ROOT / 'scripts/verify-update.swift'), str(feed)]
+    subprocess.run(verify + ['-', info['SUPublicEDKey']], check=True)
+    ns = '{http://www.andymatuschak.org/xml-namespaces/sparkle}'
+    url = f'https://github.com/abaichuan1017/HeyBuds/releases/download/{tag}/HeyBuds-arm64.dmg'
+    items = ET.parse(feed).findall('./channel/item')
+    for item in items:
+        if item.find('enclosure').get('url') == url:
+            assert item.findtext(ns + 'version') == info['CFBundleVersion']
+            assert item.findtext(ns + 'shortVersionString') == version
+            subprocess.run(verify + [str(dist / 'HeyBuds-arm64.dmg'), info['SUPublicEDKey'], version], check=True)
+            return
+    # Only superseded releases can be absent from their branch of the feed.
+    newer = any(int(item.findtext(ns + 'version')) > int(info['CFBundleVersion'])
+                and item.findtext(ns + 'minimumSystemVersion') == info['LSMinimumSystemVersion']
+                for item in items)
+    assert newer, 'Requested release is missing from the current update feed'
+    print('Historical release. The live feed covers a newer build, so no archive signature was available.')
+
+
+def main():
+    if not __debug__:
+        raise RuntimeError('Run the audit with Python assertions enabled')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--install-stage', type=Path)
+    parser.add_argument('--images', type=Path, help='Check downloaded disk images against a source snapshot')
+    parser.add_argument('--snapshot', type=Path)
+    parser.add_argument('--tag')
+    args = parser.parse_args()
+    if args.images:
+        assert args.snapshot and not args.install_stage
+        info = manifest((args.snapshot / 'scripts/build.sh').read_bytes())
+        split = (args.snapshot / 'Sources/HeyBudsHelper/HeyBudsHelperApp.swift').is_file()
+        assert split == ('HeyBudsSetupVersion' in info)
+        if args.tag:
+            version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
+            assert args.tag in {f'v{version}', f'v{version}-build{build}'} or (
+                args.tag == '0.6.9' and (version, build) == ('0.6.8', '31'))
+            verify_live_feed(args.images, args.tag, info)
+        else:
+            verify_artifacts(args.images, info)
+        icons = audit(False, args.images, info, args.snapshot, local=False)
+        if split:
+            helper_icons = audit(True, args.images, info, args.snapshot, local=False)
+            assert icons == helper_icons, 'App and Helper icons differ'
+        return
+    dist = ROOT / 'dist'
+    source = args.install_stage.resolve() if args.install_stage else dist
+    info = manifest((ROOT / 'scripts/build.sh').read_bytes())
+    assert info['LSMinimumSystemVersion'] == '26.0' and info['HeyBudsSetupVersion'] == 1
+    icons = audit(False, source, info)
+    helper_icons = audit(True, source, info)
+    assert icons == helper_icons, 'App and Helper icons differ'
+    if args.install_stage:
+        install(source, dist)
+
+
+if __name__ == '__main__':
+    main()

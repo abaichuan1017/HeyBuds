@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Test a published DMG on the supported macOS versions
+        description: Test published app images on the supported macOS versions
         type: string
         required: false
       check_update_from:
@@ -51,7 +51,9 @@ jobs:
               # Hosted arm64 runners are available from Sequoia onwards.
               return {major for major in (15, 26, 27) if major >= minimum and (minimum >= 15 or major <= 15)}
           tag = os.environ['RELEASE_TAG']
-          revision = git('rev-parse', '--verify', '--end-of-options', ('refs/tags/' + tag if tag else 'HEAD') + '^{commit}')
+          # The 0.6.9 release republishes the unchanged 0.6.8 build 31 DMG.
+          source_tag = 'v0.6.8-build31' if tag == '0.6.9' else tag
+          revision = git('rev-parse', '--verify', '--end-of-options', ('refs/tags/' + source_tag if tag else 'HEAD') + '^{commit}')
           systems = supported(revision)
           if os.environ['COMPARE'] == 'true':
               systems &= supported('HEAD')
@@ -85,8 +87,6 @@ jobs:
           bash scripts/build.sh
           test -s dist/HeyBuds.app/Contents/Resources/Assets.car
           test -s "dist/HeyBuds Helper.app/Contents/Resources/Assets.car"
-      - name: Verify application and DMG contents
-        run: python3 scripts/audit-app.py
       - name: Verify signed update feed
         run: |
           python3 - <<'PYCODE'
@@ -95,8 +95,11 @@ jobs:
               info = plistlib.load(f)
           subprocess.run(['swift', 'scripts/verify-update.swift', 'docs/appcast.xml', '-', info['SUPublicEDKey']], check=True)
           PYCODE
-      - name: Package public source
-        run: python3 scripts/package-source.py
+      - name: Verify both local apps and disk images and package public source
+        run: |
+          python3 scripts/package-source.py --require-binaries
+          test -s releases/source-manifest.json
+          test -s releases/SHA256SUMS
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -105,11 +108,14 @@ jobs:
             dist/HeyBuds-arm64.dmg
             dist/HeyBudsHelper-arm64.dmg
             releases/HeyBuds-v*-source.zip
+            releases/source-manifest.json
+            releases/SHA256SUMS
           if-no-files-found: error
 
   connection-fixtures:
     if: ${{ inputs.release_tag && inputs.compare_connections }}
     runs-on: xcode-27
+    needs: systems
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -117,10 +123,10 @@ jobs:
           fetch-depth: 0
       - name: Build reference and candidate with the same test entry point
         env:
-          RELEASE_TAG: ${{ inputs.release_tag }}
+          REFERENCE: ${{ needs.systems.outputs.revision }}
         run: |
           set -euo pipefail
-          reference=$(git rev-parse --verify --end-of-options "refs/tags/$RELEASE_TAG^{commit}")
+          reference="$REFERENCE"
           mkdir -p "$RUNNER_TEMP/fixtures"
           for kind in reference candidate; do
             revision="$GITHUB_SHA"
@@ -160,16 +166,23 @@ jobs:
         with:
           name: HeyBuds-arm64
           path: ${{ runner.temp }}/package
+      - name: Select the resources and build metadata of the tested revision
+        env:
+          REVISION: ${{ needs.systems.outputs.revision }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/snapshot" "$RUNNER_TEMP/package/dist"
+          git archive "$REVISION" Sources scripts/build.sh LICENSE THIRD_PARTY_NOTICES.md Licenses | tar -x -C "$RUNNER_TEMP/snapshot"
       - if: ${{ inputs.release_tag }}
-        name: Download published DMG
+        name: Download and check published images and fetch the current feed
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python3 scripts/check-release.py "$RELEASE_TAG" "$RUNNER_TEMP/snapshot" "$RUNNER_TEMP/package/dist"
+      - name: Verify DMG contents, signatures and version before launching
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
-          gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
-          if git cat-file -e "$RELEASE_TAG:Sources/HeyBudsHelper/HeyBudsHelperApp.swift" 2>/dev/null; then
-            gh release download --pattern HeyBudsHelper-arm64.dmg --dir "$RUNNER_TEMP/package/dist" -- "$RELEASE_TAG"
-          fi
+          python3 scripts/audit-app.py --images "$RUNNER_TEMP/package/dist" --snapshot "$RUNNER_TEMP/snapshot" --tag "$RELEASE_TAG"
       - name: Check the native runtime
         env:
           EXPECTED_MAJOR: ${{ matrix.major }}
@@ -222,7 +235,9 @@ jobs:
         env:
           REVISION: ${{ needs.systems.outputs.revision }}
         run: |
-          if git cat-file -e "$REVISION:scripts/test-menu-launch.swift"; then
+          if [[ -f "$RUNNER_TEMP/snapshot/Sources/HeyBudsHelper/HeyBudsHelperApp.swift" ]]; then
+            cp scripts/test-menu-launch.swift "$RUNNER_TEMP/menu-launch.swift"
+          elif git cat-file -e "$REVISION:scripts/test-menu-launch.swift"; then
             git show "$REVISION:scripts/test-menu-launch.swift" > "$RUNNER_TEMP/menu-launch.swift"
           else
             cp scripts/test-menu-launch.swift "$RUNNER_TEMP/menu-launch.swift"
@@ -235,17 +250,21 @@ jobs:
           temp = Path(os.environ["RUNNER_TEMP"])
           with mounted(temp / "package/dist/HeyBuds-arm64.dmg") as volume:
               subprocess.run([temp / "test-menu-launch", volume / "HeyBuds.app"], check=True)
-          if subprocess.run(["git", "cat-file", "-e", os.environ["REVISION"] + ":Sources/HeyBudsHelper/HeyBudsHelperApp.swift"],
-                            stderr=subprocess.DEVNULL).returncode == 0:
-              with mounted(temp / "package/dist/HeyBudsHelper-arm64.dmg") as volume:
-                  subprocess.run([temp / "test-menu-launch", volume / "HeyBuds Helper.app"], check=True)
+              if (temp / "snapshot/Sources/HeyBudsHelper/HeyBudsHelperApp.swift").exists():
+                  with mounted(temp / "package/dist/HeyBudsHelper-arm64.dmg") as helper:
+                      subprocess.run([temp / "test-menu-launch", helper / "HeyBuds Helper.app", volume / "HeyBuds.app"], check=True)
           PY
       - if: ${{ inputs.release_tag && inputs.check_update_from }}
-        name: Check the public update offered to the previous client
+        name: Download the previous client
         env:
           GH_TOKEN: ${{ github.token }}
           PREVIOUS: ${{ inputs.check_update_from }}
+        run: gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
+      - if: ${{ inputs.release_tag && inputs.check_update_from }}
+        name: Check the exact build offered to the previous client
+        env:
+          PREVIOUS: ${{ inputs.check_update_from }}
           EXPECTED: ${{ inputs.release_tag }}
         run: |
-          gh release download --pattern HeyBuds-arm64.dmg --dir "$RUNNER_TEMP/previous" -- "$PREVIOUS"
-          python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED"
+          python3 scripts/test-update-route.py "$RUNNER_TEMP/previous/HeyBuds-arm64.dmg" "$EXPECTED" \
+            "$RUNNER_TEMP/package/dist/HeyBuds-arm64.dmg" "$PREVIOUS"

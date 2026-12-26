@@ -32,6 +32,7 @@ final class UpdateRouteCheck: NSObject, NSApplicationDelegate, SPUUpdaterDelegat
         let version = parts[0]
         let expected = "https://github.com/abaichuan1017/HeyBuds/releases/download/\(tag)/HeyBuds-arm64.dmg"
         guard item.displayVersionString == version, item.fileURL?.absoluteString == expected,
+              CommandLine.arguments.count < 3 || CommandLine.arguments[2] == item.versionString,
               parts.count == 1 || (parts.count == 2 && parts[1] == item.versionString) else {
             return fail("Unexpected update \(item.displayVersionString), \(item.fileURL?.absoluteString ?? "")")
         }

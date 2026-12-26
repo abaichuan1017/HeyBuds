@@ -4,7 +4,10 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import stat
+import subprocess
+import sys
 import zipfile
 from source_package import ROOT
 
@@ -14,11 +17,22 @@ spec.loader.exec_module(audit)
 files, version = audit.audit()
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--release-tag', default=f'v{version}')
-tag = parser.parse_args().release_tag
+parser.add_argument('--require-binaries', action='store_true', help='Require the audited application and Helper images')
+args = parser.parse_args()
+tag = args.release_tag
 if tag != f'v{version}':
     prefix = f'v{version}-build'
-    if not tag.startswith(prefix) or not tag[len(prefix):].isdecimal():
-        parser.error('release tag must match the source version and include a numeric build')
+    build = re.search(r'<key>CFBundleVersion</key><string>([0-9]+)</string>',
+                      (ROOT / 'scripts/build.sh').read_text()).group(1)
+    if tag != prefix + build:
+        parser.error('release tag must match the source version and build')
+images = [ROOT / f'dist/{name}-arm64.dmg' for name in ('HeyBuds', 'HeyBudsHelper')]
+if args.require_binaries or any(image.exists() for image in images):
+    if not all(image.is_file() for image in images):
+        parser.error('Both DMGs must be present when packaging binaries')
+    subprocess.run([sys.executable, str(ROOT / 'scripts/audit-app.py')], check=True)
+else:
+    images = []
 output = ROOT / 'releases'
 output.mkdir(exist_ok=True)
 archive = output / f'HeyBuds-{tag}-source.zip'
@@ -39,11 +53,7 @@ with zipfile.ZipFile(archive) as z:
     assert len(z.namelist()) == len(files)
 manifest_file = output / 'source-manifest.json'
 manifest_file.write_text(json.dumps({'app': 'HeyBuds', 'version': version, 'files': manifest}, indent=2) + '\n')
-artifacts = [archive, manifest_file]
-for product in ('HeyBuds', 'HeyBudsHelper'):
-    image = ROOT / f'dist/{product}-arm64.dmg'
-    if image.is_file():
-        artifacts.append(image)
+artifacts = [archive, manifest_file, *images]
 checksums = '\n'.join(hashlib.sha256(p.read_bytes()).hexdigest() + '  ' + p.name for p in artifacts) + '\n'
 (output / 'SHA256SUMS').write_text(checksums)
 print(f'Created {archive.relative_to(ROOT)} ({len(files)} public files).')

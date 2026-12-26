@@ -8,13 +8,35 @@ import tempfile
 import uuid
 from disk_image import mounted
 
+def checked_info(volume):
+    app = volume / 'HeyBuds.app'
+    subprocess.run(['codesign', '--verify', '--deep', '--strict', app], check=True)
+    info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
+    if (info['CFBundleIdentifier'], info['CFBundleExecutable']) != ('local.heybuds.app', 'HeyBuds'):
+        raise ValueError('Unexpected update application')
+    return info
+
+
 source = Path(__file__).with_suffix('.swift')
+candidate = None
+if len(sys.argv) > 3:
+    with mounted(Path(sys.argv[3])) as target:
+        candidate = checked_info(target)
+subprocess.run(['hdiutil', 'verify', '-quiet', sys.argv[1]], check=True)
 with tempfile.TemporaryDirectory(prefix='HeyBuds-update-check-') as scratch, mounted(Path(sys.argv[1])) as image:
     previous = image / 'HeyBuds.app/Contents'
     contents = Path(scratch) / 'UpdateCheck.app/Contents'
     (contents / 'MacOS').mkdir(parents=True)
     subprocess.run(['ditto', previous / 'Frameworks', contents / 'Frameworks'], check=True)
-    info = plistlib.loads((previous / 'Info.plist').read_bytes())
+    info = checked_info(image)
+    if candidate:
+        assert info['SUPublicEDKey'] == candidate['SUPublicEDKey'] and info['SUFeedURL'] == candidate['SUFeedURL']
+        assert int(info['CFBundleVersion']) < int(candidate['CFBundleVersion'])
+    if len(sys.argv) > 4:
+        tag = sys.argv[4]
+        version, build = info['CFBundleShortVersionString'], info['CFBundleVersion']
+        assert tag.lstrip('v') in {version, f'{version}-build{build}'} or (
+            tag == '0.6.9' and (version, build) == ('0.6.8', '31'))
     assert info['SURequireSignedFeed'] and info['SUVerifyUpdateBeforeExtraction']
     info['CFBundleIdentifier'] = 'org.heybuds.update-check.' + uuid.uuid4().hex
     (contents / 'Info.plist').write_bytes(plistlib.dumps(info))
@@ -23,4 +45,5 @@ with tempfile.TemporaryDirectory(prefix='HeyBuds-update-check-') as scratch, mou
                     '-F', contents / 'Frameworks', '-framework', 'Sparkle', '-Xlinker', '-rpath',
                     '-Xlinker', '@executable_path/../Frameworks', '-o', executable], check=True)
     subprocess.run(['codesign', '--force', '--sign', '-', contents.parent], check=True)
-    subprocess.run([executable, sys.argv[2]], timeout=75, check=True)
+    args = [candidate['CFBundleVersion']] if candidate else []
+    subprocess.run([executable, sys.argv[2], *args], timeout=75, check=True)

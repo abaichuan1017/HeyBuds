@@ -110,21 +110,15 @@ PY
 
 package_app() {
   local bundle="$1" product="$2" identity="$3"
-  local name
-  name=$(basename "$bundle")
   plutil -lint "$bundle/Contents/Info.plist"
   codesign --force --sign "${HEYBUDS_SIGN_IDENTITY:--}" --identifier "$identity" "$bundle"
   codesign --verify --strict "$bundle"
   test "$(lipo -archs "$bundle/Contents/MacOS/$product")" = arm64
   python3 scripts/disk_image.py "$bundle" "$stage/$product-arm64.dmg"
-  if [[ -e "dist/$name" ]]; then
-    mkdir -p dist/backups
-    mv "dist/$name" "dist/backups/$product-$(date +%Y%m%d-%H%M%S)-$$.app"
-  fi
-  mv "$bundle" "dist/$name"
-  mv "$stage/$product-arm64.dmg" "dist/$product-arm64.dmg"
-  echo "Built: $PWD/dist/$name"
 }
 
 package_app "$app" HeyBuds local.heybuds.app
 package_app "$helper" HeyBudsHelper local.heybuds.helper
+
+# Validate the complete pair before replacing any existing deliverable.
+python3 scripts/audit-app.py --install-stage "$stage"
