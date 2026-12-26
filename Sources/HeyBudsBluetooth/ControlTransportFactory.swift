@@ -3,6 +3,7 @@ import HeyBudsProtocol
 @MainActor public enum ControlTransportFactory {
     public static func make(device:DeviceCandidate,family:EarbudFamily,kind:String,px8RouteIsCurrent:(() -> Bool)?=nil) throws -> any EarbudTransport {
         guard !device.systemAudioOnly, family.transportKinds(for:device.protocolName).contains(kind) else { throw ProtocolError.unsupported }
+        if kind == "BLE", device.ambiguousBLE { throw TransportFailure.ambiguousPeer }
         if family == .xiaomi,let profile=XiaomiProfile.named(device.protocolName) {
             if kind == "System",profile.hasSystemBattery,let address=device.classicAddress {
                 return SystemBatteryTransport(address:address)
@@ -20,9 +21,17 @@ import HeyBudsProtocol
                       Px8S2Protocol.matches(device.name),let px8RouteIsCurrent,px8RouteIsCurrent() else { throw ProtocolError.unsupported }
                 return Px8S2Transport(validRoute:px8RouteIsCurrent)
             }
-            if family == .baseus, let profile=BaseusProfile.named(device.protocolName),
-               BaseusProfile.named(device.name) == profile, let name=profile.advertisingNames.first {
-                return BLETransport(name:name,profile:.baseus)
+            if family == .baseus || family == .qcy {
+                guard device.audioConnected, device.permitsVendorBLE, device.advertisedControlFamilies.isEmpty else {
+                    throw ProtocolError.unsupported
+                }
+                if family == .baseus, let p = BaseusProfile.named(device.protocolName), BaseusProfile.named(device.name) == p {
+                    return BLETransport(name: device.name, profile: .baseus)
+                }
+                if family == .qcy, let p = QCYProfile.named(device.protocolName), QCYProfile.named(device.name) == p {
+                    return BLETransport(name: device.name, profile: .qcy)
+                }
+                throw ProtocolError.unsupported
             }
             if family == .oppo { return BLETransport(name:device.name) }
             if family == .bose,BoseProfile.named(device.protocolName)?.prefersBLE == true { return BLETransport(name:device.name,profile:.bose) }

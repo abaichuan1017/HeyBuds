@@ -47,6 +47,7 @@ public struct GestureEntry: Equatable, Identifiable, Sendable {
 public struct DeviceState: Sendable {
     public var productID: String?
     public var firmware: String?
+    public var promptVolume: UInt8?
     public var firmwareRevision: Int?
     public var codec: String?
     public var batteries: [BatterySlot:BatteryReading] = [:]

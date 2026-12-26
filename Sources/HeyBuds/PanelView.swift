@@ -415,13 +415,20 @@ struct PanelView: View {
     }
     private var canFind:Bool { app.model?.function["findDevice"].enabled == true && app.session?.canWrite(Command.find) == true }
     private var hasSoundControls:Bool {
-        canAdjustEQ || canCustomizeEQ || canAdjustBass || canAdjustSpatial || availableFeature("spatialSound") != nil || availableFeature("voice") != nil
+        app.state.promptVolume != nil || canAdjustEQ || canCustomizeEQ || canAdjustBass || canAdjustSpatial || availableFeature("spatialSound") != nil || availableFeature("voice") != nil
     }
     private var hasGameControls:Bool { gameFeature != nil || canAdjustGameSound }
     private var canStopFinding:Bool { app.session?.canStopFinding == true }
     private var hasEarbudControls:Bool { availableFeature("wear") != nil || availableFeature("autoAnswer") != nil || !configurableGestures.isEmpty || canFind || canStopFinding }
     private var assistanceFeatures:[FeatureDefinition] { ["hearing","hearingProtection","posture","wind"].compactMap(availableFeature) }
     @ViewBuilder private var soundControls:some View {
+        if let volume = app.state.promptVolume {
+            settingPicker(L("耳机提示音量", "Prompt volume"), isDisabled: app.operationBusy,
+                          selection: Binding(get: { volume }, set: { level in
+                app.perform { try await $0.setPromptVolume(level) }
+            }), choices: [.init(6, L("低", "Low")), .init(10, L("中", "Medium")), .init(12, L("高", "High"))])
+            if availableFeature("spatialSound") != nil { Divider() }
+        }
         if canAdjustEQ { eqPicker }
         if canCustomizeEQ {
             if canAdjustEQ { Divider() }

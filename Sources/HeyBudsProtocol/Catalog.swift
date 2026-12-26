@@ -281,9 +281,10 @@ public struct ModelCatalog: Sendable {
     public func routingFamily(name:String,services:Set<EarbudFamily>) -> EarbudFamily? {
         // A proprietary service is stronger evidence than a personal nickname.
         // Standard SPP alone cannot identify Huawei.
-        if services.contains(.baseus) {
-            guard services.subtracting([.baseus,.huawei]).isEmpty, BaseusProfile.named(name) != nil else { return nil }
-            return .baseus
+        if !services.isDisjoint(with: [.baseus, .qcy]) {
+            guard let named = family(name: name), [.baseus, .qcy].contains(named),
+                  services.subtracting([.huawei]) == [named] else { return nil }
+            return named
         }
         if services.contains(.rose) {
             // The MK2 service is also a member of the Soundcore UUID range.

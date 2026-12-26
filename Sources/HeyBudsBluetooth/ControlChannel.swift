@@ -83,6 +83,9 @@ import HeyBudsProtocol
         try Task.checkCancellation()
         guard active,generation == token else { throw ProtocolError.disconnected }
         try await drainACKs(token)
+        // The last acknowledgement can suspend while the link is replaced.
+        try Task.checkCancellation()
+        guard active, generation == token else { throw ProtocolError.disconnected }
         beforeSend?()
         if let bytes { try await transport.send(bytes) }
         try await drainACKs(token)

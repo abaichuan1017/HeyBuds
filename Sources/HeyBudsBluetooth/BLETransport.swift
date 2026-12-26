@@ -17,13 +17,19 @@ public struct BLEControlProfile:Sendable {
     public static let bose=BLEControlProfile(service:"0000FEBE-0000-1000-8000-00805F9B34FB",write:"C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8",notify:"C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8",bmapSegmentation:true)
 }
 
-@MainActor public final class BLETransport: NSObject, StandardReader, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
+@MainActor public final class BLETransport: NSObject, StandardReader, QCYReader, @preconcurrency CBCentralManagerDelegate, @preconcurrency CBPeripheralDelegate {
     public var onEvent: ((TransportEvent) -> Void)?
     public let label="BLE GATT"
     private let targetName: String
     private let profile:BLEControlProfile
     public var serviceUUID: String? { profile.service }
     private let pinnedPeer: String?
+    private var candidates: BLECandidates
+    private var selectedPeripheral: CBPeripheral?
+    private var settle: Task<Void, Never>?
+    private var notifier: CBCharacteristic?
+    private var readEndpoints: [QCYRead: CBCharacteristic] = [:]
+    var qcyProfile: QCYProfile? { candidates.qcy }
     private var standardCharacteristic: CBCharacteristic?
     private var reading: AsyncExchange<Data>?
     private var includeBattery = false
@@ -40,6 +46,7 @@ public struct BLEControlProfile:Sendable {
     private var timeout: Task<Void,Never>?
     private var closing=false
     public init(name: String,profile:BLEControlProfile = .oppo, pinnedPeer: String? = nil) {
+        candidates = BLECandidates(name: name, profile: profile)
         targetName=name;self.profile=profile;self.pinnedPeer=pinnedPeer;super.init()
     }
     public func open() async throws {
@@ -62,6 +69,7 @@ public struct BLEControlProfile:Sendable {
         guard !closing,central === self.central else { return }
         switch central.state {
         case .poweredOn:
+            guard opening != nil, peripheral == nil, !central.isScanning else { return }
             if let pinnedPeer {
                 guard let match = AttachedBLE.lookup(targetName, central: central), match.key == pinnedPeer,
                       match.services.contains(where: { $0.uuid == profile.service }) else {
@@ -75,30 +83,63 @@ public struct BLEControlProfile:Sendable {
                 attach(device)
                 return
             }
-            let connected=central.retrieveConnectedPeripherals(withServices:[CBUUID(string:profile.service)])
-                .filter { matches($0.name) }
-            if connected.count == 1 { attach(connected[0]) }
-            else if connected.count > 1 { fail(TransportFailure.unavailable("Several BLE devices have the same name")) }
-            else { central.scanForPeripherals(withServices:[CBUUID(string:profile.service)],options:[CBCentralManagerScanOptionAllowDuplicatesKey:false]) }
+            let services = [CBUUID(string: profile.service)]
+            for peer in central.retrieveConnectedPeripherals(withServices: services) {
+                consider(peer, name: peer.name, services: [profile.service])
+                if closing { return }
+            }
+            // C50S advertises FEE8, MeloBuds Pro uses manufacturer data.
+            // The scan is bounded by the opening timeout and stops on selection.
+            central.scanForPeripherals(withServices: qcyProfile == nil ? services : nil,
+                                       options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         case .unauthorized: fail(TransportFailure.unavailable("Bluetooth permission denied. Allow HeyBuds in System Settings → Privacy & Security → Bluetooth."))
         case .poweredOff: fail(TransportFailure.unavailable("Bluetooth is turned off"))
         case .unsupported: fail(TransportFailure.unavailable("Bluetooth Low Energy is unavailable"))
         case .resetting:
-            if writeCharacteristic != nil { fail(TransportFailure.unavailable("Bluetooth controller is resetting")) }
+            if peripheral != nil || settle != nil { fail(TransportFailure.unavailable("Bluetooth controller is resetting")) }
         default: break
         }
     }
     public func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String:Any], rssi RSSI: NSNumber) {
-        guard pinnedPeer == nil, !closing,central === self.central else { return }
-        let name=peripheral.name ?? advertisementData[CBAdvertisementDataLocalNameKey] as? String
-        guard matches(name), self.peripheral == nil else { return }
-        attach(peripheral)
+        guard pinnedPeer == nil, !closing, central === self.central, self.peripheral == nil, opening != nil else { return }
+        let name = advertisementData[CBAdvertisementDataLocalNameKey] as? String ?? peripheral.name
+        var services: Set<String> = [profile.service] // CoreBluetooth filtered other brands by service.
+        if qcyProfile != nil {
+            let uuids = advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID] ?? []
+            let data = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] ?? [:]
+            services = Set((uuids + data.keys).map(\.uuidString))
+        }
+        consider(peripheral, name: name, services: services,
+                 manufacturer: advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data)
     }
-    private func matches(_ name:String?) -> Bool {
-        guard let name else { return false }
-        if name.caseInsensitiveCompare(targetName) == .orderedSame { return true }
-        guard profile.service == JBLProfile.service,let target=JBLProfile.named(targetName),target.usesBLE else { return false }
-        return JBLProfile.named(name) == target
+
+    private func consider(_ peer: CBPeripheral, name: String?, services: Set<String>, manufacturer: Data? = nil) {
+        let included = candidates.include(peer.identifier, name: name, services: services, manufacturer: manufacturer)
+        if candidates.ambiguous {
+            fail(TransportFailure.ambiguousPeer); return
+        }
+        guard included, settle == nil else { return }
+        selectedPeripheral = peer
+        settle = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard let self, !Task.isCancelled, !self.closing, self.opening != nil,
+                  let device = self.selectedPeripheral, device.identifier == self.candidates.unique else { return }
+            self.settle = nil
+            self.selectedPeripheral = nil
+            self.attach(device)
+        }
+    }
+
+    private func requireUniquePeer(_ peer: CBPeripheral) throws {
+        guard central.state == .poweredOn else { throw ProtocolError.disconnected }
+        if let pinnedPeer {
+            guard AttachedBLE.lookup(targetName, central: central)?.key == pinnedPeer else { throw ProtocolError.disconnected }
+        } else {
+            let otherPeer = central.retrieveConnectedPeripherals(withServices: [CBUUID(string: profile.service)]).contains {
+                $0.identifier != peer.identifier && candidates.nameMatches($0.name)
+            }
+            guard peer.identifier == candidates.unique, !otherPeer else { throw TransportFailure.ambiguousPeer }
+        }
     }
     private func attach(_ device: CBPeripheral) {
         guard !closing, peripheral == nil else { return }
@@ -121,7 +162,7 @@ public struct BLEControlProfile:Sendable {
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
         guard !closing, peripheral === self.peripheral else { return }
         let matches = peripheral.services?.filter { $0.uuid == CBUUID(string:profile.service) } ?? []
-        guard error == nil, let service=matches.first, pinnedPeer == nil || matches.count == 1 else {
+        guard error == nil, let service=matches.first, matches.count == 1 else {
             fail(error ?? TransportFailure.unavailable("BLE control service unavailable")); return
         }
         if includeBattery {
@@ -130,7 +171,9 @@ public struct BLEControlProfile:Sendable {
                 peripheral.discoverCharacteristics([CBUUID(string: BLEControlProfile.battery.notify)], for: battery)
             }
         }
-        peripheral.discoverCharacteristics([profile.write, profile.notify].filter { !$0.isEmpty }.map(CBUUID.init(string:)), for:service)
+        var ids = Set([profile.write, profile.notify].filter { !$0.isEmpty })
+        if qcyProfile != nil { ids.formUnion(QCYRead.allCases.map(\.rawValue)) }
+        peripheral.discoverCharacteristics(ids.map(CBUUID.init(string:)), for:service)
     }
     public func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
         guard !closing, peripheral === self.peripheral else { return }
@@ -156,18 +199,40 @@ public struct BLEControlProfile:Sendable {
             let completion = opening; opening = nil; completion?.resume()
             return
         }
-        guard error == nil, let write=service.characteristics?.first(where:{$0.uuid == CBUUID(string:profile.write)}),
-              let notify=service.characteristics?.first(where:{$0.uuid == CBUUID(string:profile.notify)}),
-              write.properties.contains(.writeWithoutResponse) || write.properties.contains(.write),
-              notify.properties.contains(.notify) || notify.properties.contains(.indicate) else {
+        func endpoint(_ uuid: String) -> CBCharacteristic? {
+            let values = service.characteristics?.filter { $0.uuid == CBUUID(string: uuid) } ?? []
+            return values.count == 1 ? values.first : nil
+        }
+        guard error == nil, let write = endpoint(profile.write), let notify = endpoint(profile.notify),
+              write.properties.contains(.write) ||
+                (profile.service != BaseusProfile.service && write.properties.contains(.writeWithoutResponse)) else {
             fail(error ?? TransportFailure.unavailable("BLE control characteristics unavailable")); return
         }
-        writeCharacteristic=write
+        writeCharacteristic = write
+        if let qcyProfile {
+            for key in QCYRead.allCases where (qcyProfile == .crossky || key == .battery) {
+                guard let value = endpoint(key.rawValue), value.properties.contains(.read), !value.isNotifying else {
+                    fail(ProtocolError.unsupported); return
+                }
+                readEndpoints[key] = value
+            }
+            if qcyProfile == .crossky {
+                // On C50S only a requested read of 1002 confirms a write.
+                // Subscribing would make read callbacks indistinguishable from pushes.
+                timeout?.cancel(); timeout = nil
+                let completion = opening; opening = nil; completion?.resume()
+                return
+            }
+        }
+        guard notify.properties.contains(.notify) || notify.properties.contains(.indicate) else {
+            fail(ProtocolError.unsupported); return
+        }
+        notifier = notify
         peripheral.setNotifyValue(true,for:notify)
     }
     public func peripheral(_ peripheral: CBPeripheral, didUpdateNotificationStateFor characteristic: CBCharacteristic, error: Error?) {
         guard !closing, peripheral === self.peripheral else { return }
-        guard characteristic.uuid == CBUUID(string:profile.notify) else { return }
+        guard characteristic === notifier else { return }
         guard error == nil, characteristic.isNotifying else { fail(error ?? ProtocolError.disconnected); return }
         timeout?.cancel(); timeout=nil
         let c=opening; opening=nil; c?.resume()
@@ -180,14 +245,15 @@ public struct BLEControlProfile:Sendable {
             else { batteryRead?.receive(.failure(ProtocolError.invalidPayload)) }
             return
         }
-        if profile.standardRead {
+        if profile.standardRead || characteristic === standardCharacteristic {
             guard !closing, peripheral === self.peripheral, characteristic === standardCharacteristic else { return }
+            if qcyProfile != nil, characteristic.isNotifying { fail(ProtocolError.invalidPayload); return }
             if let error { reading?.receive(.failure(error)) }
             else if let data = characteristic.value { reading?.receive(.success(data)) }
             else { reading?.receive(.failure(ProtocolError.invalidPayload)) }
             return
         }
-        guard !closing, peripheral === self.peripheral, characteristic.uuid == CBUUID(string:profile.notify),
+        guard !closing, peripheral === self.peripheral, characteristic === notifier,
               error == nil, let data=characteristic.value else { return }
         if profile.bmapSegmentation { if let frame=bmapCodec.feed(data) { onEvent?(.data(frame)) } }
         else { onEvent?(.data(data)) }
@@ -208,6 +274,21 @@ public struct BLEControlProfile:Sendable {
             if batteryRead === exchange { self.batteryLevel = nil }
             return nil
         }
+    }
+    public func peripheral(_ peripheral: CBPeripheral, didModifyServices invalidatedServices: [CBService]) {
+        guard !closing, peripheral === self.peripheral else { return }
+        if invalidatedServices.contains(where: { $0.uuid == CBUUID(string: profile.service) }) {
+            fail(ProtocolError.disconnected)
+        }
+    }
+
+    func readQCY(_ key: QCYRead) async throws -> Data {
+        guard let value = readEndpoints[key], !value.isNotifying, standardCharacteristic == nil,
+              let peripheral else { throw ProtocolError.unsupported }
+        try requireUniquePeer(peripheral)
+        standardCharacteristic = value
+        defer { if standardCharacteristic === value { standardCharacteristic = nil } }
+        return try await readStandardValue()
     }
     func readStandardValue() async throws -> Data {
         guard let peripheral, let value = standardCharacteristic, !closing, peripheral.state == .connected,
@@ -236,11 +317,14 @@ public struct BLEControlProfile:Sendable {
         try await sendGate.acquire()
         defer { sendGate.release() }
         guard capacity === writeCapacity, !closing, peripheral.state == .connected else { throw ProtocolError.disconnected }
-        let type: CBCharacteristicWriteType=(!profile.standardRead && write.properties.contains(.writeWithoutResponse)) ? .withoutResponse : .withResponse
+        do { try requireUniquePeer(peripheral) } catch { fail(error); throw error }
+        let acknowledged = profile.standardRead || profile.service == BaseusProfile.service ||
+            (qcyProfile == .crossky && write.properties.contains(.write))
+        let type: CBCharacteristicWriteType = !acknowledged && write.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         let mtu=peripheral.maximumWriteValueLength(for:type)
         guard mtu > 0 else { throw ProtocolError.disconnected }
         let fragments:[Data]
-        if profile.service == BLEControlProfile.vivoTWS5.service && bytes.count > mtu { throw ProtocolError.invalidPayload }
+        if profile.singleFrame && bytes.count > mtu { throw ProtocolError.invalidPayload }
         if profile.bmapSegmentation { fragments=try BoseGATTCodec.encode(bytes,maximumWriteLength:mtu) }
         else { fragments=stride(from:0,to:bytes.count,by:mtu).map { bytes.subdata(in:$0..<min($0+mtu,bytes.count)) } }
         for fragment in fragments {
@@ -285,7 +369,8 @@ public struct BLEControlProfile:Sendable {
     }
     public func close() {
         closing=true; timeout?.cancel(); timeout=nil; central?.stopScan()
-        standardCharacteristic = nil
+        settle?.cancel(); settle = nil; selectedPeripheral = nil; candidates.reset()
+        standardCharacteristic = nil; notifier = nil; readEndpoints.removeAll()
         reading?.cancel(); reading = nil
         includeBattery = false; batteryLevel = nil
         batteryRead?.cancel(); batteryRead = nil

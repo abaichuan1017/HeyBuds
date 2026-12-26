@@ -306,10 +306,12 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
         var visible:[DeviceCandidate]=[],hidden:[DeviceCandidate]=[]
         var names: [String: Int] = [:]
-        for device in discovered { names[device.name.folding(options: .caseInsensitive, locale: nil), default: 0] += 1 }
-        for var device in discovered {
-            if device.audioConnected, device.automaticallyVisible, let key = device.controlKey, unlisted(device),
-               names[device.name.folding(options: .caseInsensitive, locale: nil)] == 1 {
+        let identities = discovered.map(\.bleNameKey)
+        for key in identities { names[key, default: 0] += 1 }
+        for (index, original) in discovered.enumerated() {
+            var device = original
+            device.ambiguousBLE = names[identities[index], default: 0] > 1
+            if !device.ambiguousBLE, device.audioConnected, device.automaticallyVisible, let key = device.controlKey, unlisted(device) {
                 if let match = attached[key] {
                     device.addEndpoints(peer: match.key, services: match.services)
                 } else if let saved = localProfiles.saved(for: device), let peer = saved.peer {
@@ -335,6 +337,12 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
         }
         if candidates != visible { candidates=visible }
         if hiddenDevices != hidden { hiddenDevices=hidden }
+        if let candidate, candidate.ambiguousBLE, session?.transport is BLETransport {
+            disconnect(audio: false)
+            manualDisconnect = false
+            stalledControlID = candidate.id
+            error = Self.connectionFailureMessage(kind: "BLE", error: TransportFailure.ambiguousPeer)
+        }
         if let activeLocal {
             let valid = candidate.map {
                 $0.id == activeLocal.id && $0.controlKey == activeLocal.key &&
@@ -473,7 +481,16 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                         guard self.matchesForLearning(candidate) else { throw ProtocolError.disconnected }
                         s = try self.services.makeLocalSession(candidate, local, saved?.service == local ? saved : nil, self.catalog)
                     } else if let family {
-                        s = try self.services.makeSession(candidate,family,kind,override,self.catalog)
+                        var current = candidate
+                        if kind == "BLE" {
+                            if !candidate.audioConnected { _ = await self.rescan() }
+                            guard !Task.isCancelled, self.connectionToken == token, let refreshed = self.candidate,
+                                  refreshed.id == candidate.id, refreshed.protocolName == candidate.protocolName,
+                                  refreshed.family == candidate.family else { throw ProtocolError.disconnected }
+                            if refreshed.ambiguousBLE { throw TransportFailure.ambiguousPeer }
+                            current = refreshed
+                        }
+                        s = try self.services.makeSession(current,family,kind,override,self.catalog)
                     } else { throw ProtocolError.unsupported }
                     self.session=s
                     s.interactive=self.interactive
@@ -523,7 +540,9 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
                     guard !Task.isCancelled, self.connectionToken == token else { return }
                     self.session?.close(); self.session=nil
                     errors.append(AppModel.connectionFailureMessage(kind:kind,error:error))
-                    if case let TransportFailure.rfcommStalled(status) = error {
+                    if case TransportFailure.ambiguousPeer = error {
+                        stalled = true
+                    } else if case let TransportFailure.rfcommStalled(status) = error {
                         stalled = true
                         self.recordDiagnostic("RFCOMM stalled (" + (status.map(String.init) ?? "no status") + ")")
                     } else {
@@ -542,6 +561,9 @@ package func L(_ chinese:String,_ english:String) -> String { UserDefaults.stand
     package static func connectionFailureMessage(kind:String,error:Error) -> String {
         guard let failure=error as? TransportFailure else { return "\(kind): \(error.localizedDescription)" }
         switch failure {
+        case .ambiguousPeer:
+            return L("有多个蓝牙设备与这款耳机匹配，已暂停控制。请区分设备后重试。",
+                     "More than one device matches these headphones. Resolve the duplicate and try again.")
         case .rfcommStalled:
             return L("已暂停自动重试。若重试后仍无法控制，请在蓝牙设置中断开并重新连接耳机。",
                      "Automatic retries paused. If retrying fails, disconnect and reconnect in Bluetooth Settings.")

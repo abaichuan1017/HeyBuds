@@ -1,6 +1,8 @@
 {
   "models": [
     {"id": "rose:ceramics-mk2", "name": "ROSE Ceramics MK2", "brand": "ROSE", "protocolFamily": "rose", "children": [{"name": "Rose Technics Ceramics MK2"}, {"name": "弱水时砂 Ceramics MK2"}], "noise": [{"mode": "off", "bytes": [2]}, {"mode": "anc", "bytes": [1]}, {"mode": "deep", "bytes": [44, 5]}, {"mode": "medium", "bytes": [44, 3]}, {"mode": "light", "bytes": [44, 1]}, {"mode": "wind", "bytes": [4]}, {"mode": "transparency", "bytes": [3]}], "function": {"gameMode": true}, "presets": [{"id": 0, "zh": "高保真", "en": "Hi-Fi"}, {"id": 1, "zh": "流行", "en": "Pop"}, {"id": 2, "zh": "摇滚", "en": "Rock"}]},
-    {"id": "earfun:air-pro-4-plus", "name": "EarFun Air Pro 4+", "brand": "EarFun", "protocolFamily": "earfun", "noise": [{"mode": "off", "bytes": [0]}, {"mode": "anc", "bytes": [1]}, {"mode": "transparency", "bytes": [2]}], "function": {"gameMode": true}}
+    {"id": "earfun:air-pro-4-plus", "name": "EarFun Air Pro 4+", "brand": "EarFun", "protocolFamily": "earfun", "noise": [{"mode": "off", "bytes": [0]}, {"mode": "anc", "bytes": [1]}, {"mode": "transparency", "bytes": [2]}], "function": {"gameMode": true}},
+    {"id": "qcy:crossky-c50s", "name": "QCY Crossky C50S", "brand": "QCY", "protocolFamily": "qcy", "function": {"gameMode": true, "spatialSound": true}},
+    {"id": "qcy:melobuds-pro", "name": "QCY MeloBuds Pro", "brand": "QCY", "protocolFamily": "qcy", "noise": [{"mode": "off", "bytes": [2, 0, 0]}, {"mode": "anc", "bytes": [1, 1, 2]}, {"mode": "transparency", "bytes": [3, 2, 0]}], "function": {"gameMode": true}}
   ]
 }

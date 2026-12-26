@@ -5,6 +5,7 @@ import HeyBudsProtocol
 public enum TransportEvent { case data(Data), closed(String?) }
 public enum TransportFailure: Error, LocalizedError, Equatable {
     case unavailable(String)
+    case ambiguousPeer
     /// A control-channel open did not finish in time. Kept distinct from
     /// `unavailable` so callers can describe the usual causes instead of
     /// matching an English message.
@@ -13,6 +14,7 @@ public enum TransportFailure: Error, LocalizedError, Equatable {
     case rfcommStalled(status: Int32?)
     public var errorDescription: String? {
         switch self {
+        case .ambiguousPeer: return "More than one Bluetooth device matches this model"
         case .unavailable(let reason):return reason
         case .timedOut:return "Control service connection timed out"
         case .rfcommStalled:return "Bluetooth control connection stalled"
@@ -99,6 +101,15 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
     package var localServices: [LocalService] = []
     package var blePeer: String?
     package var permitsVendorBLE = true
+    package var ambiguousBLE = false
+    /// Some earbuds use a different, but fixed, advertising name on BLE.
+    /// Group those aliases before filtering out hidden Classic devices.
+    package var bleNameKey: String {
+        if let model = BaseusProfile.named(name) { return model.modelID }
+        if let model = QCYProfile.named(name) { return model.modelID }
+        if let model = JBLProfile.named(name), model.usesBLE { return model.modelID }
+        return name.folding(options: .caseInsensitive, locale: nil)
+    }
     package var audioServices: [String] = []
     public var audioRoute:BluetoothAudioRoute?
     public init(id: String, name: String, audioConnected: Bool, classicAddress: String?, family:EarbudFamily?=nil,controlServiceUUID:String?=nil,
@@ -162,7 +173,7 @@ public struct DeviceCandidate: Identifiable, Equatable, Sendable {
             systemOnly = samsungID == .unknown || SamsungProfile.named(protocolName,on:service) == nil
         } else if family == .nothing, service == NothingProfile.service, hasFastPairService {
             systemOnly = false
-        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore,.rose,.earfun,.baseus].contains(family) {
+        } else if let family, [.google,.bose,.nothing,.jbl,.soundcore,.rose,.earfun,.baseus,.qcy].contains(family) {
             systemOnly = catalog.model(productID:nil,name:protocolName,matching:family) == nil
         } else if available.isEmpty, isAudio, catalog.model(productID:nil,name:protocolName,matching:family) == nil {
             systemOnly = true

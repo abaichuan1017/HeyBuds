@@ -102,6 +102,7 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         case .soundcore:additionalSession=SoundcoreSession(transport:transport,name:name,catalog:catalog)
         case .sennheiser:additionalSession=SennheiserSession(transport:transport,name:name,catalog:catalog)
         case .rose: additionalSession = RoseSession(transport: transport, name: name, catalog: catalog)
+        case .qcy: additionalSession = QCYSession(transport: transport, name: name, catalog: catalog)
         case .baseus: additionalSession = BaseusSession(transport: transport, name: name, catalog: catalog)
         case .earfun: additionalSession = EarFunSession(transport: transport, name: name, catalog: catalog)
         case .bowersWilkins:additionalSession=Px8S2Session(transport:transport,name:name,catalog:catalog)
@@ -552,6 +553,10 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
     public func setSamsungTouchLocked(_ locked:Bool) async throws -> WriteOutcome {
         guard let samsung=additionalSession as? SamsungSession else { throw ProtocolError.unsupported }
         return try await samsung.setTouchLocked(locked)
+    }
+    public func setPromptVolume(_ value: UInt8) async throws -> WriteOutcome {
+        guard let qcy = additionalSession as? QCYSession else { throw ProtocolError.unsupported }
+        return try await qcy.setPrompt(value)
     }
     public func setSamsungAmbientLevel(_ level:Int) async throws -> WriteOutcome {
         guard let samsung=additionalSession as? SamsungSession else { throw ProtocolError.unsupported }
