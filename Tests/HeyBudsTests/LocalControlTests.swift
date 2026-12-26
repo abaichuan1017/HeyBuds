@@ -22,6 +22,9 @@ import HeyBudsBluetooth
     var onWrite: (() -> Void)?
     var ignore = false
     var malformed = false
+    var staleNoiseReads = 0
+    var pendingNoise: UInt16?
+    var dropNoiseRead = false
     var openCount = 0
     var active = false
     var writes: [OPOFrame] { packets.filter { Command.allowedWrites.contains($0.command) } }
@@ -38,7 +41,13 @@ import HeyBudsBluetooth
         case Command.product: payload += product
         case Command.capabilities: payload += caps
         case Command.battery: payload += [3, 1, 51, 2, 0, 3, 0x80|80]
-        case Command.noise: if !malformed { payload += [1, 1, UInt8(truncatingIfNeeded: mode), UInt8(mode >> 8)] }
+        case Command.noise:
+            if dropNoiseRead { return }
+            if let pendingNoise {
+                if staleNoiseReads > 0 { staleNoiseReads -= 1 }
+                else { mode = pendingNoise; self.pendingNoise = nil }
+            }
+            if !malformed { payload += [1, 1, UInt8(truncatingIfNeeded: mode), UInt8(mode >> 8)] }
         case Command.switches:
             payload += [dual == nil ? 2 : 3, 4, wear, 6, game]
             if let dual { payload += [0x11, dual] }
@@ -52,7 +61,8 @@ import HeyBudsBluetooth
             if !ignore {
                 guard let entry = LocalService.opoNoise.values.first(where: { $0.write == Array(frame.payload.dropFirst(2)) })
                 else { throw ProtocolError.invalidPayload }
-                mode = entry.report
+                if staleNoiseReads > 0 { pendingNoise = entry.report }
+                else { mode = entry.report }
             }
         case Command.setSwitch:
             if !ignore {
@@ -411,6 +421,15 @@ import HeyBudsBluetooth
         #expect(menu.features == [FeatureDefinition("dual", 0x11)])
         #expect(menu.session?.canSetFeature(FeatureDefinition("dual", 0x11)) == true)
         #expect(f.radio.writes.count == 8)
+        let dual = FeatureDefinition("dual", 0x11)
+        for enabled in [true,false] {
+            menu.perform { try await $0.setFeature(dual, enabled: enabled) }
+            try await waitForLocal { !menu.operationBusy }
+            #expect(menu.error == nil && menu.state.switches[0x11] == enabled)
+            #expect(f.radio.dual == (enabled ? 1 : 0))
+            #expect(f.radio.packets.suffix(3).map(\.command) == [Command.switches,Command.setSwitch,Command.switches])
+        }
+        #expect(f.radio.writes.count == 10)
         let stored = try Data(contentsOf: directory.appending(path: "localControls.v1.plist"))
         for forbidden in [f.device.name, f.device.classicAddress!, "030201"] {
             #expect(stored.range(of: Data(forbidden.utf8)) == nil)
@@ -583,4 +602,40 @@ import HeyBudsBluetooth
         #expect(SessionLease.status(.setup, directory: directory) == .free)
         #expect(!fixture.radio.active)
     }
+}
+
+@MainActor @Test func localStrengthsRequireAnotherGroupAndKeepOtherCompletedControls() async throws {
+    let f = try LocalFixture()
+    defer { f.clean() }
+    f.radio.mode = 16
+    let link = try await f.start()
+    try await link.capture(.listening, expectedMode: .anc)
+    f.radio.mode = 64
+    await #expect(throws: ProtocolError.readbackMismatch) { try await link.capture(.listening, expectedMode: .anc) }
+    #expect(link.trial == .first(.listening, .mode(.deep)) && f.radio.writes.isEmpty)
+    var old = link.profile
+    old.verified = [.listening: [.mode(.deep), .mode(.light)], .dual: [.flag(true), .flag(false)]]
+    #expect(!old.valid)
+    let restored = try JSONDecoder().decode(LocalProfile.self, from: JSONEncoder().encode(old))
+    #expect(restored.valid && restored.verified == [.dual: [.flag(false), .flag(true)]])
+    f.radio.mode = 8
+    try await link.capture(.listening, expectedMode: .off)
+    f.radio.staleNoiseReads = 2
+    try await link.testNext()
+    #expect(f.radio.writes.count == 1 && link.awaitingRestore && f.radio.mode == 16)
+    try await link.testNext()
+    #expect(f.radio.writes.count == 2 && link.profile.verified[.listening] == [.mode(.deep), .mode(.off)])
+}
+
+@MainActor @Test func localNoiseTimeoutNeverRetriesTheReadOrTheWrite() async throws {
+    let f = try LocalFixture()
+    defer { f.clean() }
+    let link = try await f.start()
+    try await link.capture(.listening)
+    f.radio.mode = 16
+    try await link.capture(.listening)
+    f.radio.onWrite = { [weak radio = f.radio] in radio?.dropNoiseRead = true }
+    await #expect(throws: ProtocolError.timeout(Command.noise)) { try await link.testNext() }
+    #expect(f.radio.writes.count == 1 && link.profile.verified.isEmpty)
+    #expect(f.radio.packets.suffix(2).map(\.command) == [Command.setNoise,Command.noise])
 }

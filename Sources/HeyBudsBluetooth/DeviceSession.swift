@@ -902,8 +902,25 @@ extension DeviceSession: LocalLink {
             guard let id = key.feature?.switchID, state.switches[id] != nil else { throw ProtocolError.unsupported }
             payload = [id, on ? 1 : 0]
         }
+        guard let previous = key.value(in: state), previous != value else { throw ProtocolError.readbackMismatch }
+        let token = generation, epoch = modelEpoch
         _ = try await request(key.write, payload: payload)
-        guard try await sample(key) == value else { throw ProtocolError.readbackMismatch }
-        return .confirmed
+        // Some headsets acknowledge before applying a setting. Only poll
+        // while a complete report still shows the previous value. Errors
+        // (including timeouts) are terminal. Never repeat the SET.
+        let deadline = ContinuousClock.now.advanced(by: key == .listening ? .seconds(8) : .seconds(2))
+        var delay = Duration.milliseconds(150)
+        while true {
+            try Task.checkCancellation()
+            guard generation == token, epoch == modelEpoch, localOPO else { throw ProtocolError.disconnected }
+            let report = try await sample(key)
+            guard generation == token, epoch == modelEpoch, localOPO else { throw ProtocolError.disconnected }
+            if report == value { return .confirmed }
+            guard report == previous, ContinuousClock.now.advanced(by: delay) <= deadline else {
+                throw ProtocolError.readbackMismatch
+            }
+            try await Task.sleep(for: delay)
+            delay = min(delay * 2, .milliseconds(600))
+        }
     }
 }

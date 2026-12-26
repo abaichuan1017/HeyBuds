@@ -139,7 +139,32 @@ package struct LocalProfile: Equatable, Codable, Sendable {
         self.verified = verified
     }
 
+    private enum CodingKeys: String, CodingKey { case service, signature, peer, verified }
+
+    package init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(service: try values.decode(LocalService.self, forKey: .service),
+                  signature: try values.decode(String.self, forKey: .signature),
+                  peer: try values.decodeIfPresent(String.self, forKey: .peer),
+                  verified: try values.decode([LocalControl: Set<LocalValue>].self, forKey: .verified))
+        // Early profiles could contain two strengths of ANC without ever
+        // crossing a mode boundary. Retain unrelated completed checks.
+        if let modes = verified[.listening], modes.count >= 2,
+           modes.allSatisfy({ service.accepts(.listening, $0) }), !hasDistinctModes {
+            verified.removeValue(forKey: .listening)
+        }
+    }
+
+    private var hasDistinctModes: Bool {
+        guard let modes = verified[.listening] else { return true }
+        return Set(modes.compactMap { value -> NoiseMode? in
+            guard case .mode(let mode) = value else { return nil }
+            return mode.group
+        }).count >= 2
+    }
+
     package var valid: Bool {
+        hasDistinctModes &&
         Data(base64Encoded: signature)?.count == 32 && (service.isBLE ? peer.flatMap { Data(base64Encoded: $0) }?.count == 32 : peer == nil) &&
         !(verified[.game] != nil && verified[.gameHD] != nil) &&
         verified.allSatisfy { key, values in

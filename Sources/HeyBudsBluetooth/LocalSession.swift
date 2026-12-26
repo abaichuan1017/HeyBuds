@@ -156,7 +156,11 @@ import HeyBudsProtocol
                     continue
                 }
             }
-            if let value = try? await link.sample(key), service.accepts(key, value) { seen.insert(key) }
+            if let value = try? await link.sample(key),
+               service.accepts(key, value) || (service == .jbl && key == .listening && value == .mode(.talkThru)) {
+                // TalkThru is a readable state, never a learnable target.
+                seen.insert(key)
+            }
         }
         guard live, !Task.isCancelled else { return }
         let level = await supplemental?.additionalBattery()
@@ -185,6 +189,7 @@ import HeyBudsProtocol
     package func eligible(_ key: LocalControl) -> Bool {
         guard ready, available.contains(key), signature == identity,
               let read = key.value(in: state), service.accepts(key, read) else { return false }
+        if key == .listening && !link.reversibleListening { return false }
         if service.family == .oppo {
             return link.state.supportedCommands?.isSuperset(of: [key.query, key.write]) == true
         }
@@ -245,6 +250,9 @@ import HeyBudsProtocol
             }
             if case .first(let current, let first) = trial, current == key {
                 guard value != first else { throw ProtocolError.readbackMismatch }
+                if case .mode(let a) = first, case .mode(let b) = value, a.group == b.group {
+                    throw ProtocolError.readbackMismatch
+                }
                 trial = .test(key, target: first, restore: value)
             } else if case .flag(let on) = value {
                 // Boolean semantics are defined by the service. Let the user

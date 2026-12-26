@@ -6,6 +6,7 @@ import HeyBudsProtocol
 /// not from a successful transport write or a previously cached field.
 @MainActor protocol LocalLink: AnyObject {
     var state: DeviceState { get }
+    var reversibleListening: Bool { get }
     var onChange: (() -> Void)? { get set }
     var onClose: ((String?) -> Void)? { get set }
     func open() async throws
@@ -16,6 +17,7 @@ import HeyBudsProtocol
 }
 
 extension LocalLink {
+    var reversibleListening: Bool { true }
     func sample(_ key: LocalControl) async throws -> LocalValue { throw ProtocolError.unsupported }
     func apply(_ key: LocalControl, _ value: LocalValue) async throws -> WriteOutcome { throw ProtocolError.unsupported }
 }

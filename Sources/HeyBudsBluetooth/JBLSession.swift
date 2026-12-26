@@ -48,9 +48,9 @@ import HeyBudsProtocol
         })
         try check(token)
         let reported=profile.noise(reply)
-        state.noise=learning && reported == .talkThru ? nil : reported
-        // A complete TalkThru report is still valid protocol evidence; its state
-        // stays unnamed in this three-mode UI until the user selects a mode.
+        state.noise=reported
+        // Keep TalkThru distinct during learning. A profile without a decoder
+        // for it can still recognize the envelope without inventing a mode.
         guard state.noise != nil || (profile.usesBLE && reply.payload == [0x12,1,0,2,0,3,1]) else { throw ProtocolError.invalidPayload }
         state.observedQueries.insert(Command.noise);onChange?()
     }
@@ -107,7 +107,7 @@ import HeyBudsProtocol
     func canQuery(_ command:UInt16) -> Bool { profile != nil && (command == Command.noise || (!learning && profile == .tune230 && command == Command.battery) || (profile == .waveBuds2 && [Command.battery,Command.firmware].contains(command))) }
     func canWrite(_ command:UInt16,reading:UInt16?=nil) -> Bool { ready && command == Command.setNoise && (reading == nil || reading == Command.noise) && state.observedQueries.contains(Command.noise) }
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
-        guard !learning || mode != .talkThru,canWrite(Command.setNoise),let profile,let frame=profile.noiseWrite(mode) else { throw ProtocolError.unsupported }
+        guard !learning || (mode != .talkThru && state.noise != nil && state.noise != .talkThru),canWrite(Command.setNoise),let profile,let frame=profile.noiseWrite(mode) else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
         try await spacing();try await channel.send(JBLFrameCodec.encode(frame,profile:profile))
         for attempt in 0..<4 {

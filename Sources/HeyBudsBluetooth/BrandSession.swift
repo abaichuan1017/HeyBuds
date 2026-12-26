@@ -36,6 +36,7 @@ import HeyBudsProtocol
     private var sequence:UInt8=0x90
     private let localHostAddress:[UInt8]?
     private var learning = false
+    private var exactListeningReport = false
     convenience init(learning service: LocalService, transport: EarbudTransport, catalog: ModelCatalog) throws {
         guard service == .gaia || service == .edifier, let family = service.family,
               transport.serviceUUID == service.uuid else { throw ProtocolError.unsupported }
@@ -261,12 +262,16 @@ import HeyBudsProtocol
         guard sample.observedQueries.contains(command) || command == Command.switches else { throw ProtocolError.invalidPayload }
         return sample
     }
-    private func readRequest(_ command:UInt16,payload:[UInt8]=[],sequence:UInt8=0,accepts:((BrandFrame)->Bool)?=nil) async throws -> DeviceState {
+    private func readRequest(_ command:UInt16,payload:[UInt8]=[],sequence:UInt8=0,allowReadOnlyNoise:Bool=false,accepts:((BrandFrame)->Bool)?=nil) async throws -> DeviceState {
         let frame=try await request(command,payload:payload,sequence:sequence,accepts:accepts)
         // Do not confirm a preset using a custom EQ that the catalog groups
         // under the same display name. Require the literal device value.
         if learning, family == .vivo, command == 0x0218 {
             guard frame.payload.count >= 2, frame.payload[0] == 0, frame.payload[1] < 6 else { throw ProtocolError.unsupported }
+        }
+        if learning, exactLocalNoise(frame) == false {
+            exactListeningReport = false
+            guard allowReadOnlyNoise else { throw ProtocolError.invalidPayload }
         }
         var sample=DeviceState()
         guard BrandState.apply(frame,model:model,to:&sample,vivoGATT:vivoGATT) else { throw ProtocolError.invalidPayload }
@@ -318,11 +323,16 @@ import HeyBudsProtocol
             }
             onDiagnostic?(String(format:"%@ RX %04X, %d bytes",family.rawValue,frame.command,frame.payload.count))
             if let p=pending,p.accepts(frame) {
+                if learning, exactLocalNoise(frame) == true { exactListeningReport = true }
                 if family == .vivo,let status=frame.payload.first,status != 0 { p.exchange.receive(.failure(ProtocolError.rejected(status))) }
                 else { p.exchange.receive(.success(frame)) }
             }
             // Huawei lists are published once, after the entire response and write complete.
             if family == .huawei,frame.command == 0x2B31 { continue }
+            if learning, exactLocalNoise(frame) == false {
+                exactListeningReport = false
+                if family == .edifier { continue }
+            }
             let accepted = BrandState.apply(frame,model:model,to:&state,vivoGATT:vivoGATT)
             if accepted, model.isW830, frame.command == 0xCC, let level = state.edifierAmbient {
                 lastW830Ambient = level
@@ -566,6 +576,7 @@ import HeyBudsProtocol
         codec=BrandFrameCodec(family:family,gaiaVersion:UInt8(model.raw["gaiaVersion"].int ?? 4),mbb:model.isWingcloud);onChange?()
     }
     func close() {
+        exactListeningReport=false
         connected=false;freeProHandshake=false;bes=W830Codec();spatialScene=nil;lastW830Ambient=nil
         generation=UUID();ready=false;poll?.cancel();poll=nil
         pending?.exchange.cancel();pending=nil
@@ -574,6 +585,22 @@ import HeyBudsProtocol
 }
 
 extension BrandSession: LocalLink {
+    var reversibleListening: Bool { learning && exactListeningReport }
+
+    // Generic learning can only reproduce the two complete documented
+    // reports below. In particular, CC with an ambient level is not the
+    // single-byte C1 dialect. A mode alone cannot prove restoration.
+    private func exactLocalNoise(_ frame: BrandFrame) -> Bool? {
+        let p = frame.payload
+        switch (family, frame.command) {
+        case (.vivo, 0x8230):
+            return p.count == 4 && p[0] == 0 && p[1] <= 2 && p[2] == 3 && p[3] == 1
+        case (.edifier, 0xCC):
+            return p.count == 1 && (1...3).contains(p[0])
+        default: return nil
+        }
+    }
+
     func readStatus(initial: Bool) async throws {
         guard learning, ready else { throw ProtocolError.disconnected }
         if !initial { _ = try? await read(Command.battery) }
@@ -587,7 +614,12 @@ extension BrandSession: LocalLink {
         guard learning, ready else { throw ProtocolError.disconnected }
         let snapshot: DeviceState
         switch key {
-        case .listening: snapshot = try await read(Command.noise)
+        case .listening:
+            // An unfamiliar GAIA level layout can display the current mode
+            // but cannot authorize writes or satisfy a restoration check.
+            snapshot = try await readRequest(family == .vivo ? 0x0230 : 0xCC,
+                                             payload: family == .vivo ? [0] : [],
+                                             allowReadOnlyNoise: family == .vivo)
         case .game where family == .vivo: snapshot = try await readRequest(0x0251)
         case .wear where family == .vivo: snapshot = try await readRequest(0x0203)
         case .spatial where family == .vivo: snapshot = try await read(Command.spatial)
@@ -600,7 +632,11 @@ extension BrandSession: LocalLink {
     func apply(_ key: LocalControl, _ value: LocalValue) async throws -> WriteOutcome {
         guard learning else { throw ProtocolError.unsupported }
         switch (key, value) {
-        case (.listening, .mode(let mode)): return try await setNoise(mode)
+        case (.listening, .mode(let mode)):
+            guard reversibleListening else { throw ProtocolError.unsupported }
+            let outcome = try await setNoise(mode)
+            guard reversibleListening else { throw ProtocolError.readbackMismatch }
+            return outcome
         case (.equalizer, .preset(let id)): return try await setEQ(id)
         case (.spatial, .scene(let id)): return try await setSpatial(id)
         case (_, .flag(let enabled)):
