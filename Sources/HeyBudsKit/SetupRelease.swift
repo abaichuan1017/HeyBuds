@@ -8,7 +8,7 @@ package enum SetupProduct: String, CaseIterable, Identifiable {
     package var id: String { rawValue }
     package var title: String { self == .heybuds ? "HeyBuds" : "HeySpeaker" }
     package var version: String { self == .heybuds ? "2.0" : "0.3" }
-    private var repository: String { self == .heybuds ? "abaichuan1017/HeyBuds" : "HeySound/HeySpeaker" }
+    private var repository: String { self == .heybuds ? AppIdentity.repository : "HeySound/HeySpeaker" }
     package var projectURL: URL { URL(string: "https://github.com/\(repository)")! }
     private var asset: String { title + "-arm64.dmg" }
     private var expected: Profile {

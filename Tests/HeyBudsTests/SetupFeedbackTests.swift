@@ -56,7 +56,7 @@ private func exampleFeedback() throws -> SetupFeedback {
         let draft = try #require(URLComponents(url:url,resolvingAgainstBaseURL:false))
         #expect(draft.scheme == (publish ? "https" : "mailto"))
         #expect(draft.host == (publish ? "github.com" : nil))
-        #expect(draft.path == (publish ? "/abaichuan1017/HeyBuds/issues/new" : ""))
+        #expect(draft.path == (publish ? "/HeySound/HeyBuds/issues/new" : ""))
         #expect(draft.queryItems?.first { $0.name == "body" }?.value?.contains(text) == true)
     }
     #expect(throws: (any Error).self) { try report.save(in: file) }
@@ -71,7 +71,7 @@ private func exampleFeedback() throws -> SetupFeedback {
             let report = SetupFeedback(product: "heyspeaker", version: "0.3", model: model.rawValue,
                                        firmware: "1.0.1", results: ["connection":"passed", feature:"passed"])
             #expect((report != nil) == supported.contains(feature))
-            if model == .audio { #expect(report?.firmware == nil) }
+            #expect(report?.firmware == nil)
         }
     }
     let generic = try #require(SetupFeedback(product: "heyspeaker", version: "0.3", model: "Personal speaker",
@@ -80,6 +80,18 @@ private func exampleFeedback() throws -> SetupFeedback {
     #expect(generic.firmware == nil)
     #expect(SetupFeedback(product: "heyspeaker", version: "0.3", model: "Personal speaker", firmware: nil,
                           results: ["connection":"passed", "input":"passed"]) == nil)
+}
+
+@Test func luminaReportMatchesHistoryResubmission() throws {
+    let model = CheckedSpeaker.lumina.rawValue
+    let results = ["connection":"passed", "lighting":"skipped", "input":"passed"]
+    let direct = try #require(SetupFeedback(product: "heyspeaker", version: "0.3", model: model,
+                                            firmware: "1.0.1", results: results))
+    let history = try #require(SetupFeedback(product: "heyspeaker", version: "0.3", model: model,
+                                             firmware: nil, results: results))
+    #expect(try direct.encoded() == history.encoded())
+    let fields = try #require(JSONSerialization.jsonObject(with: direct.encoded()) as? [String:Any])
+    #expect(Set(fields.keys) == ["schema", "product", "version", "helper", "model", "results"])
 }
 
 @Test func feedbackUsesTheSpeakerRepositoryAndVerifiedVersion() throws {

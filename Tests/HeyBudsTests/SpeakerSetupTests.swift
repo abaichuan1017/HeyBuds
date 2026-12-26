@@ -159,6 +159,43 @@ import Testing
         #expect(exchange.matches == false)
     }
 
+    @Test func damagedHistoryIsNeverOverwrittenAndValidRowsRemainVisible() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let item = SpeakerRecord(model: .m90, results: ["connection":"passed", "input":"skipped"],
+                                 checked: Date(timeIntervalSinceReferenceDate: 42))
+        try item.save(in: directory)
+        let file = directory.appendingPathComponent("speaker-v1.json")
+        let valid = String(decoding: try JSONEncoder().encode(item), as: UTF8.self)
+        let unknown = #"{"model":"Future Speaker","results":{"connection":"passed"},"checked":12}"#
+        let invalid = #"{"model":"EDIFIER M90","results":{"connection":"passed","lighting":"failed"},"checked":10}"#
+        let extended = #"{"model":"EDIFIER M90","results":{"connection":"passed"},"checked":17,"newField":true}"#
+        for badRow in [unknown, invalid, extended, "null"] {
+            let bytes = Data("[\(badRow),\(valid)]".utf8)
+            try bytes.write(to: file)
+            #expect(SpeakerRecord.history(in: directory).contains(item))
+            #expect(throws: (any Error).self) { try item.save(in: directory) }
+            #expect(try Data(contentsOf: file) == bytes)
+        }
+        for bytes in [Data("[".utf8), Data("{}".utf8), Data(repeating: 32, count: 65536)] {
+            try bytes.write(to: file)
+            #expect(SpeakerRecord.history(in: directory).isEmpty)
+            #expect(throws: (any Error).self) { try item.save(in: directory) }
+            #expect(try Data(contentsOf: file) == bytes)
+        }
+    }
+
+    @Test func legacyHistoryKeepsTwentyMostRecentRecords() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for time in 0...21 {
+            try SpeakerRecord(model: .audio, results: ["connection":"stopped"],
+                              checked: Date(timeIntervalSinceReferenceDate: Double(time))).save(in: directory)
+        }
+        let history = SpeakerRecord.history(in: directory)
+        #expect(history.map(\.checked.timeIntervalSinceReferenceDate) == (2...21).reversed().map(Double.init))
+    }
+
     @Test func historyOnlyContainsValidatedResults() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

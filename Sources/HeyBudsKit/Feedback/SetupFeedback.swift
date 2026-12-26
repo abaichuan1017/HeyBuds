@@ -31,7 +31,9 @@ struct SetupFeedback: Encodable, Equatable, Sendable {
         // Emit only canonical catalog spellings and drop firmware on generic reports.
         let canonical = buds ? Self.headphones.first { $0 == model } : (speaker == .audio ? nil : speaker.rawValue)
         self.model = canonical ?? (buds ? "Generic Bluetooth Headphones" : CheckedSpeaker.audio.rawValue)
-        if canonical != nil, let firmware, firmware.utf8.count <= 19,
+        // Speaker history deliberately omits firmware. Both apps must encode
+        // the same report when a saved check is shared again.
+        if buds, canonical != nil, let firmware, firmware.utf8.count <= 19,
            firmware.range(of: #"^[0-9]{1,4}(?:\.[0-9]{1,4}){1,3}\z"#, options: .regularExpression) != nil {
             self.firmware = firmware
         } else { self.firmware = nil }

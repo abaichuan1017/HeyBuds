@@ -182,7 +182,7 @@ private func audioFixture(_ id: String = "selected", address: String? = String(r
         let link = try draft.draft(publicIssue: true)
         let url = try #require(URLComponents(url: link, resolvingAgainstBaseURL: false))
         #expect(url.scheme == "https" && url.host == "github.com")
-        #expect(url.path == "/abaichuan1017/HeyBuds/issues/new")
+        #expect(url.path == "/HeySound/HeyBuds/issues/new")
         #expect(url.queryItems?.map(\.name) == ["title","body"])
         #expect(url.queryItems?.first?.value == "[HeyBuds] EarFun Air Pro 4+")
         #expect(url.percentEncodedQuery?.contains("%2B") == true)

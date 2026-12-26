@@ -114,8 +114,7 @@ struct HelperRoot: View {
                                 }, onFinish: { model, results in
                                     guard generation == attempt, summary == nil else { return }
                                     speakerBusy = false
-                                    let firmware = model == "Klipsch ProMedia Lumina 2.1" ? "1.0.1" : nil
-                                    summary = SetupResults(model: model, firmware: firmware, results: results)
+                                    summary = SetupResults(model: model, results: results)
                                 })
                             }
                         } else if let problem {

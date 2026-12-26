@@ -7,7 +7,7 @@ private let budsLine = #"<!-- heysound:v1 {"product":"heybuds","version":"2.0","
 private let speakerLine = #"<!-- heysound:v1 {"product":"heyspeaker","version":"0.3","build":4,"config":"speaker-v1","asset":"HeySpeaker-arm64.dmg"} -->"#
 
 private extension SetupProduct {
-    var fixtureRepo: String { self == .heybuds ? "abaichuan1017/HeyBuds" : "HeySound/HeySpeaker" }
+    var fixtureRepo: String { self == .heybuds ? "HeySound/HeyBuds" : "HeySound/HeySpeaker" }
     var fixtureTag: String { self == .heybuds ? "v2.0" : "v0.3" }
     var fixtureLine: String { self == .heybuds ? budsLine : speakerLine }
     var fixtureFiles: [String] {
@@ -52,6 +52,17 @@ private extension SetupProduct {
         let newer = product.release("v3.0", body: "", assets: [], day: 14)
         await #expect(throws: SetupProduct.Problem.incompatible) {
             try await product.checkRelease([product.release(), newer, beta])
+        }
+    }
+}
+
+@Test func helperReleaseIgnoresArchivedPackagesButRequiresCurrentOrganizationForSetup() async throws {
+    let previous = "abaichuan1017/HeyBuds"
+    let buds = SetupProduct.heybuds
+    try await buds.checkRelease([buds.release("0.6.9", body: "", day: 15, repo: previous), buds.release()])
+    for repo in [previous, "HeySound/HeyBuds-fork", "HeySound-Other/HeyBuds", "heysound/heybuds"] {
+        await #expect(throws: SetupProduct.Problem.incompatible) {
+            try await buds.checkRelease([buds.release(repo: repo)])
         }
     }
 }

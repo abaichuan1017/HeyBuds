@@ -20,7 +20,7 @@ import HeyBudsBluetooth
                     ]
                     if model.id == "xiaomi:buds4pro" {
                         row["protocolFixtureCoverage"]="simulated session"
-                        row["contributorReport"]=["source":"https://github.com/abaichuan1017/HeyBuds/pull/5",
+                        row["contributorReport"]=["source":"https://github.com/HeySound/HeyBuds/pull/5",
                                                   "firmware":"2.5.7.4","macOS":"27.0","variant":"unknown"]
                     }
                     return row

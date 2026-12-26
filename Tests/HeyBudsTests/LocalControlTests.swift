@@ -549,7 +549,10 @@ import HeyBudsBluetooth
 }
 
 @Test func helperDownloadIsDirectAndDifferentFromTheSignedUpdateArchive() {
-    #expect(AppIdentity.helperURL.absoluteString == "https://github.com/abaichuan1017/HeyBuds/releases/download/v\(AppIdentity.version)/HeySoundHelper-arm64.dmg")
+    #expect(AppIdentity.helperURL.absoluteString == "https://github.com/HeySound/HeyBuds/releases/download/v\(AppIdentity.version)/HeySoundHelper-arm64.dmg")
+    #expect(AppIdentity.projectURL.absoluteString == "https://github.com/HeySound/HeyBuds")
+    #expect(AppIdentity.releasesURL.absoluteString == "https://github.com/HeySound/HeyBuds/releases/latest")
+    #expect(SetupProduct.heybuds.projectURL == AppIdentity.projectURL)
     #expect(AppIdentity.bundleID != AppIdentity.helperID)
 }
 

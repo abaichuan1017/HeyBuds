@@ -301,7 +301,8 @@ import HeyBudsBluetooth
         let record = SpeakerRecord(model: verified, results: results, checked: Date())
         do { try record.save() } catch {
             saveFailed = true
-            message = L("无法保存适配记录。请检查可用空间和权限。", "Cannot save setup. Check free space and permissions.")
+            message = L("无法保存，原有记录已保留。请检查音箱适配历史、可用空间和权限。",
+                        "Couldn’t save. Existing records are untouched. Check the speaker history, available space and permissions.")
             return
         }
         completed = true
