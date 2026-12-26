@@ -813,9 +813,14 @@
     "Sources/HeyBudsProtocol/Resources/MigratedModels.json": "b8f7fab98e28b586e3b0000fc1357acc1ad6a2edf8351cb384394a7423bbdc2a",
     "Sources/HeyBudsProtocol/Resources/EncoDeckModels.json": "3fa94eb37f82e5ca2d8fccfa179c0d8aba0724f585403fba20214f8af8cafa06",
     "Sources/HeyBudsProtocol/Resources/SonyModels.json": "d0dfac070222999930275c50bbdb2d2ff5b4331430ed33573fbbe914dae95264",
-    "Sources/HeyBudsProtocol/Resources/ExpansionModels.json": "1976f003f80bd1f23de4087abe718acb5dd6d269267532f784cedbc0dcc5c186",
-    "Sources/HeyBudsProtocol/Resources/DesktopModels.json": "bd6030ba1becf8e15b69e8b27bd2c7f832523bd7dfab273c210743c3c7e1f596",
-    "Sources/HeyBudsProtocol/Resources/XiaomiModels.json": "954532a04c40ae24e7ec392010efacb9f43a075bbf220db3d4eca8d1e68be519"
+    "Sources/HeyBudsProtocol/Resources/ExpansionModels.json": "ce2631ea9c0691a5246b2802a65b97d52cd6bc3226f9c8c1c80214a4153b4e1c",
+    "Sources/HeyBudsProtocol/Resources/DesktopModels.json": "779d3910b44af308603d7c37fb8598f0d7033164525a87e5b7ce4556b60b3b13",
+    "Sources/HeyBudsProtocol/Resources/XiaomiModels.json": "8cde3bd2f78950cda237f6a3f2482c52b7a5324f8ee8918b5e14ed53d30daace",
+    "Sources/HeyBudsProtocol/Resources/AccessoryModels.json": "4f4560de5518c06a940bea194109fbfd17c62cf59c3ff3db0212cf8ccf915d28",
+    "Sources/HeyBudsProtocol/Resources/BaseusModels.json": "533c72280a4c616f6c6104333629d5e26aa5a7b66ff89c358611d9a0391676f4",
+    "Sources/HeyBudsProtocol/Resources/BrandRevisions.json": "a05a3e244f7747530223ed8f9e48f1cbd2ed95515592d22f6dc2f20ef25bf2cb",
+    "Sources/HeyBudsProtocol/Resources/DesktopRevisions.json": "71f74c95b497ae4acdaec5a0e33bbef5b110892f686c84330ba481b941096451",
+    "Sources/HeyBudsProtocol/Resources/OppoAdditions.json": "22bff678774bd5fcecd9069fabd22068216e170ea3dd2d7047de9bc827d1a700"
   },
   "referenceResourceSHA256": {
     "docs/reference/VivoDeviceModels.json": "9f6b95482058a6b63944bc1564a8721b253b432794075f0b81b1b840a9ce1d3b",

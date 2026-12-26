@@ -7,6 +7,15 @@ import importlib.util
 from source_package import ROOT, public_files
 
 
+# Keep the full catalog and provenance in sync, including small additions.
+CATALOGS = {
+    'DeviceModels': 137, 'EncoDeckModels': 1, 'OppoAdditions': 4,
+    'MigratedModels': 71, 'BrandRevisions': 8, 'SonyModels': 3, 'ExpansionModels': 16,
+    'DesktopModels': 39, 'DesktopRevisions': 9, 'XiaomiModels': 17,
+    'AccessoryModels': 4, 'BaseusModels': 4,
+}
+
+
 def audit():
     files = public_files()
     errors = []
@@ -53,23 +62,31 @@ def audit():
         errors.append('Version mismatch in build.sh')
     if f'releases/download/v{version}/HeyBudsHelper-arm64.dmg' not in (ROOT / 'Sources/HeyBudsKit/AppIdentity.swift').read_text():
         errors.append('Helper download URL must match this release')
-    models = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/MigratedModels.json').read_text())['models']
-    original = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/DeviceModels.json').read_text())['whiteList']
-    overlay = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/EncoDeckModels.json').read_text())
-    sony = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/SonyModels.json').read_text())['models']
-    expansion = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/ExpansionModels.json').read_text())['models']
-    desktop = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/DesktopModels.json').read_text())['models']
-    xiaomi = json.loads((ROOT / 'Sources/HeyBudsProtocol/Resources/XiaomiModels.json').read_text())['models']
+    resource_dir = ROOT / 'Sources/HeyBudsProtocol/Resources'
+    rows = []
+    for name, count in CATALOGS.items():
+        catalog = json.loads((resource_dir / f'{name}.json').read_text())
+        records = catalog.get('whiteList', catalog.get('models', []))
+        if len(records) != count:
+            errors.append(f'{name} record count changed without updating release scope')
+        rows.extend(records)
+    overlay = json.loads((resource_dir / 'EncoDeckModels.json').read_text())
     spec = importlib.util.spec_from_file_location('encodeck_import', ROOT / 'scripts/import-encodeck-x4.py')
     importer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(importer)
     if overlay != importer.catalog():
         errors.append('EncoDeck X4 catalog differs from its frozen source')
-    if len(original) + len(models) + len(overlay['whiteList']) != 209 or len(sony) != 3 or len(expansion) != 16 or len(desktop) != 39 or len(xiaomi) != 17:
-        errors.append('Catalog record count changed without updating release scope')
-    if len({m['id'] for m in original + models + overlay['whiteList'] + sony + expansion + desktop + xiaomi}) != 284:
+    if len({row['id'].casefold() for row in rows}) != len(rows):
         errors.append('Duplicate catalog identifiers')
+    revisions = json.loads((resource_dir / 'BrandRevisions.json').read_text())['revisions']
+    if not set(revisions).issubset({row['id'] for row in rows}):
+        errors.append('Brand revision refers to an unknown model')
     upstream = json.loads((ROOT / 'docs/upstream-sources.json').read_text())
+    attested = set(upstream['runtimeResourceSHA256'])
+    bundled = {path.relative_to(ROOT).as_posix() for path in resource_dir.glob('*.json')
+               if not path.name.startswith('SystemBattery-')}
+    if bundled != attested:
+        errors.append(f'Untracked catalog resources: {sorted(bundled ^ attested)}')
     resources = upstream['runtimeResourceSHA256'] | upstream['referenceResourceSHA256']
     for name, digest in resources.items():
         if hashlib.sha256((ROOT / name).read_bytes()).hexdigest() != digest:
@@ -81,4 +98,4 @@ def audit():
 
 if __name__ == '__main__':
     files, version = audit()
-    print(f'Public source audit passed: HeyBuds {version}, {len(files)} files, 284 catalog records.')
+    print(f'Public source audit passed: HeyBuds {version}, {len(files)} files, {sum(CATALOGS.values())} catalog records.')
