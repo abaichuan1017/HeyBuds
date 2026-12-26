@@ -579,10 +579,14 @@ import HeyBudsBluetooth
         try await waitForLocal { flow.link != nil && !flow.busy }
         flow.choose(.dual)
         try #require(flow.active == .dual)
+        let current = try #require(flow.link)
+        try await current.capture(.dual)
+        #expect(current.trial == .test(.dual, target: .flag(false), restore: .flag(true)))
         fixture.radio.dual = nil
         flow.app.performRefresh()
         try await waitForLocal { !flow.busy }
-        #expect(flow.active == .listening)
+        #expect(flow.active == .listening && current.trial == .idle)
+        await #expect(throws: ProtocolError.unsupported) { try await current.testNext() }
         flow.retry()
         try await waitForLocal { !flow.busy }
         #expect(flow.scanResult != nil && flow.link != nil && fixture.refreshes == 1)
@@ -638,4 +642,35 @@ import HeyBudsBluetooth
     await #expect(throws: ProtocolError.timeout(Command.noise)) { try await link.testNext() }
     #expect(f.radio.writes.count == 1 && link.profile.verified.isEmpty)
     #expect(f.radio.packets.suffix(2).map(\.command) == [Command.setNoise,Command.noise])
+}
+
+@MainActor @Test func helperKeepsPendingRestoreWhenTheControlTemporarilyDisappears() async throws {
+    try await withSetupPair { fixture, _, flow, _ in
+        fixture.radio.dual = 1
+        flow.start()
+        try await waitForLocal { flow.link != nil && !flow.busy }
+        let link = try #require(flow.link)
+        flow.choose(.dual)
+        @MainActor func step(_ action: AppModel.LearningAction) async throws {
+            flow.app.performLearning(action, device: fixture.device)
+            try await waitForLocal { !flow.busy }
+        }
+        try await step(.capture(.dual))
+        try await step(.test)
+        try #require(link.awaitingRestore && fixture.radio.dual == 0)
+        fixture.radio.dual = nil
+        flow.app.performRefresh()
+        try await waitForLocal { !flow.busy }
+        #expect(link.awaitingRestore && flow.active == .dual && flow.app.pendingRestorations == [.dual])
+        #expect(link.profile.verified[.dual] == nil)
+        flow.choose(.listening)
+        #expect(flow.active == .dual && fixture.radio.writes.count == 1)
+        fixture.radio.dual = 0
+        flow.app.performRefresh()
+        try await waitForLocal { !flow.busy }
+        try await step(.test)
+        #expect(fixture.radio.dual == 1 && fixture.radio.writes.count == 2)
+        #expect(flow.saved?.verified[.dual] == [.flag(false), .flag(true)])
+        #expect(flow.app.pendingRestorations.isEmpty)
+    }
 }

@@ -133,6 +133,13 @@ import HeyBudsProtocol
             try await link.readStatus(initial: false)
             await scan(initial: recheck)
         } catch { if !Task.isCancelled { available = [] } }
+        // A refresh can remove the control selected in Helper. Do not show
+        // its test button for a different control, or drop a pending restore.
+        switch trial {
+        case .first(let key, _), .test(let key, _, _), .passed(let key):
+            if !eligible(key) { trial = .idle }
+        case .idle, .restore: break
+        }
         onChange?()
     }
 

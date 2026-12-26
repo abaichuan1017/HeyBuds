@@ -4,6 +4,13 @@ import HeyBudsKit
 import HeyBudsBluetooth
 import HeyBudsProtocol
 
+private extension LocalProfile {
+    func verifiedTitle(_ key: LocalControl) -> String? {
+        guard let values = verified[key], !values.isEmpty else { return nil }
+        return key == .listening ? values.map(\.title).sorted().joined(separator: " · ") : key.title
+    }
+}
+
 struct SavedControls: View {
     let profile: LocalProfile
 
@@ -11,10 +18,9 @@ struct SavedControls: View {
         VStack(alignment: .leading, spacing: 5) {
             Label(L("已保存到本机", "Saved on this Mac"), systemImage: "checkmark.circle.fill")
                 .font(.headline).foregroundStyle(.green)
-            Text(([L("连接与状态", "Connection & status")] + profile.service.controls.compactMap { key in
-                guard let values = profile.verified[key] else { return nil }
-                return key == .listening ? values.map(\.title).sorted().joined(separator: " · ") : key.title
-            }).joined(separator: " · ")).font(.callout).foregroundStyle(.secondary)
+            let controls = profile.service.controls.compactMap(profile.verifiedTitle)
+            Text(([L("连接与状态", "Connection & status")] + controls).joined(separator: " · "))
+                .font(.callout).foregroundStyle(.secondary)
         }.fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -207,7 +213,7 @@ struct LocalSetupView: View {
                         ForEach(routes, id: \.self) { service in Button(service.label) { flow.use(service) } }
                     }.fixedSize().disabled(flow.busy || link.awaitingRestore)
                 }
-                Button(L("刷新", "Refresh"), action: app.performRefresh).controlSize(.small).disabled(flow.busy || link.awaitingRestore)
+                Button(L("刷新", "Refresh"), action: app.performRefresh).controlSize(.small).disabled(flow.busy)
             }
             if details {
                 if !app.batteryDisplay.menuText.isEmpty {
@@ -249,15 +255,21 @@ struct LocalSetupView: View {
                         .buttonStyle(.glassProminent)
                     Button(L("重来", "Restart")) { flow.choose(key) }
                 }
-            case .restore(_, let target, _):
-                Text(L("第一次切换已确认。恢复原状态并核对后会自动保存。","First change confirmed. Restore the original setting to verify and save."))
+            case .restore(let item, let target, _):
+                if link.eligible(item) {
+                    Text(L("第一次切换已确认。恢复原状态并核对后会自动保存。","First change confirmed. Restore the original setting to verify and save."))
+                } else {
+                    Text(L("暂时读不到这项设置。请刷新后重试，或在耳机上手动恢复。","This setting is unavailable. Refresh to try again or restore it manually on the headphones."))
+                        .foregroundStyle(.orange)
+                }
                 HStack {
                     Button(L("恢复到", "Restore ") + target.title) { app.performLearning(.test, device: device) }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.glassProminent).disabled(!link.eligible(item))
                     Button(L("已手动恢复，重来", "Restored manually")) { app.didRestoreManually() }
                 }
             case .passed(let item):
-                Label(item.title + L("已双向验证", " verified both ways"), systemImage: "checkmark.circle.fill")
+                let verified = link.profile.verifiedTitle(item) ?? item.title
+                Label(verified + L(" 已双向验证", " verified both ways"), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                 if item.feature == nil {
                     let addTransparency = item == .listening && link.profile.verified[item]?.contains(.mode(.transparency)) != true
