@@ -4,14 +4,14 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
   <channel>
     <title>HeyBuds</title>
     <item>
-      <title>HeyBuds 1.3.3</title>
-      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v1.3.3</link>
-      <sparkle:version>1307</sparkle:version>
-      <sparkle:shortVersionString>1.3.3</sparkle:shortVersionString>
+      <title>HeyBuds 1.4</title>
+      <link>https://github.com/abaichuan1017/HeyBuds/releases/tag/v1.4</link>
+      <sparkle:version>1400</sparkle:version>
+      <sparkle:shortVersionString>1.4</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
-      <description sparkle:format="plain-text">• 修复 REDMI Buds 8 Pro 切换空间音频后可能误报「操作未确认」的问题。 • 改善关闭降噪后的状态显示。固件版本只显示耳机返回的有效读数，无有效版本时显示「—」。
-• Fixed a false “action not confirmed” warning when switching spatial audio modes on REDMI Buds 8 Pro. • HeyBuds now recognizes when noise cancellation is off even if the earbuds keep the previous strength. Firmware shows “—” when neither earbud reports a valid version.</description>
-      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.3.3/HeyBuds-arm64.dmg" length="4427218" type="application/octet-stream" sparkle:edSignature="T1B2Jm5G2IHrQT+B8hfSp9qigOrqGgy9UoL2xYmUm0l+rpkhBFBuUG2w9rvsZs1DkBrpDs7MaJzoyCJGKFP9Dg=="></enclosure>
+      <description sparkle:format="plain-text">• 新增独立的 HeyBuds Helper。在设置中点「为我的设备适配…」，可测试连接、降噪、通透、关闭和双设备连接。支持跳过或随时停止，通过的功能会自动保存。 • 新增 29 条设备配置，补充多款耳机的电量、噪声控制、双连和音效。部分型号仅读取状态。 • 改善连接响应和同名设备识别，减少空闲时的定时唤醒。调整 REDMI Buds 8 Pro 空间音频状态读取。
+• Download HeyBuds Helper from Settings → Set up my device… to test the connection, listening modes and optional multipoint. Skip a step or stop at any time. Verified features are saved automatically. • Added 29 device profiles and expanded battery, noise, multipoint and sound controls. Some profiles are read-only. • Improved connection handling and same-name device detection, reduced idle wakeups and revised spatial audio readings for REDMI Buds 8 Pro.</description>
+      <enclosure url="https://github.com/abaichuan1017/HeyBuds/releases/download/v1.4/HeyBuds-arm64.dmg" length="4935968" type="application/octet-stream" sparkle:edSignature="Anb3G1fQ+F7AID9z5MktqxlbnVTA+OEFyyv3f36InFJ6+d9vSoqN9KqE5Vs7GbBbNZffc46CJDF+GbTw+decDA=="></enclosure>
     </item>
     <item>
       <title>HeyBuds 0.6.8</title>
@@ -26,6 +26,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </item>
   </channel>
 </rss><!-- sparkle-signatures:
-edSignature: gQv+wPMCLp+NE+KE6liMF/Xljby2FSo7hOUWcjzjlRqIrgDZlUYJw+XUP2x0cr74qd4vxqUs7YfZQ61IpLoRDQ==
-length: 2798
+edSignature: Z9ta3wqXEnkolTpiKw4HeIvw1SGrMhacmLYDNWmikWePaz9H+6bXwDn+1UTkJSonGjEnZZ9JicESFNGQWL6dDQ==
+length: 3216
 -->
