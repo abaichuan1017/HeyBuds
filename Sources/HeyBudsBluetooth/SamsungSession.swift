@@ -131,6 +131,11 @@ import HeyBudsProtocol
         guard let current=fresh.samsungControls else { throw ProtocolError.invalidPayload }
         return try await write(0x90,payload:profile.touchLockPayload(locked,current:current)) { $0.samsungControls?.touchLocked == locked }
     }
+    func setAmbientLevel(_ level:Int) async throws -> WriteOutcome {
+        guard ready,profile == .buds4Pro,state.samsungControls?.ambientLevel != nil,
+              (0...4).contains(level) else { throw ProtocolError.unsupported }
+        return try await write(0x84,payload:[UInt8(level)]) { $0.samsungControls?.ambientLevel == level }
+    }
     func setANCLevel(_ level:Int) async throws -> WriteOutcome {
         guard ready,profile == .buds4Pro,state.samsungControls?.ancLevel != nil,(0...4).contains(level) else { throw ProtocolError.unsupported }
         return try await write(0x83,payload:[UInt8(level)]) { $0.samsungControls?.ancLevel == level }

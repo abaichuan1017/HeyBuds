@@ -54,6 +54,7 @@ import HeyBudsProtocol
             }
             guard route != nil else { throw ProtocolError.unsupported }
             _ = try? await readEQ()
+            if supportsMultipoint { _ = try? await readMultipoint() }
             try Task.checkCancellation();guard generation == token else { throw ProtocolError.disconnected }
             ready=true;onChange?()
         } catch { if generation == token { close() };throw error }
@@ -78,6 +79,42 @@ import HeyBudsProtocol
             state.noise=nil;state.observedQueries.remove(Command.noise);onChange?();throw ProtocolError.invalidPayload
         }
         state.noise=mode;state.observedQueries.insert(Command.noise);onChange?();return mode
+    }
+    private var supportsMultipoint:Bool {
+        model?.id == "google:pixel-buds-pro" || model?.id == "google:pixel-buds-pro-2"
+    }
+    var availableFeatures:[FeatureDefinition] {
+        supportsMultipoint && state.switches[0x11] != nil ? [FeatureDefinition("dual",0x11)] : []
+    }
+    private func readMultipoint() async throws -> Bool {
+        let token=generation
+        do {
+            let reply=try await rpc("ReadSetting",payload:ProtoFields.encode(4,.uint(11)),timeout:0.9,probe:true)
+            guard generation == token else { throw ProtocolError.disconnected }
+            guard let value=GoogleMaestro.multipoint(reply.payload) else { throw ProtocolError.invalidPayload }
+            state.switches[0x11]=value;state.observedQueries.insert(Command.switches);onChange?()
+            return value
+        } catch {
+            if generation == token {
+                state.switches.removeValue(forKey:0x11);state.observedQueries.remove(Command.switches);onChange?()
+            }
+            throw error
+        }
+    }
+    func setFeature(_ feature:FeatureDefinition,enabled:Bool) async throws -> WriteOutcome {
+        guard availableFeatures.contains(feature),canWrite(Command.setSwitch) else { throw ProtocolError.unsupported }
+        let token=generation
+        try await controls.acquire();defer { controls.release() }
+        guard ready,generation == token else { throw ProtocolError.disconnected }
+        if try await readMultipoint() == enabled { return .confirmed }
+        _ = try await rpc("WriteSetting",payload:GoogleMaestro.multipointWrite(enabled))
+        for attempt in 0..<4 {
+            try Task.checkCancellation()
+            guard ready,generation == token else { throw ProtocolError.disconnected }
+            if try await readMultipoint() == enabled { return .confirmed }
+            if attempt < 3 { try await Task.sleep(for:.milliseconds(200)) }
+        }
+        throw ProtocolError.readbackMismatch
     }
     private func readEQ() async throws -> [Float] {
         let token=generation,payload=try await setting(16)
@@ -110,6 +147,9 @@ import HeyBudsProtocol
             if GoogleMaestro.applyRuntime(frame.payload,to:&state) { lastBattery=Date();onChange?() }
         } else if frame.method == GoogleMaestro.hash("SubscribeToSettingsChanges") {
             if let mode=GoogleMaestro.noise(frame.payload) { state.noise=mode;state.observedQueries.insert(Command.noise);onChange?() }
+            if state.switches[0x11] != nil,let value=GoogleMaestro.multipoint(frame.payload) {
+                state.switches[0x11]=value;onChange?()
+            }
             if let bands=GoogleMaestro.equalizer(frame.payload) {
                 eqBands=bands;state.eq=GoogleMaestro.preset(bands) ?? 255;state.observedQueries.insert(Command.equalizer);onChange?()
             }
@@ -133,6 +173,7 @@ import HeyBudsProtocol
             _ = try await readNoise()
             guard ready,generation == token else { return }
             if eqSupported { _ = try await readEQ() }
+            if state.switches[0x11] != nil { _ = try? await readMultipoint() }
             // Re-subscribe periodically for a fresh snapshot. Pigweed specifies
             // CLIENT_ERROR/CANCELLED for cancelling a server stream; late packets
             // retain their old call ID and cannot update the new subscription.
@@ -151,15 +192,15 @@ import HeyBudsProtocol
             if generation == token { close();onClose?(error is CancellationError ? nil : error.localizedDescription) }
         }
     }
-    func canQuery(_ command:UInt16) -> Bool { model != nil && [Command.battery,Command.noise,Command.equalizer,Command.firmware].contains(command) }
+    func canQuery(_ command:UInt16) -> Bool { (command == Command.switches && supportsMultipoint) || (model != nil && [Command.battery,Command.noise,Command.equalizer,Command.firmware].contains(command)) }
     func canWrite(_ command:UInt16,reading:UInt16?=nil) -> Bool {
         guard ready else { return false }
         let read:UInt16
-        if command == Command.setNoise { read=Command.noise } else if command == Command.setEQ { read=Command.equalizer } else { return false }
+        if command == Command.setSwitch && supportsMultipoint { read=Command.switches } else if command == Command.setNoise { read=Command.noise } else if command == Command.setEQ { read=Command.equalizer } else { return false }
         return (reading == nil || reading == read) && state.observedQueries.contains(read)
     }
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
-        guard canWrite(Command.setNoise),[.off,.anc,.transparency].contains(mode) else { throw ProtocolError.unsupported }
+        guard canWrite(Command.setNoise),[.off,.anc,.transparency].contains(mode) || (mode == .adaptive && model?.id == "google:pixel-buds-pro-2") else { throw ProtocolError.unsupported }
         let token=generation
         try await controls.acquire();defer { controls.release() }
         guard ready,generation == token else { throw ProtocolError.disconnected }

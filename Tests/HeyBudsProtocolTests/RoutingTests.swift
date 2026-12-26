@@ -57,7 +57,7 @@ import HeyBudsProtocol
 
 @Test func expansionUsesOnlyModelSpecificControlRoutes() throws {
     let catalog=try ModelCatalog()
-    #expect(catalog.models.count == 298)
+    #expect(catalog.models.count == 306)
     #expect(EarbudFamily.oppo.transportKinds(for:"OPPO Enco X4") == ["RFCOMM","BLE"])
     #expect(EarbudFamily.bose.transportKinds(for:"Bose QuietComfort Ultra Earbuds (2nd Gen)") == ["BLE"])
     #expect(EarbudFamily.bose.transportKinds(for:"Bose QuietComfort 45") == ["RFCOMM"])
@@ -68,7 +68,7 @@ import HeyBudsProtocol
         #expect(EarbudFamily.sony.serviceUUID(for:name) == SonyProtocol.serviceV2)
     }
     let added=catalog.models.filter { [.samsung,.google,.bose,.nothing].contains($0.family) }
-    #expect(added.count == 31)
+    #expect(added.count == 34)
     for model in added {
         #expect(catalog.validOverride(model.id,family:model.family) == nil)
         for name in [model.name]+model.aliases {

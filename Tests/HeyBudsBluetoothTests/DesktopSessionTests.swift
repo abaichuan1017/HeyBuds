@@ -329,3 +329,117 @@ import Testing
     #expect(try await link.apply(.listening, .mode(.off)) == .confirmed)
     #expect(radio.sent.count == 5 && anc == 0)
 }
+
+@Test @MainActor func desktopTune230ReadbackAndCaseOmissionAreIsolated() async throws {
+    let r=DesktopRadio()
+    var b:[UInt8]=[1,0,0,46,82,0,3,0,0,0,0,0,0]
+    var flags:[UInt8]=[1,0,2,1,3,0]
+    r.answer={ data in
+        switch data[1] {
+        case 0x9B:return []
+        case 0x25:
+            #expect(data == Data([0xAA,0x25,1,0]))
+            return [Data([0xAA,0x25,UInt8(b.count)]+b)]
+        case 0x91:
+            if data[3] == 0x10 { flags=Array(data.dropFirst(4));return [] }
+            return [Data([0xAA,0x91,7,0x12]+flags)]
+        default:throw ProtocolError.unsupported
+        }
+    }
+    let s=JBLSession(transport:r,name:JBLProfile.tune230.rawValue,catalog:try ModelCatalog(),timeout:0.1,minimumInterval:.zero)
+    defer { s.close() };try await s.open()
+    #expect(s.state.batteries[.enclosure]?.percent == 3 && s.state.batteries[.left]?.percent == 46)
+    #expect(try await s.setNoise(.talkThru) == .confirmed)
+    #expect(flags == [1,0,2,0,3,1] && s.state.noise == .talkThru)
+    b=[1,0,0,90,51];await s.refresh()
+    #expect(s.state.batteries[.enclosure] == nil && s.state.batteries[.right]?.percent == 51)
+    b[4]=101;await s.refresh()
+    #expect(s.state.batteries.isEmpty && !s.state.observedQueries.contains(Command.battery))
+    #expect(JBLProfile.tune230.tuneBattery(JBLFrame(0x25,[1,0,0,46])) == nil)
+    #expect(JBLProfile.waveBuds2.noiseWrite(.talkThru) == nil)
+    #expect(throws:ProtocolError.unsupported) { try JBLFrameCodec.encode(JBLFrame(0x25,[0]),profile:.waveBuds2) }
+}
+
+@Test @MainActor func desktopBoseRequiresExactProductAndSeparateControlLayouts() async throws {
+    for p:BoseProfile in [.qcHeadphones,.qcEarbuds,.nc700] {
+        let r=DesktopRadio()
+        var mode:UInt8=0,step:UInt8=4,subscribed=false
+        var wrongID=true
+        r.answer={ data in
+            var decoder=BoseFrameCodec()
+            let frame=try #require(decoder.feed(data).first)
+            var payload:[UInt8]=[],op=BoseOperation.status
+            switch (frame.block,frame.function) {
+            case (0,1):return []
+            case (0,3):payload=[0x40,wrongID ? 0xFF : UInt8(truncatingIfNeeded:p.productID),0]
+            case (0,5):payload=Array("1.2.0".utf8)
+            case (2,2):payload=[76,255,255,0]
+            case (9,2):
+                #expect(p == .nc700 && frame.payload == [1,0,5,2,0x37])
+                subscribed=true;payload=[0,5,2,0x37]
+            case (1,5):
+                #expect(subscribed && p == .nc700)
+                if frame.operation == .setGet { step=frame.payload[0];#expect(frame.payload == [step,1]) }
+                payload=[11,step,1]
+            case (31,3):
+                #expect(p.fixedModes)
+                if frame.operation == .start { mode=frame.payload[0];op = .processing }
+                else { payload=[mode] }
+            default:throw ProtocolError.unsupported
+            }
+            return [try BoseFrameCodec.encode(BoseFrame(frame.block,frame.function,op,payload))]
+        }
+        let s=BoseSession(transport:r,profile:p,timeout:0.1)
+        defer { s.close() }
+        await #expect(throws:ProtocolError.unsupported) { try await s.open() }
+        #expect(!subscribed && !s.ready)
+        wrongID=false;try await s.open()
+        #expect(s.state.batteries[.left]?.percent == 76)
+        #expect(try await s.setNoise(.anc) == .confirmed)
+        #expect(try await s.setNoise(.transparency) == .confirmed)
+        if p == .nc700 {
+            #expect(step == 4 && s.canSetCNC)
+            #expect(try await s.setCNC(10) == .confirmed)
+            #expect(s.cnc?.level == 10)
+        } else { #expect(mode == 1 && !s.canSetCNC) }
+        await #expect(throws:ProtocolError.unsupported) { try await s.setNoise(.off) }
+    }
+}
+
+@Test @MainActor func desktopSpace2AndLiberty4ModelBoundWrites() async throws {
+    for profile:SoundcoreProfile in [.space2,.liberty4] {
+        let r=DesktopRadio(),space=profile == .space2
+        let start=space ? 2 : 6,dual=space ? 84 : 139,noise=space ? 71 : 121
+        var body=[UInt8](repeating:0,count:space ? 103 : 158)
+        body.replaceSubrange(start..<start+5,with:"01.10".utf8)
+        if space {
+            body[0]=4;body[35]=30;body.replaceSubrange(7..<11,with:"1402".utf8)
+        } else {
+            body[2]=3;body[3]=5;body[103]=18;body[136]=1
+            body.replaceSubrange(16..<20,with:"3953".utf8)
+        }
+        body.replaceSubrange(noise..<noise+6,with:space ? [0,95,255,0,0,1] : [0,48,0,0,1,1])
+        var mismatch=body;mismatch[space ? 7 : 16]=0
+        #expect(profile.snapshot(mismatch) == nil)
+        if !space { mismatch=body;mismatch[103]=19;#expect(profile.snapshot(mismatch) == nil) }
+        r.answer={ data in
+            let command=UInt16(data[5]) << 8 | UInt16(data[6])
+            let payload=Array(data.dropFirst(9).dropLast())
+            switch command {
+            case 0x0101:return [try SoundcoreFrameCodec.encode(SoundcoreFrame(command,body),inbound:true)]
+            case 0x0681:
+                #expect(payload == (space ? [1,95,255,0,0,1] : [1,48,0,0,1,1]))
+                body[noise]=payload[0]
+            case 0x0B84:body[dual]=payload[0]
+            default:throw ProtocolError.unsupported
+            }
+            return []
+        }
+        let s=SoundcoreSession(transport:r,name:profile.displayName,catalog:try ModelCatalog(),timeout:0.1)
+        defer { s.close() };try await s.open()
+        #expect(!s.canWrite(Command.setEQ) && s.state.batteries[.left]?.percent == (space ? 50 : 60))
+        #expect(try await s.setNoise(.transparency) == .confirmed)
+        #expect(try await s.setFeature(FeatureDefinition("dual",0x11),enabled:true) == .confirmed)
+        #expect(s.state.switches[0x11] == true)
+    }
+}

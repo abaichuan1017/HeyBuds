@@ -49,7 +49,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
 }
 
 public enum NoiseMode: String, CaseIterable, Codable, Sendable {
-    case off, transparency, anc, smart, deep, medium, light, adaptive, wind
+    case off, transparency, anc, smart, deep, medium, light, adaptive, wind, talkThru
     public var group: NoiseMode { [.smart,.deep,.medium,.light,.wind].contains(self) ? .anc : self }
     public static func from(type: Int) -> NoiseMode? {
         [1:.off,2:.transparency,3:.light,4:.deep,5:.anc,6:.smart,7:.smart,8:.medium,10:.adaptive][type]
@@ -186,7 +186,7 @@ public struct ModelCatalog: Sendable {
         }
         imported = imported.map(OppoRevisions.enrich)
         let revisions = try resource("BrandRevisions")
-        for name in ["BrandRevisions","MigratedModels","SonyModels","ExpansionModels","DesktopModels","XiaomiModels","AccessoryModels"] {
+        for name in ["BrandRevisions","MigratedModels","SonyModels","ExpansionModels","DesktopModels","DesktopRevisions","XiaomiModels","AccessoryModels"] {
             let migrated = try name == "BrandRevisions" ? revisions : resource(name)
             for entry in migrated["models"].elements {
                 let updated = entry.withBrandRevision(revisions["revisions"][entry["id"].text ?? ""])

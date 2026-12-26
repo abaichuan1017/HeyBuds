@@ -15,6 +15,7 @@ public enum JBLProfile:String,CaseIterable,Sendable {
     }
     public var noiseRead:JBLFrame { usesBLE ? JBLFrame(0x91,[0x11]) : JBLFrame(0x0901,[5,0]) }
     public func noiseWrite(_ mode:NoiseMode) -> JBLFrame? {
+        if self == .tune230,mode == .talkThru { return JBLFrame(0x91,[0x10,1,0,2,0,3,1]) }
         guard [NoiseMode.off,.anc,.transparency].contains(mode) else { return nil }
         if usesBLE { return JBLFrame(0x91,[0x10,1,mode == .anc ? 1 : 0,2,mode == .transparency ? 1 : 0,3,0]) }
         return JBLFrame(0x0E06,mode == .off ? [0,0x0B] : [0,0x0A,mode == .anc ? 1 : 0x0A])
@@ -27,7 +28,21 @@ public enum JBLProfile:String,CaseIterable,Sendable {
         }
         guard frame.command == 0x91,p.count == 7,p[0] == 0x12,p[1] == 1,p[3] == 2,p[5] == 3,[p[2],p[4],p[6]].allSatisfy({ $0 <= 1 }),Int(p[2])+Int(p[4])+Int(p[6]) <= 1 else { return nil }
         // TalkThru is distinct from Ambient Aware; do not silently relabel it.
-        if p[6] == 1 { return nil };return p[2] == 1 ? .anc : p[4] == 1 ? .transparency : .off
+        if p[6] == 1 { return self == .tune230 ? .talkThru : nil };return p[2] == 1 ? .anc : p[4] == 1 ? .transparency : .off
+    }
+    // jbl-on-mac e7ad49d1, TUNE230NC TWS. Header AA 25 <length>
+    // has already been removed. The final mV and reserved bytes are not %.
+    public func tuneBattery(_ frame:JBLFrame) -> [BatterySlot:BatteryReading]? {
+        let p=frame.payload
+        guard self == .tune230,frame.command == 0x25,[5,6,13].contains(p.count),
+              p.prefix(3).elementsEqual([1,0,0]),p[3] <= 100,p[4] <= 100,
+              p.count == 5 || p[5] == 0 else { return nil }
+        var result:[BatterySlot:BatteryReading]=[.left:BatteryReading(percent:Int(p[3])),.right:BatteryReading(percent:Int(p[4]))]
+        if p.count == 13 {
+            guard p[6] <= 100 else { return nil }
+            result[.enclosure]=BatteryReading(percent:Int(p[6]))
+        }
+        return result
     }
     public static let informationRead=JBLFrame(0x06,[1,0,1,0,5,0,0x1A,0,0x1B,0,0x1C])
     public func information(_ p:[UInt8]) -> DeviceState? {
@@ -61,7 +76,7 @@ public struct JBLFrameCodec {
     public static func encode(_ frame:JBLFrame,profile:JBLProfile) throws -> Data {
         guard frame.payload.count <= 4096 else { throw ProtocolError.invalidPayload }
         if profile.usesBLE {
-            guard let cmd=UInt8(exactly:frame.command),[UInt8(6),0x91,0x9B].contains(cmd) else { throw ProtocolError.unsupported }
+            guard let cmd=UInt8(exactly:frame.command),[UInt8(6),0x91,0x9B].contains(cmd) || (profile == .tune230 && cmd == 0x25 && frame.payload == [0]) else { throw ProtocolError.unsupported }
             guard cmd == 6 || frame.payload.count <= 255 else { throw ProtocolError.invalidPayload }
             let n=frame.payload.count
             return Data([0xAA,cmd,UInt8(truncatingIfNeeded:n)]+(cmd == 6 ? [UInt8(n >> 8)] : [])+frame.payload)

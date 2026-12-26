@@ -1,0 +1,283 @@
+{
+  "models": [
+    {
+      "id": "sony:wf-c500",
+      "name": "WF-C500",
+      "brand": "Sony",
+      "protocolFamily": "sony",
+      "children": [
+        {
+          "name": "Sony WF-C500"
+        }
+      ],
+      "noise": [],
+      "function": {
+        "singleBattery": false
+      }
+    },
+    {
+      "id": "sony:wf-c510",
+      "name": "WF-C510",
+      "brand": "Sony",
+      "protocolFamily": "sony",
+      "children": [
+        {
+          "name": "Sony WF-C510"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            1
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": false
+      }
+    },
+    {
+      "id": "sony:wf-c710n",
+      "name": "WF-C710N",
+      "brand": "Sony",
+      "protocolFamily": "sony",
+      "children": [
+        {
+          "name": "Sony WF-C710N"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": false
+      }
+    },
+    {
+      "id": "soundcore:d1402",
+      "name": "Soundcore Space 2",
+      "brand": "Soundcore",
+      "protocolFamily": "soundcore",
+      "children": [
+        {
+          "name": "Space 2"
+        },
+        {
+          "name": "Anker Soundcore Space 2"
+        },
+        {
+          "name": "D1402"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": true,
+        "multiDevicesConnect": true
+      }
+    },
+    {
+      "id": "soundcore:a3953",
+      "name": "Soundcore Liberty 4",
+      "brand": "Soundcore",
+      "protocolFamily": "soundcore",
+      "children": [
+        {
+          "name": "Liberty 4"
+        },
+        {
+          "name": "Anker Soundcore Liberty 4"
+        },
+        {
+          "name": "A3953"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "off",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "anc",
+          "bytes": [
+            1
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": false,
+        "multiDevicesConnect": true
+      }
+    },
+    {
+      "id": "bose:qc-headphones",
+      "name": "Bose QuietComfort Headphones",
+      "brand": "Bose",
+      "protocolFamily": "bose",
+      "children": [
+        {
+          "name": "QuietComfort Headphones"
+        },
+        {
+          "name": "QC Headphones"
+        },
+        {
+          "name": "Bose QC Headphones"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "anc",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            1
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": true
+      }
+    },
+    {
+      "id": "bose:qc-earbuds",
+      "name": "Bose QuietComfort Earbuds",
+      "brand": "Bose",
+      "protocolFamily": "bose",
+      "children": [
+        {
+          "name": "QuietComfort Earbuds"
+        },
+        {
+          "name": "QC Earbuds"
+        },
+        {
+          "name": "Bose QC Earbuds"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "anc",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            1
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": true
+      }
+    },
+    {
+      "id": "bose:nc700",
+      "name": "Bose Noise Cancelling Headphones 700",
+      "brand": "Bose",
+      "protocolFamily": "bose",
+      "children": [
+        {
+          "name": "Noise Cancelling Headphones 700"
+        },
+        {
+          "name": "NC 700"
+        },
+        {
+          "name": "NC 700 HP"
+        },
+        {
+          "name": "Headphones 700"
+        },
+        {
+          "name": "Noise Canceling Headphones 700"
+        },
+        {
+          "name": "Bose NC 700"
+        },
+        {
+          "name": "Bose NC 700 HP"
+        },
+        {
+          "name": "Bose Headphones 700"
+        },
+        {
+          "name": "Bose Noise Canceling Headphones 700"
+        }
+      ],
+      "noise": [
+        {
+          "mode": "anc",
+          "bytes": [
+            0
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            1
+          ]
+        }
+      ],
+      "function": {
+        "singleBattery": true
+      }
+    }
+  ]
+}

@@ -32,6 +32,7 @@ public enum SonyProfile:String,CaseIterable,Sendable {
     case wh1000xm3="sony:wh-1000xm3",wh1000xm4="sony:wh-1000xm4"
     case whXB910n="sony:wh-xb910n",ultWear="sony:ult-wear"
     case wh1000xm6="sony:wh-1000xm6",wf1000xm6="sony:wf-1000xm6",wfC700n="sony:wf-c700n"
+    case wfC500="sony:wf-c500",wfC510="sony:wf-c510",wfC710n="sony:wf-c710n"
     case wf1000xm4="sony:wf-1000xm4",linkBudsS="sony:linkbuds-s"
     public var modelID:String { rawValue }
     // Sony USB-IF vendor 0x054C, Bluetooth Device ID profile. BudsLink's Sony deviceConfigs.
@@ -52,17 +53,26 @@ public enum SonyProfile:String,CaseIterable,Sendable {
     }
     public var generation:SonyGeneration { self == .wh1000xm3 || self == .wh1000xm4 ? .v1 : .v2 }
     public var serviceUUID:String { generation == .v1 ? SonyProtocol.serviceV1 : SonyProtocol.serviceV2 }
-    public var supportsAmbientLevel:Bool { self != .ultWear }
-    public var supportsFocusOnVoice:Bool { true }
+    // OpenSoundLink 37fd1bac and sound-connect d3d1afde. These MDR V2
+    // earbuds use the alternate L/R request, even without a function table.
+    public var compactBatteries:[UInt8]? {
+        switch self {
+        case .wfC500: return [1]
+        case .wfC510,.wfC710n: return [1,10]
+        default: return nil
+        }
+    }
+    public var supportsAmbientLevel:Bool { self != .ultWear && self != .wfC500 }
+    public var supportsFocusOnVoice:Bool { self != .wfC500 && self != .wfC510 }
     public var ambientLevelRange:ClosedRange<Int>? { supportsAmbientLevel ? 1...20 : nil }
-    public var singleBattery:Bool { ![.wf1000xm4,.wf1000xm5,.wf1000xm6,.wfC700n,.linkBudsS].contains(self) }
+    public var singleBattery:Bool { ![.wfC500,.wfC510,.wfC710n,.wf1000xm4,.wf1000xm5,.wf1000xm6,.wfC700n,.linkBudsS].contains(self) }
     public var noiseSubtype:UInt8 { generation == .v1 ? 2 : self == .whXB910n ? 0x16 : 0x17 }
     public var noiseFunction:UInt8 { generation == .v1 ? 0x62 : self == .whXB910n ? 0x6A : 0x6B }
     public var supportsNoiseAdaptation:Bool { self == .wh1000xm6 || self == .wf1000xm6 }
     public func allowsNoiseWrite(firmware:String?) -> Bool {
         // 2.0.5 echoes the requested state without applying it. Only the fixed
         // firmware is verified; unknown firmware remains read-only.
-        self != .wfC700n || firmware == "2.0.7"
+        self != .wfC500 && (self != .wfC700n || firmware == "2.0.7")
     }
     /// XB910N documents model identity on Table 2; feature commands stay on Table 1.
     public var identityFrameType:UInt8 { self == .whXB910n ? 0x0E : 0x0C }
@@ -74,6 +84,7 @@ public struct SonyNoiseState:Equatable,Sendable {
     public let ambientLevel:Int?
     public let focusOnVoice:Bool
     public let settled:Bool
+    public var ambientSubtype:UInt8?
     public var adaptation:[UInt8] = []
 }
 
@@ -89,6 +100,9 @@ public enum SonyProtocol {
         switch name {
         case "WH-1000XM6":return .wh1000xm6
         case "WF-1000XM6":return .wf1000xm6
+        case "WF-C500":return .wfC500
+        case "WF-C510":return .wfC510
+        case "WF-C710N":return .wfC710n
         case "WF-C700N":return .wfC700n
         case "WF-1000XM4":return .wf1000xm4
         case "LINKBUDS S","WF-LS900N":return .linkBudsS
@@ -163,6 +177,13 @@ public enum SonyProtocol {
         state.observedQueries.insert(Command.battery);return true
     }
     public static func noise(_ p:[UInt8],profile:SonyProfile = .wh1000xm5) -> SonyNoiseState? {
+        guard profile != .wfC500 else { return nil }
+        if profile == .wfC510 {
+            guard p.count == 6,[UInt8(0x67),0x69].contains(p[0]),p[2] <= 1,p[3] <= 1,p[4] <= 1,
+                  (p[1] == 0x22 && (1...20).contains(p[5])) || (p[1] == 0x21 && p[5] == p[3]) else { return nil }
+            return SonyNoiseState(mode:p[3] == 1 ? .transparency : .off,ambientLevel:p[1] == 0x22 ? Int(p[5]) : nil,
+                                  focusOnVoice:p[4] == 1,settled:p[2] == 1,ambientSubtype:p[1])
+        }
         guard p.count >= 2,[UInt8(0x67),0x69].contains(p[0]),(p[1] == profile.noiseSubtype || (profile.supportsNoiseAdaptation && p[1] == 0x19)) else { return nil }
         if p[1] == 0x19 {
             guard p.count == 9,p[2] <= 1,p[3] <= 1,p[4] <= 1,p[5] <= 1,(1...20).contains(p[6]),p[7] <= 1,p[8] <= 2 else { return nil }
@@ -188,7 +209,15 @@ public enum SonyProtocol {
                               ambientLevel:Int(p[6]),focusOnVoice:p[5] == 1,settled:p[2] == 1)
     }
     public static func noiseWrite(mode:NoiseMode,level:Int?,voice:Bool,profile:SonyProfile = .wh1000xm5,current:SonyNoiseState?=nil) throws -> [UInt8] {
-        guard [.off,.anc,.transparency].contains(mode) else { throw ProtocolError.unsupported }
+        guard profile != .wfC500,[.off,.anc,.transparency].contains(mode) else { throw ProtocolError.unsupported }
+        if profile == .wfC510 {
+            guard mode != .anc,let current,current.settled,let type=current.ambientSubtype,
+                  voice == current.focusOnVoice else { throw ProtocolError.unsupported }
+            let on:UInt8=mode == .off ? 0 : 1
+            if type == 0x21, level == nil { return [0x68,type,1,on,voice ? 1 : 0,on] }
+            guard type == 0x22,let level,(1...20).contains(level) else { throw ProtocolError.unsupported }
+            return [0x68,type,1,on,voice ? 1 : 0,UInt8(level)]
+        }
         if profile == .ultWear {
             guard level == nil else { throw ProtocolError.unsupported }
             return [0x68,0x17,1,mode == .off ? 0 : 1,mode == .transparency ? 1 : 0,2,mode == .transparency && voice ? 1 : 0,0]

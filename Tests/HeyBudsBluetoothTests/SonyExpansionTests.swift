@@ -35,6 +35,9 @@ import HeyBudsProtocol
         case .whCH720n:name="WH-CH720N"
         case .wh1000xm6:name="WH-1000XM6"
         case .wf1000xm6:name="WF-1000XM6"
+        case .wfC500:name="WF-C500"
+        case .wfC510:name="WF-C510"
+        case .wfC710n:name="WF-C710N"
         case .wfC700n:name="WF-C700N"
         case .wf1000xm4:name="WF-1000XM4"
         case .linkBudsS:name="LinkBuds S"
@@ -285,5 +288,39 @@ import HeyBudsProtocol
         defer { s.close() };try await s.open();await s.refresh()
         #expect(s.canWrite(Command.setNoise) == (fw == "2.0.7"))
         if fw == "2.0.7" { #expect(try await s.setNoise(.off) == .confirmed) }
+    }
+}
+
+@Test @MainActor func sonyCompactProfilesRequireIdentityAndUseModelSpecificReads() async throws {
+    for (profile,subtype):(SonyProfile,UInt8) in [(.wfC500,0),(.wfC510,0x21),(.wfC510,0x22),(.wfC710n,0x17)] {
+        let r=SonyExpansionRadio(profile)
+        if profile == .wfC510 { r.noise=[0x67,subtype,1,0,0,subtype == 0x21 ? 0 : 12] }
+        r.responseOverride={ [unowned r] frame in
+            if frame.payload == [0x22,1] { return [0x23,1,78,0,92,1] }
+            if frame.payload.first == 0x66 && frame.payload[1] != subtype { return nil }
+            return r.defaultReply(frame)
+        }
+        let session=SonySession(transport:r,name:r.name,catalog:try ModelCatalog(),timeout:0.1,serviceUUID:profile.serviceUUID)
+        defer { session.close() }
+        try await session.open();await session.refresh()
+        #expect(session.state.batteries[.left]?.percent == 78 && session.state.batteries[.right]?.charging == true)
+        #expect(!r.commands.contains { $0.payload == [6,0] || $0.payload == [0x22,9] })
+        if profile == .wfC500 {
+            #expect(!session.canQuery(Command.noise) && !session.canWrite(Command.setNoise))
+            #expect(r.commands.allSatisfy { [[UInt8(0),0],[4,1],[0x22,1]].contains($0.payload) })
+            continue
+        }
+        #expect(session.state.batteries[.enclosure]?.percent == 52)
+        #expect(try await session.setNoise(.transparency) == .confirmed)
+        #expect(try await session.setNoise(.off) == .confirmed)
+        if profile == .wfC510 {
+            let writes=r.commands.filter { $0.payload.first == 0x68 }
+            #expect(writes.map(\.payload) == [[0x68,subtype,1,1,0,subtype == 0x21 ? 1 : 12],[0x68,subtype,1,0,0,subtype == 0x21 ? 0 : 12]])
+            #expect(session.supportsAmbientLevel == (subtype == 0x22))
+            await #expect(throws:ProtocolError.unsupported) { try await session.setNoise(.anc) }
+            #expect(!r.commands.contains { $0.payload == [0x66,0x17] })
+        } else {
+            #expect(try await session.setNoise(.anc) == .confirmed)
+        }
     }
 }

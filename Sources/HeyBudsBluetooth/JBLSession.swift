@@ -47,14 +47,33 @@ import HeyBudsProtocol
             $0.command == profile.noiseRead.command && (profile.usesBLE ? $0.payload.first == 0x12 : $0.payload.count >= 4)
         })
         try check(token)
-        state.noise=profile.noise(reply)
+        let reported=profile.noise(reply)
+        state.noise=learning && reported == .talkThru ? nil : reported
         // A complete TalkThru report is still valid protocol evidence; its state
         // stays unnamed in this three-mode UI until the user selects a mode.
         guard state.noise != nil || (profile.usesBLE && reply.payload == [0x12,1,0,2,0,3,1]) else { throw ProtocolError.invalidPayload }
         state.observedQueries.insert(Command.noise);onChange?()
     }
     private func readBattery() async throws {
-        guard profile == .waveBuds2 else { return };let token=generation
+        guard !learning else { return }
+        let token=generation
+        if profile == .tune230 {
+            try await spacing()
+            // No battery report must not break working noise controls.
+            // This optional read is isolated by its own reply opcode.
+            let query=try JBLFrameCodec.encode(JBLFrame(0x25,[0]),profile:.tune230)
+            var readings:[BatterySlot:BatteryReading]?
+            do {
+                let frame=try await channel.request(query,timeout:min(channel.timeout,2),retireOnTimeout:false,matching:{ $0.command == 0x25 && $0.payload.first == 1 })
+                readings=JBLProfile.tune230.tuneBattery(frame)
+            } catch ProtocolError.timeout { }
+            try check(token)
+            state.batteries=readings ?? [:]
+            if readings == nil { state.observedQueries.remove(Command.battery) }
+            else { state.observedQueries.insert(Command.battery) }
+            onChange?();return
+        }
+        guard profile == .waveBuds2 else { return }
         try await spacing()
         let reply=try await channel.request(JBLFrameCodec.encode(JBLProfile.informationRead,profile:.waveBuds2),matching:{ $0.command == 6 && $0.payload.first == 2 })
         try check(token);guard let sample=profile?.information(reply.payload) else { throw ProtocolError.invalidPayload }
@@ -85,10 +104,10 @@ import HeyBudsProtocol
         do { try await operations.acquire();defer { operations.release() };try check(token);try await readNoise();try await readBattery() }
         catch { if generation == token { close();onClose?(error.localizedDescription) } }
     }
-    func canQuery(_ command:UInt16) -> Bool { profile != nil && (command == Command.noise || (profile == .waveBuds2 && [Command.battery,Command.firmware].contains(command))) }
+    func canQuery(_ command:UInt16) -> Bool { profile != nil && (command == Command.noise || (!learning && profile == .tune230 && command == Command.battery) || (profile == .waveBuds2 && [Command.battery,Command.firmware].contains(command))) }
     func canWrite(_ command:UInt16,reading:UInt16?=nil) -> Bool { ready && command == Command.setNoise && (reading == nil || reading == Command.noise) && state.observedQueries.contains(Command.noise) }
     func setNoise(_ mode:NoiseMode) async throws -> WriteOutcome {
-        guard canWrite(Command.setNoise),let profile,let frame=profile.noiseWrite(mode) else { throw ProtocolError.unsupported }
+        guard !learning || mode != .talkThru,canWrite(Command.setNoise),let profile,let frame=profile.noiseWrite(mode) else { throw ProtocolError.unsupported }
         let token=generation;try await operations.acquire();defer { operations.release() };try check(token)
         try await spacing();try await channel.send(JBLFrameCodec.encode(frame,profile:profile))
         for attempt in 0..<4 {

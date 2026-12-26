@@ -238,16 +238,18 @@ struct PanelView: View {
         } else if app.model?.family == .sony {
             VStack(spacing:10) {
                 noiseModeButtons
-                if let noise=app.state.sonyNoise,noise.mode == .transparency {
+                if let noise=app.state.sonyNoise,noise.mode == .transparency,let profile=SonyProtocol.profile(model:app.model),profile.supportsFocusOnVoice || noise.ambientLevel != nil {
                     Divider()
                     if let level=noise.ambientLevel,SonyProtocol.profile(model:app.model)?.supportsAmbientLevel == true {
                         settingPicker(L("通透强度","Ambient level"),selection:Binding(get:{level},set:{ value in
                             app.perform { try await $0.setSonyAmbient(level:value,focusOnVoice:noise.focusOnVoice) }
                         }),choices:(1...20).map { .init($0,String($0)) })
                     }
-                    settingToggle(L("语音聚焦","Focus on voice"),isOn:Binding(get:{noise.focusOnVoice},set:{ voice in
-                        app.perform { try await $0.setSonyFocusOnVoice(voice) }
-                    }))
+                    if profile.supportsFocusOnVoice {
+                        settingToggle(L("语音聚焦","Focus on voice"),isOn:Binding(get:{noise.focusOnVoice},set:{ voice in
+                            app.perform { try await $0.setSonyFocusOnVoice(voice) }
+                        }))
+                    }
                 }
             }.card().disabled(!app.canWrite(Command.setNoise,reading:Command.noise))
                 .accessibilityElement(children:.contain).accessibilityLabel(L("降噪控制","Noise control"))
@@ -265,6 +267,12 @@ struct PanelView: View {
             VStack(spacing:10) {
                 noiseModeButtons
                 if let controls=app.state.samsungControls {
+                    if let level=controls.ambientLevel {
+                        Divider()
+                        settingPicker(L("环境音量","Ambient volume"),selection:Binding(get:{level},set:{ value in
+                            app.perform { try await $0.setSamsungAmbientLevel(value) }
+                        }),choices:(0...4).map { .init($0,String($0+1)) })
+                    }
                     if let level=controls.ancLevel {
                         Divider()
                         settingPicker(L("降噪强度","ANC strength"),selection:Binding(get:{level},set:{ value in

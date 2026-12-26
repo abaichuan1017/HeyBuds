@@ -551,6 +551,10 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         guard let samsung=additionalSession as? SamsungSession else { throw ProtocolError.unsupported }
         return try await samsung.setTouchLocked(locked)
     }
+    public func setSamsungAmbientLevel(_ level:Int) async throws -> WriteOutcome {
+        guard let samsung=additionalSession as? SamsungSession else { throw ProtocolError.unsupported }
+        return try await samsung.setAmbientLevel(level)
+    }
     public func setSamsungANCLevel(_ level:Int) async throws -> WriteOutcome {
         guard let samsung=additionalSession as? SamsungSession else { throw ProtocolError.unsupported }
         return try await samsung.setANCLevel(level)

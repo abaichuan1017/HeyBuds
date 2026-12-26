@@ -148,6 +148,16 @@ public enum GoogleMaestro {
         var h=UInt32(name.utf8.count),coefficient:UInt32=65599
         for b in name.utf8 { h=h &+ coefficient &* UInt32(b);coefficient=coefficient &* 65599 };return h
     }
+    // Maestro SettingValue is a oneof. Explicit false is valid, a missing
+    // field, another setting, or a non-boolean varint is not.
+    public static func multipoint(_ bytes:[UInt8]) -> Bool? {
+        guard let value=(try? ProtoFields(bytes))?.message(4),value.values.count == 1,
+              let flag=value.uint(11),flag <= 1 else { return nil }
+        return flag == 1
+    }
+    public static func multipointWrite(_ enabled:Bool) -> [UInt8] {
+        ProtoFields.encode(4,.bytes(ProtoFields.encode(11,.uint(enabled ? 1 : 0))))
+    }
     public static func noise(_ bytes:[UInt8]) -> NoiseMode? {
         guard let setting=(try? ProtoFields(bytes))?.message(4),let raw=setting.uint(13) else { return nil }
         return [UInt64(1):.off,2:.anc,3:.transparency,4:.adaptive][raw]

@@ -50,7 +50,9 @@ import HeyBudsProtocol
         catch { if generation == token { close();onClose?(error.localizedDescription) } }
     }
     var availableFeatures:[FeatureDefinition] { profile?.dualOffset != nil ? [FeatureDefinition("dual",0x11)] : [] }
-    func canQuery(_ command:UInt16) -> Bool { profile != nil && [Command.battery,Command.noise,Command.equalizer,Command.customEQ,Command.firmware,Command.switches].contains(command) }
+    func canQuery(_ command:UInt16) -> Bool {
+        if profile == .space2 || profile == .liberty4 { return [Command.battery,Command.noise,Command.firmware,Command.switches].contains(command) }
+        return profile != nil && [Command.battery,Command.noise,Command.equalizer,Command.customEQ,Command.firmware,Command.switches].contains(command) }
     func canWrite(_ command:UInt16,reading:UInt16?=nil) -> Bool {
         guard ready,let snapshot else { return false }
         let target:UInt16

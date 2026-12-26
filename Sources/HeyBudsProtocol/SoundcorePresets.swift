@@ -4,6 +4,7 @@ import Foundation
 extension SoundcoreProfile {
     public var presetCurves:[UInt8:[UInt8]] {
         switch self {
+        case .space2, .liberty4: return [:]
         case .q30, .q35: return Self.lifeCurves
         case .q45, .spaceOnePro: return Self.spaceCurves
         case .liberty4NC, .liberty4Pro, .liberty5: return Self.libertyCurves

@@ -262,7 +262,8 @@
         }
       ],
       "function": {
-        "singleBattery": false
+        "singleBattery": false,
+        "multiDevicesConnect": true
       }
     },
     {
@@ -292,6 +293,12 @@
           "mode": "transparency",
           "bytes": [
             2
+          ]
+        },
+        {
+          "mode": "adaptive",
+          "bytes": [
+            3
           ]
         }
       ],
@@ -323,7 +330,8 @@
         }
       ],
       "function": {
-        "singleBattery": false
+        "singleBattery": false,
+        "multiDevicesConnect": true
       }
     },
     {

@@ -1317,6 +1317,12 @@
           "bytes": [
             2
           ]
+        },
+        {
+          "mode": "talkThru",
+          "bytes": [
+            3
+          ]
         }
       ],
       "presets": [],
@@ -2078,6 +2084,12 @@
           "bytes": [
             1
           ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2
+          ]
         }
       ],
       "presets": [
@@ -2341,6 +2353,18 @@
           "mode": "anc",
           "bytes": [
             1
+          ]
+        },
+        {
+          "mode": "transparency",
+          "bytes": [
+            2
+          ]
+        },
+        {
+          "mode": "adaptive",
+          "bytes": [
+            3
           ]
         }
       ],

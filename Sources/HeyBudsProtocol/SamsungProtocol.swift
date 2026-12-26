@@ -55,6 +55,7 @@ public struct SamsungControlState:Equatable,Sendable {
     public let revision:UInt8
     public let touchFlags:UInt8
     public let ancLevel:Int?
+    public var ambientLevel:Int?
     public var touchLocked:Bool { touchFlags & 0x80 == 0 }
 }
 public enum SamsungProfile:String,Sendable,CaseIterable {
@@ -69,7 +70,7 @@ public enum SamsungProfile:String,Sendable,CaseIterable {
     public var hasTouchControl:Bool { self == .buds2 || self == .buds2Pro }
     public var noiseModes:[NoiseMode] {
         if self == .buds || self == .budsPlus { return [.off,.transparency] }
-        if self == .budsLive || self == .buds3 || self == .buds4 { return [.off,.anc] }
+        if self == .budsLive { return [.off,.anc] }
         return supportsAdaptive ? [.off,.anc,.transparency,.adaptive] : [.off,.anc,.transparency]
     }
     public var modelID:String { switch self {
@@ -161,15 +162,17 @@ public enum SamsungProfile:String,Sendable,CaseIterable {
         if !legacy { Self.battery(p[7],slot:.enclosure,charging:charge.map { $0 & 1 != 0 } ?? false,to:&state) }
         if self == .buds || self == .budsPlus {
             let raw=p[self == .buds ? 7 : 8]
-            guard raw <= 1 else { return nil };state.noise=raw == 1 ? .transparency : .off
-        } else {
-            guard p[12] <= 3 else { return nil };let mode=[NoiseMode.off,.anc,.transparency,.adaptive][Int(p[12])]
-            guard noiseModes.contains(mode) else { return nil };state.noise=mode
+            if raw <= 1 { state.noise=raw == 1 ? .transparency : .off }
+        } else if p[12] <= 3 {
+            let mode=[NoiseMode.off,.anc,.transparency,.adaptive][Int(p[12])]
+            if noiseModes.contains(mode) { state.noise=mode }
         }
-        if hasTouchControl || self == .buds4Pro { state.samsungControls=SamsungControlState(revision:revision,touchFlags:p[10],ancLevel:self == .buds4Pro && p[24] <= 4 ? Int(p[24]) : nil) }
+        if hasTouchControl || self == .buds4Pro { state.samsungControls=SamsungControlState(revision:revision,touchFlags:p[10],ancLevel:self == .buds4Pro && p[24] <= 4 ? Int(p[24]) : nil,
+                ambientLevel:self == .buds4Pro && p[23] <= 4 ? Int(p[23]) : nil) }
         let eq:UInt8? = legacy ? (p[10] == 0 ? 0 : (5...9).contains(p[11]) ? p[11]-4 : nil) : p[self == .budsPlus ? 11 : 9]
         if let eq,eq <= 5 { state.eq=eq;state.observedQueries.insert(Command.equalizer) }
-        state.observedQueries.formUnion([Command.battery,Command.noise])
+        state.observedQueries.insert(Command.battery)
+        if state.noise != nil { state.observedQueries.insert(Command.noise) }
         return state
     }
     public func touchLockPayload(_ locked:Bool,current:SamsungControlState) throws -> [UInt8] {

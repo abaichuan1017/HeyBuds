@@ -39,6 +39,7 @@ public struct SoundcoreFrameCodec {
 }
 
 public enum SoundcoreProfile:String,CaseIterable,Sendable {
+    case space2="D1402",liberty4="A3953"
     case q30="A3028",q35="A3027",q45="A3040",spaceOnePro="A3062",liberty4NC="A3947",liberty4Pro="A3954",liberty5="A3957"
     public static let service="00001101-0000-1000-8000-00805F9B34FB"
     public static func isVendorService(_ bytes:Data) -> Bool {
@@ -47,7 +48,7 @@ public enum SoundcoreProfile:String,CaseIterable,Sendable {
     }
     public var modelID:String { "soundcore:"+rawValue.lowercased() }
     public var displayName:String {
-        switch self { case .q30:return "Soundcore Life Q30";case .q35:return "Soundcore Life Q35";case .q45:return "Soundcore Space Q45";case .spaceOnePro:return "Soundcore Space One Pro";case .liberty4NC:return "Soundcore Liberty 4 NC";case .liberty4Pro:return "Soundcore Liberty 4 Pro";case .liberty5:return "Soundcore Liberty 5" }
+        switch self { case .space2:return "Soundcore Space 2";case .liberty4:return "Soundcore Liberty 4";case .q30:return "Soundcore Life Q30";case .q35:return "Soundcore Life Q35";case .q45:return "Soundcore Space Q45";case .spaceOnePro:return "Soundcore Space One Pro";case .liberty4NC:return "Soundcore Liberty 4 NC";case .liberty4Pro:return "Soundcore Liberty 4 Pro";case .liberty5:return "Soundcore Liberty 5" }
     }
     private static let profilesByName = EarbudFamily.nameIndex(allCases) { profile in
         let name = profile.displayName
@@ -58,17 +59,17 @@ public enum SoundcoreProfile:String,CaseIterable,Sendable {
     public static func named(_ name:String) -> Self? {
         profilesByName[EarbudFamily.normalize(name)]
     }
-    public var singleBattery:Bool { [.q30,.q35,.q45,.spaceOnePro].contains(self) }
+    public var singleBattery:Bool { [.q30,.q35,.q45,.spaceOnePro,.space2].contains(self) }
     public var oldEQ:Bool { self == .q30 || self == .q35 }
     public var minimumStatusLength:Int {
-        switch self { case .q30:return 60;case .q35:return 61;case .q45:return 135;case .spaceOnePro:return 87;case .liberty4NC:return 150;case .liberty4Pro:return 165;case .liberty5:return 154 }
+        switch self { case .space2:return 103;case .liberty4:return 154;case .q30:return 60;case .q35:return 61;case .q45:return 135;case .spaceOnePro:return 87;case .liberty4NC:return 150;case .liberty4Pro:return 165;case .liberty5:return 154 }
     }
     public var noiseRange:Range<Int> {
-        switch self { case .q30,.q35:return 35..<39;case .q45:return 49..<55;case .spaceOnePro:return 69..<75;case .liberty4NC:return 118..<125;case .liberty4Pro:return 125..<129;case .liberty5:return 119..<126 }
+        switch self { case .space2:return 71..<77;case .liberty4:return 121..<127;case .q30,.q35:return 35..<39;case .q45:return 49..<55;case .spaceOnePro:return 69..<75;case .liberty4NC:return 118..<125;case .liberty4Pro:return 125..<129;case .liberty5:return 119..<126 }
     }
-    private var eqOffset:Int { switch self { case .q30,.q35:return 2;case .q45,.spaceOnePro:return 23;case .liberty4NC:return 37;case .liberty4Pro:return 44;case .liberty5:return 38 } }
-    private var hearRange:Range<Int> { switch self { case .q30,.q35:return 14..<35;case .q45:return 77..<135;case .spaceOnePro:return 37..<65;case .liberty4NC:return 60..<108;case .liberty4Pro:return 67..<115;case .liberty5:return 61..<109 } }
-    public var dualOffset:Int? { switch self { case .q30,.q35:return nil;case .q45:return 62;case .spaceOnePro:return 79;case .liberty4NC:return 139;case .liberty4Pro:return 142;case .liberty5:return 130 } }
+    private var eqOffset:Int { switch self { case .space2:return 23;case .liberty4:return 32;case .q30,.q35:return 2;case .q45,.spaceOnePro:return 23;case .liberty4NC:return 37;case .liberty4Pro:return 44;case .liberty5:return 38 } }
+    private var hearRange:Range<Int> { switch self { case .space2:return 37..<65;case .liberty4:return 55..<103;case .q30,.q35:return 14..<35;case .q45:return 77..<135;case .spaceOnePro:return 37..<65;case .liberty4NC:return 60..<108;case .liberty4Pro:return 67..<115;case .liberty5:return 61..<109 } }
+    public var dualOffset:Int? { switch self { case .space2:return 84;case .liberty4:return 139;case .q30,.q35:return nil;case .q45:return 62;case .spaceOnePro:return 79;case .liberty4NC:return 139;case .liberty4Pro:return 142;case .liberty5:return 130 } }
     public static let frequencies:[UInt16]=[100,200,400,800,1600,3200,6400,12800]
     public func snapshot(_ p:[UInt8]) -> SoundcoreSnapshot? {
         guard p.count >= minimumStatusLength,p.count <= 512 else { return nil }
@@ -80,6 +81,26 @@ public enum SoundcoreProfile:String,CaseIterable,Sendable {
         func battery(_ value:UInt8,_ slot:BatterySlot,_ max:Int,_ offset:Int=0,_ charge:UInt8=0) {
             guard Int(value)+offset <= max else { return }
             state.batteries[slot]=BatteryReading(percent:(Int(value)+offset)*100/max,charging:charge == 1)
+        }
+        // OpenSCQ30 #410 and #384. Verify the product prefix in place,
+        // without decoding or retaining the serial number. Only the measured
+        // button block length is supported on Liberty 4 (later fields move).
+        if self == .space2 || self == .liberty4 {
+            let serialStart=singleBattery ? 7 : 16
+            guard p[serialStart..<serialStart+4].elementsEqual(rawValue.dropFirst().utf8),
+                  let dualOffset,p[dualOffset] <= 1 else { return nil }
+            if self == .space2 {
+                guard p.count == 103,p[0] < 10,p[1] <= 1,p[35] == 30 else { return nil }
+                battery(p[0],.left,10,1,p[1])
+            } else {
+                guard [154,158].contains(p.count),p[103] == 18,p[4] <= 1,p[5] <= 1 else { return nil }
+                battery(p[2],.left,5,0,p[4]);battery(p[3],.right,5,0,p[5])
+                battery(p[136],.enclosure,5)
+            }
+            state.noise=[NoiseMode.anc,.transparency,.off][Int(rawNoise[0])]
+            state.switches[0x11]=p[dualOffset] == 1
+            state.observedQueries.formUnion([Command.battery,Command.firmware,Command.noise,Command.switches])
+            return SoundcoreSnapshot(state:state,noise:rawNoise,equalizerID:0,curves:[],hear:[],eqWritable:false)
         }
         if singleBattery { battery(p[0],.left,self == .spaceOnePro ? 10 : 5,self == .spaceOnePro ? 1 : 0,self == .q45 ? 0 : p[1]) }
         else {
@@ -105,7 +126,12 @@ public enum SoundcoreProfile:String,CaseIterable,Sendable {
     }
     public func noiseWrite(_ mode:NoiseMode,snapshot:SoundcoreSnapshot) throws -> SoundcoreFrame {
         guard let byte:UInt8=[NoiseMode.anc:0,.transparency:1,.off:2][mode],snapshot.noise.count == noiseRange.count else { throw ProtocolError.unsupported }
+        guard snapshot.state.productID == modelID else { throw ProtocolError.unsupported }
         var b=snapshot.noise;b[0]=byte
+        if self == .liberty4 {
+            guard (1...6).contains(b[1] >> 4),b[2] <= 2 else { throw ProtocolError.unsupported }
+            b[4] &= 1 // keep wind suppression, omit the read-only detection bit
+        }
         return SoundcoreFrame(0x0681,b)
     }
     public func equalizerWrite(id:UInt16,curve:[UInt8],snapshot:SoundcoreSnapshot) throws -> SoundcoreFrame {

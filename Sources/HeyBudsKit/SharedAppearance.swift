@@ -23,12 +23,13 @@ package enum EarbudIcon {
 package func noiseLabel(_ mode:NoiseMode) -> String {
     switch mode {
     case .off:return L("关闭","Off"); case .transparency:return L("通透","Transparency"); case .anc:return L("降噪","ANC")
+    case .talkThru: return L("对话","TalkThru")
     case .wind: return L("抗风噪","Wind reduction")
     case .smart:return L("智能","Smart"); case .deep:return L("深度","High"); case .medium:return L("中度","Medium")
     case .light:return L("轻度","Low"); case .adaptive:return L("自适应","Adaptive")
     }
 }
-package func noiseSymbol(_ mode:NoiseMode) -> String { [.off:"circle.dashed",.anc:"waveform",.transparency:"ear",.adaptive:"sparkles"][mode] ?? "waveform" }
+package func noiseSymbol(_ mode:NoiseMode) -> String { [.off:"circle.dashed",.anc:"waveform",.transparency:"ear",.adaptive:"sparkles",.talkThru:"bubble.left.and.bubble.right"][mode] ?? "waveform" }
 package func spatialLabel(_ mode:UInt8) -> String { mode == 0 ? L("关闭","Off") : mode == 1 ? L("固定空间音频","Fixed spatial audio") : L("头部追踪","Head tracking") }
 package func featureLabel(_ key:String) -> String {
     switch key {

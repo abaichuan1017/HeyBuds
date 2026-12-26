@@ -30,7 +30,7 @@ private struct SonyInbound {
     var onChange:(() -> Void)?
     var onClose:((String?) -> Void)?
     var onDiagnostic:((String) -> Void)?
-    var supportsAmbientLevel:Bool { ready && profile?.supportsAmbientLevel == true }
+    var supportsAmbientLevel:Bool { ready && profile?.supportsAmbientLevel == true && (profile != .wfC510 || ambientSubtype == 0x22) }
     var supportsFocusOnVoice:Bool { ready && profile?.supportsFocusOnVoice == true }
     private let channel:ControlChannel<SonyInbound>
     private let catalog:ModelCatalog
@@ -42,6 +42,7 @@ private struct SonyInbound {
     private var verifiedGeneration:SonyGeneration?
     private var functions:Set<UInt8>=[]
     private var noiseAvailable=true
+    private var ambientSubtype:UInt8?
     private let requests=RequestGate(),settings=RequestGate()
     private var sequence:UInt8=0
     private var poll:Task<Void,Never>?
@@ -90,16 +91,23 @@ private struct SonyInbound {
                   SonyProtocol.profile(model:identified) == identifiedProfile else { throw ProtocolError.unsupported }
             // The returned identity and verified protocol always win over names/overrides.
             model=identified;profile=identifiedProfile;state.productID=identified.id
-            if identifiedProfile != .whXB910n {
+            if identifiedProfile.compactBatteries != nil {
+                // Require an exact identity and a real dual battery reply. Some
+                // entry-level models never answer optional capability queries.
+                let reply=try await read([0x22,1],reply:0x23)
+                guard reply.payload.count == 6,!state.batteries.isEmpty else { throw ProtocolError.invalidPayload }
+            } else if identifiedProfile != .whXB910n {
                 let firmware=try await read([4,2],reply:5)
                 guard let version=SonyProtocol.deviceText(firmware.payload,type:2) else { throw ProtocolError.invalidPayload }
                 state.firmware=version;state.observedQueries.insert(Command.firmware)
             }
             // XB910N's documented firmware is an extended Table 2 structure.
             // It is deliberately left unknown until a separately bounded parser exists.
-            let supported=try await read([6,0],reply:7)
-            guard let functions=SonyProtocol.functions(supported.payload,generation:version) else { throw ProtocolError.invalidPayload }
-            self.functions=functions
+            if identifiedProfile.compactBatteries == nil {
+                let supported=try await read([6,0],reply:7)
+                guard let functions=SonyProtocol.functions(supported.payload,generation:version) else { throw ProtocolError.invalidPayload }
+                self.functions=functions
+            }
             try Task.checkCancellation()
             guard generation == token else { throw ProtocolError.disconnected }
             ready=true;onChange?();onDiagnostic?("Sony MDR profile, identity and functions verified")
@@ -132,7 +140,7 @@ private struct SonyInbound {
     }
     private var batterySubtypes:[UInt8] {
         guard let profile,verifiedGeneration == profile.generation else { return [] }
-        return SonyProtocol.batteryQueries(functions:functions,single:profile.singleBattery,generation:profile.generation)
+        return profile.compactBatteries ?? SonyProtocol.batteryQueries(functions:functions,single:profile.singleBattery,generation:profile.generation)
     }
     private func readBatteries() async throws {
         guard ready,let profile else { return }
@@ -149,16 +157,31 @@ private struct SonyInbound {
     }
     private func readNoise() async throws -> SonyFrame {
         guard profile != nil else { throw ProtocolError.unsupported }
+        if profile == .wfC510,ambientSubtype == nil {
+            // The two layouts are mutually exclusive. A late 22 cannot match
+            // a 21 GET. Never reuse the one-bit TX sequence without its ACK.
+            do {
+                if let frame=try await request([0x66,0x22],reply:0x67,probe:true) {
+                    guard SonyProtocol.noise(frame.payload,profile:.wfC510) != nil else { throw ProtocolError.invalidPayload }
+                    ambientSubtype=0x22
+                    return frame
+                }
+            } catch ProtocolError.timeout where active && ready { }
+            let frame=try await read([0x66,0x21],reply:0x67)
+            guard SonyProtocol.noise(frame.payload,profile:.wfC510) != nil else { throw ProtocolError.invalidPayload }
+            ambientSubtype=0x21
+            return frame
+        }
         return try await read([0x66,noiseSubtype],reply:0x67)
     }
-    private var noiseSubtype:UInt8 { profile?.supportsNoiseAdaptation == true && functions.contains(0x6D) ? 0x19 : profile?.noiseSubtype ?? 0x17 }
-    private var noiseFunctionAvailable:Bool { guard let profile else { return false }; return functions.contains(profile.noiseFunction) || (profile.supportsNoiseAdaptation && functions.contains(0x6D)) }
+    private var noiseSubtype:UInt8 { if let ambientSubtype { return ambientSubtype };return profile?.supportsNoiseAdaptation == true && functions.contains(0x6D) ? 0x19 : profile?.noiseSubtype ?? 0x17 }
+    private var noiseFunctionAvailable:Bool { guard let profile else { return false }; if profile.compactBatteries != nil { return profile != .wfC500 }; return functions.contains(profile.noiseFunction) || (profile.supportsNoiseAdaptation && functions.contains(0x6D)) }
     func canQuery(_ command:UInt16) -> Bool {
         guard active,let profile,verifiedGeneration == profile.generation,model != nil else { return false }
         switch command {
         case Command.battery:return !batterySubtypes.isEmpty
         case Command.noise:return noiseFunctionAvailable
-        case Command.firmware:return profile != .whXB910n
+        case Command.firmware:return profile != .whXB910n && profile.compactBatteries == nil
         default:return false
         }
     }
@@ -170,7 +193,7 @@ private struct SonyInbound {
         guard let current=state.sonyNoise,let profile else { throw ProtocolError.unsupported }
         // V1 NC reports an ambient value of zero. Enter ambient at the documented
         // maximum when there is no retained usable level; ULT never gets a level.
-        let level=profile.supportsAmbientLevel ? current.ambientLevel.flatMap { (1...20).contains($0) ? $0 : nil } ?? 20 : nil
+        let level=supportsAmbientLevel ? current.ambientLevel.flatMap { (1...20).contains($0) ? $0 : nil } ?? 20 : nil
         return try await writeNoise(mode:mode,level:level,voice:current.focusOnVoice)
     }
     func setAmbient(level:Int,focusOnVoice:Bool) async throws -> WriteOutcome {
@@ -208,7 +231,7 @@ private struct SonyInbound {
         guard let frame=try await request(payload,reply:reply,type:type) else { throw ProtocolError.invalidPayload }
         return frame
     }
-    private func request(_ payload:[UInt8],reply:UInt8?,type:UInt8=0x0C) async throws -> SonyFrame? {
+    private func request(_ payload:[UInt8],reply:UInt8?,type:UInt8=0x0C,probe:Bool=false) async throws -> SonyFrame? {
         let token=generation
         try await requests.acquire();defer { requests.release() }
         try Task.checkCancellation()
@@ -219,7 +242,8 @@ private struct SonyInbound {
         let sentSequence=sequence,subtype=payload.count > 1 ? payload[1] : nil
         var acknowledged=false
         var response:SonyFrame?
-        _ = try await channel.request(SonyFrameCodec.encode(SonyFrame(type:type,sequence:sentSequence,payload:payload)),matching:{ [weak self] inbound in
+        defer { if probe && !acknowledged && generation == token { fail(nil) } }
+        _ = try await channel.request(SonyFrameCodec.encode(SonyFrame(type:type,sequence:sentSequence,payload:payload)),retireOnTimeout:!probe,matching:{ [weak self] inbound in
             guard let self,self.active,self.generation == token else { return false }
             let frame=inbound.frame
             if frame.type == 1,frame.payload.isEmpty,frame.sequence == sentSequence ^ 1 {
@@ -238,7 +262,8 @@ private struct SonyInbound {
         guard let profile,verifiedGeneration == profile.generation,model != nil else { return }
         if payload.count >= 2,batterySubtypes.contains(payload[1]),
            SonyProtocol.applyBattery(payload,generation:profile.generation,to:&state) { onChange?() }
-        if noiseFunctionAvailable,let noise=SonyProtocol.noise(payload,profile:profile) {
+        if noiseFunctionAvailable,let noise=SonyProtocol.noise(payload,profile:profile),
+           ambientSubtype == nil || noise.ambientSubtype == ambientSubtype {
             state.sonyNoise=noise;state.noise=noise.mode;state.observedQueries.insert(Command.noise)
             lastNoise=Date();onChange?()
         }
@@ -253,7 +278,7 @@ private struct SonyInbound {
     func close() {
         ready=false;active=false;generation=UUID();verifiedGeneration=nil
         poll?.cancel();poll=nil;channel.close();sequence=0
-        functions.removeAll();noiseAvailable=true;state=DeviceState();profile=nil;model=nil;onChange?()
+        functions.removeAll();ambientSubtype=nil;noiseAvailable=true;state=DeviceState();profile=nil;model=nil;onChange?()
         lastBattery = .distantPast;lastNoise = .distantPast
     }
 }

@@ -88,7 +88,9 @@ private func expansionHex(_ text:String) -> [UInt8] {
         let custom=try #require(profile.status(payload))
         #expect(custom.eq == nil && !custom.observedQueries.contains(Command.equalizer))
         payload[12]=profile == .buds4Pro ? 4 : 3
-        #expect(profile.status(payload) == nil)
+        let partial=try #require(profile.status(payload))
+        #expect(partial.noise == nil && !partial.observedQueries.contains(Command.noise))
+        #expect(partial.batteries[.right]?.percent == 100)
     }
     #expect(SamsungProfile.buds4Pro.noiseByte(.adaptive) == 3)
     #expect(SamsungProfile.buds2.noiseByte(.adaptive) == nil)
@@ -122,7 +124,7 @@ private func expansionHex(_ text:String) -> [UInt8] {
 
 @Test func expansionCatalogKeepsOriginalRoutingAndAddsExactNewModelNames() throws {
     let catalog=try ModelCatalog()
-    #expect(catalog.models.count == 298)
+    #expect(catalog.models.count == 306)
     #expect(Set(catalog.models.map(\.id)).count == catalog.models.count)
     for (name,id,family) in [
         ("Galaxy Buds2","samsung:buds2","samsung"),

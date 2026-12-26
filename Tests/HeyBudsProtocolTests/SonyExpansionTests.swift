@@ -3,7 +3,7 @@ import Testing
 @testable import HeyBudsProtocol
 
 @Test func sonyExpansionProfilesAreExactAndGenerationServicesStaySeparate() {
-    #expect(SonyProtocol.allProfiles.count == 12)
+    #expect(SonyProtocol.allProfiles.count == 15)
     for name in ["WH-1000XM3","Sony WH-1000XM4"] {
         let p=SonyProtocol.profile(name:name)
         #expect(p?.generation == .v1 && p?.serviceUUID == SonyProtocol.serviceV1)

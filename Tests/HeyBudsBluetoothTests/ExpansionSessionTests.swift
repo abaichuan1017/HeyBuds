@@ -172,6 +172,7 @@ import IOBluetooth
         case 0x78:payload[12]=frame.payload[0]
         case 0x86:payload[9]=frame.payload[0]
         case 0x83:payload[24]=frame.payload[0]
+        case 0x84:payload[23]=frame.payload[0]
         case 0x90:
             let bits=[3,2,1,0,4,5]
             payload[10]=frame.payload[0] == 0 ? 0 : 0x80
@@ -394,6 +395,9 @@ import IOBluetooth
     defer { session.close() };try await session.open()
     #expect(try await session.setANCLevel(4) == .confirmed)
     #expect(f.commands.contains(SamsungFrame(0x83,[4])) && session.state.samsungControls?.ancLevel == 4)
+    #expect(try await session.setAmbientLevel(2) == .confirmed)
+    #expect(f.commands.contains(SamsungFrame(0x84,[2])) && session.state.samsungControls?.ambientLevel == 2)
+    #expect(session.state.samsungControls?.ancLevel == 4)
     let count=f.commands.count
     for level in [-1,5] {
         do { _ = try await session.setANCLevel(level);Issue.record("Out-of-range ANC level sent") }
@@ -585,4 +589,51 @@ import IOBluetooth
     #expect(session.state.noise == .off)
     await #expect(throws: ProtocolError.unsupported) { try await session.setNoise(.anc) }
     #expect(radio.packets == [FastPairStatus.requestNoise])
+}
+
+@Test @MainActor func pixelMultipointRequiresExplicitFlagAndAdaptiveIsSecondGenerationOnly() async throws {
+    for second in [false,true] {
+        let f=GoogleExpansionFixture()
+        var dual=false
+        f.override={ [unowned f] request in
+            if request.method == GoogleMaestro.hash("ReadSetting"),request.payload == [0x20,11] {
+                return [f.response(request,payload:[0x22,2,0x58,dual ? 1 : 0])]
+            }
+            if request.method == GoogleMaestro.hash("WriteSetting") {
+                if let value=GoogleMaestro.multipoint(request.payload) { dual=value }
+                else if request.payload == [0x22,2,0x68,4] { f.noise=4 }
+                else { return nil }
+                return [f.response(request)]
+            }
+            return nil
+        }
+        let s=GoogleSession(transport:f.radio,name:second ? "Pixel Buds Pro 2" : "Pixel Buds Pro",catalog:try ModelCatalog())
+        defer { s.close() };try await s.open()
+        let feature=try #require(s.availableFeatures.first)
+        #expect(s.state.switches[0x11] == false)
+        #expect(try await s.setFeature(feature,enabled:true) == .confirmed)
+        #expect(dual && f.commands.last?.payload == [0x20,11])
+        if second { #expect(try await s.setNoise(.adaptive) == .confirmed) }
+        else { await #expect(throws:ProtocolError.unsupported) { try await s.setNoise(.adaptive) } }
+    }
+    for bytes:[UInt8] in [[],[0x22,0],[0x22,2,0x58,2],[0x22,4,0x58,0,0x68,1]] {
+        #expect(GoogleMaestro.multipoint(bytes) == nil)
+    }
+}
+
+@Test @MainActor func samsungModeAvailabilityDoesNotGateBattery() async throws {
+    for profile:SamsungProfile in [.buds3,.buds4] {
+        let f=SamsungExpansionFixture(profile)
+        let s=SamsungSession(transport:f.radio,name:profile.rawValue,catalog:try ModelCatalog())
+        defer { s.close() };try await s.open()
+        #expect(try await s.setNoise(.transparency) == .confirmed)
+        if profile == .buds4 { #expect(try await s.setNoise(.adaptive) == .confirmed) }
+        else { await #expect(throws:ProtocolError.unsupported) { try await s.setNoise(.adaptive) } }
+        f.payload[12]=255
+        let sample=try #require(profile.status(f.payload))
+        #expect(sample.noise == nil && sample.batteries[.left]?.percent == 70)
+        #expect(!sample.observedQueries.contains(Command.noise))
+    }
+    #expect(SamsungProfile.budsLive.noiseFrame(.transparency) == nil)
+    #expect(SamsungProfile.budsLive.noiseFrame(.adaptive) == nil)
 }

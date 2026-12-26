@@ -91,12 +91,16 @@ public struct BoseGATTCodec: Sendable {
 }
 
 public enum BoseProfile: String, CaseIterable, Sendable {
+    case qcHeadphones, qcEarbuds, nc700
     case qc35, qc35II, qc45, ultraHeadphones2, ultraEarbuds2
     public static let bmapServiceUUID = "00000000-DECA-FADE-DECA-DEAFDECACAFF"
     public static let bleServiceUUID = "0000FEBE-0000-1000-8000-00805F9B34FB"
     public static let bleSecureCharacteristicUUID = "C65B8F2F-AEE2-4C89-B758-BC4892D6F2D8"
     public var modelID: String {
         switch self {
+        case .qcHeadphones: return "bose:qc-headphones"
+        case .qcEarbuds: return "bose:qc-earbuds"
+        case .nc700: return "bose:nc700"
         case .qc35: return "bose:qc35"
         case .qc35II: return "bose:qc35-ii"
         case .qc45: return "bose:qc45"
@@ -106,14 +110,20 @@ public enum BoseProfile: String, CaseIterable, Sendable {
     }
     /// Catalog/Modalias identity, not a fabricated BMAP ProductInfo response.
     public var productID: UInt16 {
-        switch self { case .qc35:return 0x400C; case .qc35II:return 0x4020; case .qc45: return 0x4039; case .ultraHeadphones2: return 0x4082; case .ultraEarbuds2: return 0x4062 }
+        switch self {
+        case .qcHeadphones:return 0x4075
+        case .qcEarbuds:return 0x402F
+        case .nc700:return 0x4024
+        case .qc35:return 0x400C; case .qc35II:return 0x4020; case .qc45: return 0x4039; case .ultraHeadphones2: return 0x4082; case .ultraEarbuds2: return 0x4062 }
     }
+    public var fixedModes:Bool { self == .qcHeadphones || self == .qcEarbuds }
+    public var requiresProductCheck:Bool { legacyNoise || fixedModes || self == .nc700 }
     public var legacyNoise:Bool { self == .qc35 || self == .qc35II }
     public var prefersBLE: Bool { self == .ultraEarbuds2 }
-    public var rfcommServiceUUIDs: [String] { legacyNoise ? [Self.bmapServiceUUID,"00001101-0000-1000-8000-00805F9B34FB"] : [Self.bmapServiceUUID] }
+    public var rfcommServiceUUIDs: [String] { requiresProductCheck ? [Self.bmapServiceUUID,"00001101-0000-1000-8000-00805F9B34FB"] : [Self.bmapServiceUUID] }
     public var maximumModeCount: Int { self == .qc45 ? 4 : 11 }
     public var modeStatusLength: Int { self == .qc45 ? 47 : 48 }
-    public var hasLiveCNC: Bool { self != .qc45 }
+    public var hasLiveCNC: Bool { self == .ultraHeadphones2 || self == .ultraEarbuds2 }
     public func isExistingMode(_ mode: BoseModeConfig) -> Bool {
         mode.configured || (!mode.editable && Int(mode.index) < (self == .qc45 ? 2 : 4))
     }
@@ -122,6 +132,9 @@ public enum BoseProfile: String, CaseIterable, Sendable {
         let name=name.lowercased().filter { $0.isLetter || $0.isNumber }
         let bare=name.hasPrefix("bose") ? String(name.dropFirst(4)) : name
         switch bare {
+        case "qcheadphones","quietcomfortheadphones":return .qcHeadphones
+        case "qcearbuds","quietcomfortearbuds":return .qcEarbuds
+        case "nc700","nc700hp","headphones700","noisecancellingheadphones700","noisecancelingheadphones700":return .nc700
         case "qc35","quietcomfort35","qc35i":return .qc35
         case "qc35ii","qc352","quietcomfort35ii","quietcomfort352":return .qc35II
         case "qc45", "quietcomfort45": return .qc45
