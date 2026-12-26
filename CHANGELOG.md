@@ -1,6 +1,6 @@
 # Changelog
 
-## HeyBuds Classic 1.0 · build 32 — Unreleased
+## HeyBuds Classic 1.0 · build 32 — 2026-12-27
 
 - macOS 13–15 的经典版更名为 HeyBuds Classic。Apple Silicon 和 Intel Mac 共用一个安装包，保留原有设置和应用内更新。
 - 修复启动或从后台重新打开时面板可能停在屏幕左下角，以及连接第二台显示器后面板可能打不开的问题。

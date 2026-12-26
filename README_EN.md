@@ -16,7 +16,7 @@ Check battery levels, switch noise modes, adjust sound and manage connected devi
 
 ## Download
 
-This branch builds **HeyBuds Classic 1.0** for macOS 13–15. One disk image contains Apple silicon and Intel builds. Verification on these systems and physical Intel Macs is pending. The app keeps the filename `HeyBuds.app` for existing settings and in-app updates.
+**[Download HeyBuds Classic 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · One download for Apple silicon and Intel. The filename remains `HeyBuds.app` to preserve settings and in-app updates.
 
 [Stable downloads for all products](https://github.com/abaichuan1017/HeyBuds/blob/main/README_EN.md) · [Previous HeyBuds 0.6.8 · Build 31 (Apple silicon)](https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 

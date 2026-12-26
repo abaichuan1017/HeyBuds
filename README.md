@@ -16,7 +16,7 @@
 
 ## 下载
 
-本分支构建 **HeyBuds Classic 1.0**，面向 macOS 13–15。同一个安装包包含 Apple Silicon 和 Intel 两种架构，旧系统与 Intel 真机验证仍在进行中。为延续旧版设置与应用内更新，安装时仍使用 `HeyBuds.app`。
+**[下载 HeyBuds Classic 1.0](https://github.com/abaichuan1017/HeyBuds/releases/download/v2.0/HeyBudsClassic-universal.dmg)** · macOS 13–15 · Apple Silicon 与 Intel 共用一个安装包。安装时保留原文件名 `HeyBuds.app`，已有偏好和应用内更新可继续使用。
 
 [各产品正式版下载](https://github.com/abaichuan1017/HeyBuds/blob/main/README.md) · [旧版 HeyBuds 0.6.8 · Build 31（Apple Silicon）](https://github.com/abaichuan1017/HeyBuds/releases/download/0.6.9/HeyBuds-arm64.dmg)
 

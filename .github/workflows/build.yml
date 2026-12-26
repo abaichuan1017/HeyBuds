@@ -58,7 +58,10 @@ jobs:
           if os.environ['COMPARE'] == 'true':
               systems &= supported('HEAD')
           assert systems, 'No matching runtime in the matrix'
-          matrix = [{'major': n, 'runner': 'xcode-27' if n == 27 else f'macos-{n}'} for n in sorted(systems)]
+          matrix = [{'major': n, 'runner': f'macos-{n}', 'cpu': 'arm64'} for n in sorted(systems)]
+          # The historical 0.6.x images contain only an arm64 executable.
+          if not tag or tag.startswith('classic-v'):
+              matrix.append({'major': 15, 'runner': 'macos-15-intel', 'cpu': 'x86_64'})
           with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
               print('matrix=' + json.dumps(matrix), 'revision=' + revision, sep='\n', file=output)
           PYCODE
@@ -137,7 +140,7 @@ jobs:
           retention-days: 1
 
   runtime:
-    name: Runtime on macOS ${{ matrix.major }}
+    name: Runtime on macOS ${{ matrix.major }} (${{ matrix.cpu }})
     needs: [systems, macos, connection-fixtures]
     if: >-
       ${{ !cancelled() && needs.systems.result == 'success' && (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && inputs.release_tag))
@@ -171,8 +174,9 @@ jobs:
       - name: Check the native runtime
         env:
           EXPECTED_MAJOR: ${{ matrix.major }}
+          EXPECTED_CPU: ${{ matrix.cpu }}
         run: |
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = "$EXPECTED_CPU"
           test "$(sw_vers -productVersion | cut -d. -f1)" = "$EXPECTED_MAJOR"
           sw_vers
       - if: ${{ inputs.release_tag && inputs.compare_connections }}
@@ -208,7 +212,7 @@ jobs:
           if ! git cat-file -e "$REVISION:scripts/test-device-header.swift"; then exit 0; fi
           dest=$(mktemp -d)
           git archive "$REVISION" Sources/HeyBuds/DeviceHeader.swift Sources/HeyBuds/ControlAppearance.swift scripts/test-device-header.swift | tar -x -C "$dest"
-          swiftc -parse-as-library -target "arm64-apple-macosx$MAJOR.0" "$dest"/Sources/HeyBuds/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
+          swiftc -parse-as-library -target "$(uname -m)-apple-macosx$MAJOR.0" "$dest"/Sources/HeyBuds/*.swift "$dest"/scripts/test-device-header.swift -o "$dest/check"
           args=()
           if [[ "$MAJOR" -lt 26 ]]; then args+=(--classic); fi
           for appearance in light dark; do
