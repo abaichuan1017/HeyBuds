@@ -36,10 +36,10 @@ import Testing
     var blockedGameRead = false
     let capacity = BLEWriteCapacity()
     var waiting = false
-    func submit(_ bytes: Data, willWrite: () -> Void) async throws {
+    func submit(_ bytes: Data, willWrite: () throws -> Void) async throws {
         if blockedGameRead, bytes == QCYReport.Field.game.query {
-            try await capacity.send(canSend: { waiting = true; return !blockedGameRead }) { willWrite() }
-        } else { willWrite() }
+            try await capacity.send(canSend: { waiting = true; return !blockedGameRead }) { try willWrite() }
+        } else { try willWrite() }
         try await send(bytes) // response precedes write completion
     }
     func send(_ bytes: Data) async throws {

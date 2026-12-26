@@ -442,11 +442,15 @@ public enum WriteOutcome: String, Sendable { case confirmed, sent }
         do { return try await exchange.run(timeout:timeout,timeoutError:ProtocolError.timeout(command),abortSend:{ [weak self] in
             self?.close(); self?.onClose?("Bluetooth write did not complete")
         },send:{ [weak self,transport] in
-            guard let self,self.generation == token else { throw ProtocolError.disconnected }
-            if Command.allowedWrites.contains(command), self.model?.id != expectedModel || self.modelEpoch != epoch || self.restricted { throw ProtocolError.unsupported }
-            self.pending=next
-            beforeSend?()
-            try await transport.send(bytes)
+            guard let self, self.generation == token else { throw ProtocolError.disconnected }
+            try await transport.sendRequest(bytes) {
+                guard self.generation == token, self.modelEpoch == epoch else { throw ProtocolError.disconnected }
+                if Command.allowedWrites.contains(command), self.model?.id != expectedModel || self.restricted {
+                    throw ProtocolError.unsupported
+                }
+                self.pending = next
+                beforeSend?()
+            }
         }) } catch {
             // An unanswered counter request cannot be distinguished from its
             // delayed reply on retry. Quarantine that command until reconnect.

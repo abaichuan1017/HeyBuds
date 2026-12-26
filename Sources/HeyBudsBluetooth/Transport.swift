@@ -37,14 +37,14 @@ public extension EarbudTransport {
 /// SDK. A notification can arrive before write completion, but a notification
 /// while waiting for BLE capacity cannot answer this request.
 @MainActor protocol BLESubmitting: EarbudTransport {
-    func submit(_ bytes: Data, willWrite: () -> Void) async throws
+    func submit(_ bytes: Data, willWrite: () throws -> Void) async throws
 }
 extension EarbudTransport {
-    func sendRequest(_ bytes: Data, willWrite: () -> Void) async throws {
+    func sendRequest(_ bytes: Data, willWrite: () throws -> Void) async throws {
         if let link = self as? any BLESubmitting {
             try await link.submit(bytes, willWrite: willWrite)
         } else {
-            willWrite()
+            try willWrite()
             try await send(bytes)
         }
     }

@@ -419,3 +419,42 @@ import HeyBudsProtocol
     #expect(try await s.operateHost(.disconnect,host:host) == .confirmed)
     #expect(s.state.hosts.isEmpty)
 }
+
+@MainActor private final class DeferredOPORadio: BLESubmitting {
+    let wrapped = MockTransport()
+    var label: String { "BLE GATT" }
+    var onEvent: ((TransportEvent) -> Void)? {
+        get { wrapped.onEvent }
+        set { wrapped.onEvent = newValue }
+    }
+    var waiting: ((OPOFrame) throws -> Void)?
+    func open() async throws { try await wrapped.open() }
+    func close() { wrapped.close() }
+    func send(_ bytes: Data) async throws { try await submit(bytes) {} }
+    func submit(_ bytes: Data, willWrite: () throws -> Void) async throws {
+        var codec = OPOFrameCodec()
+        let frame = try #require(codec.feed(bytes).first)
+        try waiting?(frame)
+        try willWrite()
+        try await wrapped.send(bytes)
+    }
+}
+
+@Test @MainActor func opoBLEIgnoresMatchingRepliesBeforeSubmissionAndRechecksTheSession() async throws {
+    let radio = DeferredOPORadio()
+    let session = DeviceSession(transport: radio, name: "OPPO Enco Air5 Pro", catalog: try ModelCatalog())
+    defer { session.close() }
+    try await session.open()
+    radio.waiting = { [weak radio] frame in
+        let stale = OPOFrame(command: frame.command | 0x8000, sequence: frame.sequence,
+                             payload: [0,3,1,10,2,20,3,30])
+        radio?.onEvent?(.data(try OPOFrameCodec.encode(stale)))
+    }
+    let frame = try await session.query(Command.battery)
+    #expect(frame.payload == [0,3,1,70,2,80,3,20])
+    #expect(session.state.batteries[.left]?.percent == 70)
+    let count = radio.wrapped.commands.count
+    radio.waiting = { [weak session] _ in session?.close() }
+    await #expect(throws: ProtocolError.disconnected) { try await session.query(Command.battery) }
+    #expect(radio.wrapped.commands.count == count)
+}

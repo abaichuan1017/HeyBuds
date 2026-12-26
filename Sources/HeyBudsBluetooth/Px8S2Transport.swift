@@ -135,7 +135,7 @@ struct Px8S2Discovery {
 
     func send(_ bytes: Data) async throws { try await submit(bytes) {} }
 
-    func submit(_ bytes: Data, willWrite: () -> Void) async throws {
+    func submit(_ bytes: Data, willWrite: () throws -> Void) async throws {
         try Task.checkCancellation()
         guard Px8S2Protocol.permittedRequest(bytes), opening == nil, writing == nil,
               let device = peer, device.state == .connected,
@@ -146,7 +146,7 @@ struct Px8S2Discovery {
         if type == .withoutResponse {
             try await capacity.send(canSend:{ device.canSendWriteWithoutResponse }) {
                 guard peer === device, validRoute(), device.state == .connected else { throw ProtocolError.disconnected }
-                willWrite()
+                try willWrite()
                 device.writeValue(bytes, for:request, type:type)
             }
         } else {
@@ -157,7 +157,8 @@ struct Px8S2Discovery {
                 guard !Task.isCancelled, peer === device, validRoute(), device.state == .connected else {
                     completion.finish(.failure(ProtocolError.disconnected)); return
                 }
-                willWrite()
+                do { try willWrite() }
+                catch { completion.finish(.failure(error)); return }
                 device.writeValue(bytes, for:request, type:type)
             }
         }

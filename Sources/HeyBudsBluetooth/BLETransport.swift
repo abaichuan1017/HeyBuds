@@ -309,7 +309,7 @@ public struct BLEControlProfile:Sendable {
     }
     public func send(_ bytes: Data) async throws { try await submit(bytes) {} }
 
-    func submit(_ bytes: Data, willWrite: () -> Void) async throws {
+    func submit(_ bytes: Data, willWrite: () throws -> Void) async throws {
         if profile.standardRead {
             guard profile.service == LocalService.volume.uuid, bytes.count == 2,
                   bytes.first == 5 || bytes.first == 6 else { throw ProtocolError.unsupported }
@@ -334,7 +334,7 @@ public struct BLEControlProfile:Sendable {
                 guard !closing, capacity === writeCapacity, peripheral === self.peripheral,
                       peripheral.state == .connected else { throw ProtocolError.disconnected }
                 do { try requireUniquePeer(peripheral) } catch { fail(error); throw error }
-                if index == fragments.count - 1 { willWrite() }
+                if index == fragments.count - 1 { try willWrite() }
                 peripheral.writeValue(fragment, for: write, type: type)
             }
             try Task.checkCancellation()
